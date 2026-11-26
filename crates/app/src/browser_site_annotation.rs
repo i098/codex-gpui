@@ -117,7 +117,12 @@ pub(crate) fn sync_open_tabs(root: &Root, cx: &mut Context<Root>) {
 /// Remembers the newest gate read of each tab, so a slower, older read cannot overwrite it.
 #[derive(Default)]
 pub(crate) struct AnnotationGates {
+    /// The epoch of the newest read of each tab. Epochs come from `issued` and never repeat,
+    /// so a read cancelled by a reset cannot match a later one.
     newest: HashMap<EntityId, u64>,
+    issued: u64,
+    /// Set while signed out: no read starts until the next account arrives.
+    signed_out: bool,
 }
 
 impl AnnotationGates {
@@ -134,9 +139,9 @@ impl AnnotationGates {
         cx: &mut Context<Self>,
     ) {
         let id = tab.entity_id();
-        let epoch = self.newest.entry(id).or_default();
-        *epoch += 1;
-        let epoch = *epoch;
+        self.issued += 1;
+        let epoch = self.issued;
+        self.newest.insert(id, epoch);
         let weak = tab.downgrade();
         cx.spawn(async move |this, cx| {
             let (multi_select, permission) = read.await;
@@ -155,9 +160,18 @@ impl AnnotationGates {
     }
 }
 
+/// An account signed in: reads may start again, and every open tab reads its gates.
+pub(crate) fn sign_in_open_tabs(root: &Root, cx: &mut Context<Root>) {
+    root.annotation_gates
+        .update(cx, |gates, _| gates.signed_out = false);
+    sync_open_tabs(root, cx);
+}
+
 /// Signed out: the account's gates no longer hold. Pending reads are dropped and every open tab
 /// gets the closed gates without a new read, which could still use the old credentials.
 pub(crate) fn reset_open_tabs(root: &Root, cx: &mut Context<Root>) {
+    root.annotation_gates
+        .update(cx, |gates, _| gates.signed_out = true);
     for (_, tab) in &root.browser_tabs {
         root.annotation_gates
             .update(cx, |gates, _| gates.cancel(tab.entity_id()));
@@ -179,6 +193,9 @@ impl Root {
         tab: &Entity<BrowserTab>,
         cx: &mut Context<Self>,
     ) {
+        if self.annotation_gates.read(cx).signed_out {
+            return;
+        }
         let host = self.host.clone();
         #[cfg(target_os = "macos")]
         let bridge = self.bridge.clone();
@@ -396,8 +413,12 @@ mod root_tests {
             })
         }
 
-        fn fetch(&self, _: &host::Request) -> anyhow::Result<Value> {
-            self.reads.fetch_add(1, Ordering::SeqCst);
+        fn fetch(&self, request: &host::Request) -> anyhow::Result<Value> {
+            // Other features fetch too; only the Statsig bootstrap is a gate read.
+            if matches!(request, host::Request::Http(http) if http["url"].as_str().is_some_and(|url| url.ends_with("/statsig/bootstrap")))
+            {
+                self.reads.fetch_add(1, Ordering::SeqCst);
+            }
             let gate = Gate::BrowserAnnotationMultiSelect.id();
             let body =
                 json!({"feature_gates": {gate: {"value": self.granted.load(Ordering::SeqCst)}}});
@@ -423,6 +444,7 @@ mod root_tests {
         cx: gpui::HeadlessAppContext,
         root: Entity<Root>,
         tab: Entity<BrowserTab>,
+        window: gpui::WindowHandle<Root>,
         account: Arc<Account>,
         _recording: tempfile::NamedTempFile,
     }
@@ -432,6 +454,8 @@ mod root_tests {
         for line in [
             json!({"dir": "send", "msg": {"id": 1, "method": "config/value/write", "params": {}}}),
             json!({"dir": "recv", "msg": {"id": 1, "result": {"status": "ok"}}}),
+            json!({"dir": "send", "msg": {"id": 2, "method": "account/logout", "params": {}}}),
+            json!({"dir": "recv", "msg": {"id": 2, "result": {}}}),
         ] {
             writeln!(recording, "{line}").unwrap();
         }
@@ -468,6 +492,7 @@ mod root_tests {
             cx,
             root,
             tab,
+            window,
             account,
             _recording: recording,
         }
@@ -492,19 +517,69 @@ mod root_tests {
     }
 
     #[test]
-    fn logout_closes_the_gates_without_reading_the_old_account() {
+    fn logout_closes_the_gate_and_a_late_old_read_cannot_change_the_new_account() {
         let mut f = fixture();
-        f.account.granted.store(true, Ordering::SeqCst);
-        f.root.update(&mut f.cx, |root, cx| {
-            sync_open_tabs(root, cx);
-            root.set_account(None, cx);
-        });
-        f.cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(200));
-        f.cx.run_until_parked();
-        assert!(
-            !f.tab
+        let multi = |f: &Fixture| {
+            f.tab
                 .read_with(&f.cx, |tab, _| tab.annotation_multi_select())
-        );
+        };
+        let settle = |f: &mut Fixture| {
+            f.cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(200));
+            f.cx.run_until_parked();
+        };
+        // The account's gate is open, and a read that will answer "closed" is still pending.
+        f.account.granted.store(true, Ordering::SeqCst);
+        f.root
+            .update(&mut f.cx, |root, cx| sync_open_tabs(root, cx));
+        pump(&mut f.cx, |cx| {
+            f.tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+        let (release, held) = async_channel::bounded::<(bool, Option<bool>)>(1);
+        let held =
+            f.cx.background_executor()
+                .spawn(async move { held.recv().await.unwrap() });
+        let tab = f.tab.clone();
+        f.root.update(&mut f.cx, |root, cx| {
+            root.annotation_gates
+                .update(cx, |gates, cx| gates.refresh(&tab, held, cx));
+        });
+
+        let (root, window) = (f.root.clone(), f.window);
+        f.cx.update_window(window.into(), |_, window, cx| {
+            root.update(cx, |root, cx| {
+                root.login = None;
+                root.logout(window, cx)
+            })
+        })
+        .unwrap();
+        pump(&mut f.cx, |cx| {
+            !f.tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+
+        // Signed out, the host still answers "open" from cached credentials. A config write and
+        // a navigation must not read it.
+        f.root.update(&mut f.cx, |root, cx| {
+            root.write_config("config/value/write", json!({}), cx, |_| {});
+            let tab = root.browser_tabs[0].1.clone();
+            root.refresh_annotation_gates(&tab, cx);
+        });
+        settle(&mut f);
+        assert!(!multi(&f), "a read ran while signed out");
+
+        // The new account reads on the same tab; the old read then finishes last.
+        f.root.update(&mut f.cx, |root, cx| {
+            let account = bridge::types::AccountReadResponse {
+                account: Some(bridge::types::Account::ApiKey),
+                requires_openai_auth: false,
+            };
+            root.set_account(Some(&account), cx);
+        });
+        pump(&mut f.cx, |cx| {
+            f.tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+        release.send_blocking((false, None)).unwrap();
+        settle(&mut f);
+        assert!(multi(&f), "the old account's result applied");
     }
 }

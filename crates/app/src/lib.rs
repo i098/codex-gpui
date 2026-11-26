@@ -8853,7 +8853,7 @@ impl Root {
         }
         self.load_destinations(cx);
         if account.is_some() {
-            browser_site_annotation::sync_open_tabs(self, cx);
+            browser_site_annotation::sign_in_open_tabs(self, cx);
         } else {
             browser_site_annotation::reset_open_tabs(self, cx);
         }
