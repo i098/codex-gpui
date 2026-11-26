@@ -1,7 +1,7 @@
 #[path = "common/mod.rs"]
 mod common;
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use common::{Fx, SUBTRACT};
 use serde_json::json;
 use ui::composer::DiffCommentsChanged;
@@ -194,11 +194,20 @@ fn annotations_ride_with_the_next_typed_turn() -> Result<()> {
         .flatten()
         .filter_map(|input| input["text"].as_str())
         .collect::<String>();
-    let browser = text.find("# Browser comments:\n");
+    let diff_at = text.find("# Diff comments:\n");
+    let browser_at = text.find("\n# Browser comments:\n");
+    let request_at = text.find("\n## My request:\n");
+    let (Some(diff_at), Some(browser_at), Some(request_at)) = (diff_at, browser_at, request_at)
+    else {
+        bail!("The typed turn lost a section: {text}");
+    };
+    let (diff, browser) = (&text[diff_at..browser_at], &text[browser_at..request_at]);
     ensure!(
-        text.starts_with("# Diff comments:\n")
-            && text.contains("Keep this check")
-            && browser.is_some_and(|at| text[at..].contains("Make Save bold"))
+        diff_at == 0
+            && diff.contains("Keep this check")
+            && !diff.contains("Make Save bold")
+            && browser.contains("Make Save bold")
+            && !browser.contains("Keep this check")
             && text.ends_with("\n## My request:\nApply these"),
         "The typed turn lost its annotations: {text}"
     );
