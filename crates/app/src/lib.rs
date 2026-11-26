@@ -533,6 +533,8 @@ pub struct Root {
     next_side_chat: usize,
     /// In-app browser tabs, each a [`SidePanel::Browser`] tab, with their keys.
     browser_tabs: Vec<(usize, Entity<BrowserTab>)>,
+    /// Tracks which annotation-gate read is newest for each open tab.
+    annotation_gates: Entity<browser_site_annotation::AnnotationGates>,
     browser_tool_pending: Option<Value>,
     /// The [`SidePanel::Browser`] key of the next browser tab.
     next_browser_tab: usize,
@@ -1128,6 +1130,7 @@ impl Root {
             side_chats: Vec::new(),
             next_side_chat: 1,
             browser_tabs: Vec::new(),
+            annotation_gates: cx.new(|_| Default::default()),
             browser_tool_pending: None,
             next_browser_tab: 1,
             archived: HashSet::new(),
@@ -8143,6 +8146,7 @@ impl Root {
         ] {
             composer.update(cx, |composer, _| composer.set_memories_available(memories));
         }
+        browser_site_annotation::sync_open_tabs(self, cx);
     }
 
     /// After a completed turn that ended in a plan: the `Implement this plan?` request, which the
@@ -8845,6 +8849,7 @@ impl Root {
             });
         }
         self.load_destinations(cx);
+        browser_site_annotation::sync_open_tabs(self, cx);
     }
 
     fn read_account(&self, window: Option<&Window>, cx: &mut Context<Self>) {

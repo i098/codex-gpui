@@ -1,8 +1,9 @@
 #[cfg(target_os = "macos")]
 use crate::chatgpt::Gate;
 use crate::{Root, SidePanel, Toast, host_settings::Settings};
-use gpui::{App, AppContext as _, Context, Entity, Window};
+use gpui::{App, AppContext as _, Context, Entity, EntityId, Task, Window};
 use serde_json::Value;
+use std::collections::HashMap;
 use ui::browser::{BrowserTab, SiteAnnotationRequest};
 use ui::confirmation::{Confirmation, Outcome};
 
@@ -105,17 +106,53 @@ pub(crate) fn apply_gates(
     });
 }
 
-/// Applies the blocked-site lists and the gates to every tab that is already open.
-pub(crate) fn sync_open_tabs(root: &mut Root, cx: &mut Context<Root>) {
+/// Applies the blocked-site lists and re-reads the gates for every tab that is already open.
+pub(crate) fn sync_open_tabs(root: &Root, cx: &mut Context<Root>) {
     for (_, tab) in &root.browser_tabs {
         sync_blocked(tab, cx);
         root.refresh_annotation_gates(tab, cx);
     }
 }
 
+/// Remembers the newest gate read of each tab, so a slower, older read cannot overwrite it.
+#[derive(Default)]
+pub(crate) struct AnnotationGates {
+    newest: HashMap<EntityId, u64>,
+}
+
+impl AnnotationGates {
+    /// Makes `read` the newest read of `tab` and applies its result unless a later read began.
+    fn refresh(
+        &mut self,
+        tab: &Entity<BrowserTab>,
+        read: Task<(bool, Option<bool>)>,
+        cx: &mut Context<Self>,
+    ) {
+        let id = tab.entity_id();
+        let epoch = self.newest.entry(id).or_default();
+        *epoch += 1;
+        let epoch = *epoch;
+        let weak = tab.downgrade();
+        cx.spawn(async move |this, cx| {
+            let (multi_select, permission) = read.await;
+            let Some(tab) = weak.upgrade() else {
+                this.update(cx, |this, _| this.newest.remove(&id)).ok();
+                return;
+            };
+            let newest = this
+                .update(cx, |this, _| this.newest.get(&id) == Some(&epoch))
+                .unwrap_or(false);
+            if newest {
+                cx.update(|cx| apply_gates(&tab, multi_select, permission, cx));
+            }
+        })
+        .detach();
+    }
+}
+
 impl Root {
     /// Re-reads the gates in the background so a tab that is already open follows changes;
-    /// runs when the tab opens and on each navigation.
+    /// runs when the tab opens, on each navigation, after a config write and on account changes.
     pub(crate) fn refresh_annotation_gates(
         &self,
         tab: &Entity<BrowserTab>,
@@ -124,7 +161,7 @@ impl Root {
         let host = self.host.clone();
         #[cfg(target_os = "macos")]
         let bridge = self.bridge.clone();
-        let gate = cx.background_spawn(async move {
+        let read = cx.background_spawn(async move {
             let Some(identity) = host.identity() else {
                 return (false, None);
             };
@@ -136,14 +173,8 @@ impl Root {
             let permission = None;
             (multi_select, permission)
         });
-        let weak = tab.downgrade();
-        cx.spawn(async move |_, cx| {
-            let (multi_select, permission) = gate.await;
-            if let Some(tab) = weak.upgrade() {
-                cx.update(|cx| apply_gates(&tab, multi_select, permission, cx));
-            }
-        })
-        .detach();
+        self.annotation_gates
+            .update(cx, |gates, cx| gates.refresh(tab, read, cx));
     }
 
     pub(crate) fn request_site_annotation(
@@ -289,5 +320,30 @@ mod gate_tests {
             apply_gates(&tab, true, Some(true), cx);
             assert!(tab.read(cx).site_annotation_permission_required());
         });
+    }
+
+    #[gpui::test]
+    fn older_read_finishing_last_cannot_restore_stale_gates(cx: &mut gpui::TestAppContext) {
+        let window = cx.add_empty_window();
+        let tab = window.update(|window, cx| cx.new(|cx| BrowserTab::new(None, window, cx)));
+        let gates = window.update(|_, cx| cx.new(|_| AnnotationGates::default()));
+        let (finish_old, old) = async_channel::bounded::<(bool, Option<bool>)>(1);
+        let old = window
+            .background_executor
+            .spawn(async move { old.recv().await.unwrap() });
+        let new = window
+            .background_executor
+            .spawn(async { (true, Some(false)) });
+        window.update(|_, cx| {
+            gates.update(cx, |gates, cx| {
+                gates.refresh(&tab, old, cx);
+                gates.refresh(&tab, new, cx);
+            });
+        });
+        window.run_until_parked();
+        window.update(|_, cx| assert!(!tab.read(cx).site_annotation_permission_required()));
+        finish_old.send_blocking((false, Some(true))).unwrap();
+        window.run_until_parked();
+        window.update(|_, cx| assert!(!tab.read(cx).site_annotation_permission_required()));
     }
 }
