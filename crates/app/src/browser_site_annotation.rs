@@ -115,14 +115,23 @@ pub(crate) fn sync_open_tabs(root: &Root, cx: &mut Context<Root>) {
 }
 
 /// Remembers the newest gate read of each tab, so a slower, older read cannot overwrite it.
-#[derive(Default)]
 pub(crate) struct AnnotationGates {
     /// The epoch of the newest read of each tab. Epochs come from `issued` and never repeat,
     /// so a read cancelled by a reset cannot match a later one.
     newest: HashMap<EntityId, u64>,
     issued: u64,
-    /// Set while signed out: no read starts until the next account arrives.
+    /// No read starts until an account read or the startup read returns an account.
     signed_out: bool,
+}
+
+impl Default for AnnotationGates {
+    fn default() -> Self {
+        Self {
+            newest: HashMap::new(),
+            issued: 0,
+            signed_out: true,
+        }
+    }
 }
 
 impl AnnotationGates {
@@ -449,6 +458,13 @@ mod root_tests {
         _recording: tempfile::NamedTempFile,
     }
 
+    fn signed_in() -> bridge::types::AccountReadResponse {
+        bridge::types::AccountReadResponse {
+            account: Some(bridge::types::Account::ApiKey),
+            requires_openai_auth: false,
+        }
+    }
+
     fn fixture() -> Fixture {
         let mut recording = tempfile::NamedTempFile::new().unwrap();
         for line in [
@@ -456,6 +472,8 @@ mod root_tests {
             json!({"dir": "recv", "msg": {"id": 1, "result": {"status": "ok"}}}),
             json!({"dir": "send", "msg": {"id": 2, "method": "account/logout", "params": {}}}),
             json!({"dir": "recv", "msg": {"id": 2, "result": {}}}),
+            json!({"dir": "send", "msg": {"id": 3, "method": "account/read", "params": {}}}),
+            json!({"dir": "recv", "msg": {"id": 3, "result": {"account": null, "requiresOpenaiAuth": true}}}),
         ] {
             writeln!(recording, "{line}").unwrap();
         }
@@ -482,6 +500,7 @@ mod root_tests {
             .update_window(window.into(), |_, window, cx| {
                 root.update(cx, |root, cx| {
                     root.host = account.clone();
+                    root.set_account(Some(&signed_in()), cx);
                     root.open_browser_tab(None, window, cx)
                 })
             })
@@ -569,11 +588,7 @@ mod root_tests {
 
         // The new account reads on the same tab; the old read then finishes last.
         f.root.update(&mut f.cx, |root, cx| {
-            let account = bridge::types::AccountReadResponse {
-                account: Some(bridge::types::Account::ApiKey),
-                requires_openai_auth: false,
-            };
-            root.set_account(Some(&account), cx);
+            root.set_account(Some(&signed_in()), cx);
         });
         pump(&mut f.cx, |cx| {
             f.tab.read_with(cx, |tab, _| tab.annotation_multi_select())
@@ -581,5 +596,40 @@ mod root_tests {
         release.send_blocking((false, None)).unwrap();
         settle(&mut f);
         assert!(multi(&f), "the old account's result applied");
+    }
+
+    #[test]
+    fn account_updated_with_no_account_closes_the_tab_and_reads_nothing() {
+        let mut f = fixture();
+        f.account.granted.store(true, Ordering::SeqCst);
+        f.root
+            .update(&mut f.cx, |root, cx| sync_open_tabs(root, cx));
+        pump(&mut f.cx, |cx| {
+            f.tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+        // Logged out elsewhere: the host still has the old identity, the server says no account.
+        // Other features read Statsig on an account change, so count the annotation reads.
+        let started = |f: &Fixture| {
+            f.root
+                .read_with(&f.cx, |root, cx| root.annotation_gates.read(cx).issued)
+        };
+        let before = started(&f);
+        f.root.update(&mut f.cx, |root, cx| {
+            root.ready = true;
+            root.on_event(
+                bridge::Event::Notification {
+                    method: "account/updated".into(),
+                    params: json!({}),
+                },
+                cx,
+            );
+        });
+        pump(&mut f.cx, |cx| {
+            !f.tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+        f.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(200));
+        f.cx.run_until_parked();
+        assert_eq!(started(&f), before, "an annotation read started");
     }
 }

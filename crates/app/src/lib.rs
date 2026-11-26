@@ -8852,7 +8852,7 @@ impl Root {
             });
         }
         self.load_destinations(cx);
-        if account.is_some() {
+        if account.is_some_and(|account| account.account.is_some()) {
             browser_site_annotation::sign_in_open_tabs(self, cx);
         } else {
             browser_site_annotation::reset_open_tabs(self, cx);
