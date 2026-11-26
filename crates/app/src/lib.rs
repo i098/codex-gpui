@@ -4117,6 +4117,9 @@ impl Root {
                     self.closed_tabs.push((side, url));
                 }
                 // Dropping the tab removes its page from the window.
+                if let Some(tab) = self.browser_tab(key).cloned() {
+                    self.forget_annotation_gates(&tab, cx);
+                }
                 self.browser_tabs.retain(|(k, _)| *k != key);
             }
             _ if open => self.closed_tabs.push((side, None)),
@@ -4999,15 +5002,15 @@ impl Root {
                     Ok(_) => {
                         cx.set_global(AppServer(this.bridge.clone()));
                         this.login = Some(this.new_login(window, cx));
+                        let host = this.host.clone();
+                        cx.background_spawn(async move { host.invalidate_identity() })
+                            .detach();
                         this.set_account(None, cx);
                         hotkey::policy::clear(cx);
                         this.invalidate_oauth(cx);
                         this.onboarding_load = None;
                         this.onboarding_context = None;
                         this.onboarding_page = None;
-                        let host = this.host.clone();
-                        cx.background_spawn(async move { host.invalidate_identity() })
-                            .detach();
                         this.command_menu = None;
                         this.dialog = None;
                         this.diff_confirmation = None;
@@ -8849,7 +8852,11 @@ impl Root {
             });
         }
         self.load_destinations(cx);
-        browser_site_annotation::sync_open_tabs(self, cx);
+        if account.is_some() {
+            browser_site_annotation::sync_open_tabs(self, cx);
+        } else {
+            browser_site_annotation::reset_open_tabs(self, cx);
+        }
     }
 
     fn read_account(&self, window: Option<&Window>, cx: &mut Context<Self>) {
