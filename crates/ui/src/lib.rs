@@ -1270,7 +1270,9 @@ pub fn home_sidebar_header(
                             shapes::Corner::Squircle,
                             row(
                                 "your-dot",
-                                icon::icon("your-dot", 16., t.text_default_nav)
+                                // `<img>` of a radio glyph whose svg fill is a fixed `#BAC1D3`.
+                                icon::icon("your-dot", 16., gpui::rgb(0xbac1d3).into())
+                                    .image()
                                     .own_layer(Some(overlap))
                                     .into_any_element(),
                                 "Your dot",
@@ -1432,7 +1434,7 @@ impl Shell {
                         "Space",
                     ))
                     .child(rail_tip(
-                        item("scheduled", "scheduled")
+                        item("scheduled", "calendar-check")
                             .when(self.scheduled_attention, |d| d.child(dot(6.)))
                             .on_click(dispatch::<OpenScheduled>),
                         "Scheduled",

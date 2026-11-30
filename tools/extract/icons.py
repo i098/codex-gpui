@@ -23,6 +23,8 @@ NAMES = {
     "8649a4e09d": "home",
     "a0d5b02bf9": "space",
     "ee30e318e9": "scheduled",
+    "92c861801e": "calendar-check",  # 26.1120 rail Scheduled
+    "7b5de14ff5": "calendar-check-filled",
     "44f0e1591f": "plugins",
     "42e7c49335": "explore",
     "da39a3ee5e": "code-review",
