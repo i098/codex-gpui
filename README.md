@@ -1,21 +1,42 @@
-# codex-gpui: Codex Desktop in Rust
-codex-gpui is a native, fast, lightweight Codex Desktop in Rust for macOS and Linux, built with [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui). It is an open-source port of OpenAI Codex that drives the real `codex app-server`.
+<h1 align="center">🦀 codex-gpui</h1>
 
-[Setup](setup.md) · [Build and run](docs/build-and-run.md) · [Architecture](docs/architecture.md) · [Parity](docs/parity.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](.github/SECURITY.md) · [Changelog](CHANGELOG.md)
+<div align="center">
 
-## Download
+**A native, fast, lightweight Codex Desktop in Rust for macOS and Linux, built with GPUI.**
 
-- Latest release, with the macOS Apple silicon `.dmg`, Linux `AppImage` and Linux `deb`: [github.com/i098/codex-gpui/releases/latest](https://github.com/i098/codex-gpui/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/i098/codex-gpui/ci.yml?branch=main&style=for-the-badge&logo=githubactions&logoColor=white&label=CI)](https://github.com/i098/codex-gpui/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/i098/codex-gpui?style=for-the-badge&logo=github&label=&color=blue)](https://github.com/i098/codex-gpui/releases/latest)
+[![License: MIT](https://img.shields.io/badge/MIT-teal?style=for-the-badge)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/i098/codex-gpui?style=for-the-badge&logo=github&color=orange)](https://github.com/i098/codex-gpui/stargazers)
+
+[Install](https://github.com/i098/codex-gpui/releases/latest) · [Docs](#more-docs) · [Changelog](CHANGELOG.md) · [Contribute](CONTRIBUTING.md)
+
+</div>
+
+codex-gpui is an open-source Rust port of the Codex section of the macOS ChatGPT app. It is for people who want a small, quick desktop client for OpenAI Codex. The app is built with [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui) and drives the real `codex app-server` over stdio, the same JSON-RPC transport that the original uses.
+
+The goal is pixel parity with the original: the same layout, text, colors and icons, device pixel for device pixel.
 
 ## Features
 
-The original is the Codex section of the macOS ChatGPT app.
-The goal is pixel parity with the original: the same layout, text, colors and icons, device pixel for device pixel.
-The app drives the real `codex app-server` over stdio, the same JSON-RPC transport that the original uses.
+- **[Pixel parity](docs/parity.md):** a harness renders each screen headless and compares it with the original renderer; the page lists what is and is not proven.
+- **[Real Codex backend](docs/architecture.md):** the app talks to `codex app-server` and does not reimplement Codex.
+- **[Full feature set](docs/features.md):** computer use, SSH, terminals, skills, connectors, ACP, cloud transport, sign-in, onboarding and the Security workbench.
+- **[Menus and native links](docs/interaction.md):** permission menus, command-menu actions and deep links.
+- **[In-app updates](docs/release.md):** release bundles, update policy and versions.
+- **Small and quick:** it starts in 0.2 to 1.4 s and idles at 155 MB of memory (see [Performance](#performance)).
 
-The app runs on macOS (Apple silicon and Intel). The workspace also builds on Linux for CI. Pixel parity is checked by the harness in [Parity and proof](docs/parity.md); the sections there list what is and is not proven.
+## Quick start
 
-Feature details, including computer use, SSH, terminals, skills, connectors, ACP, cloud transport, sign-in, onboarding and the Security workbench: [Features and runtime setup](docs/features.md).
+1. **Install:** download the macOS Apple silicon `.dmg`, the Linux `AppImage` or the Linux `deb` from the [latest release](https://github.com/i098/codex-gpui/releases/latest).
+2. **Provide `codex`:** the app uses the first `codex` binary that it finds: `$CODEX_BIN`, the ChatGPT app's bundled one, or `codex` on `PATH`.
+3. **Build from source:** the toolchain is Rust 1.98.1; `rust-toolchain.toml` pins it, so `rustup` installs it on the first build.
+
+   ```sh
+   cargo run -p app --release
+   ```
+
+Setup from a clean machine: [setup.md](setup.md). Requirements, flags, environment variables and tests: [Build and run](docs/build-and-run.md).
 
 ## Performance
 
@@ -36,24 +57,32 @@ Measured against the original Codex app (26.1029; 26.1103 for size) on the same 
 | Download size (`ditto` zip) | 815 MB | 56.2 MB |
 | Download size, macOS `.dmg` | not measured | 60.8 MB |
 
-How to reproduce: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
+How to reproduce: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-## Build from source
+## How it works
 
-1. Install Rust 1.98.1 (`rust-toolchain.toml` pins it, so `rustup` does it on the first build).
-2. Make a `codex` binary available: `$CODEX_BIN`, the ChatGPT app's bundled one, or `codex` on `PATH`.
-3. Run the app:
+```mermaid
+flowchart LR
+    UI["codex-gpui window (GPUI)"] -->|"JSON-RPC over stdio"| S["codex app-server"]
+    S -->|"threads, items, notifications"| UI
+    R["Original renderer references"] -->|"pixel compare"| P["parity harness"]
+    UI --> P
+```
 
-   ```sh
-   cargo run -p app --release
-   ```
+The window sends requests to `codex app-server` and shows each item and notification that it returns. The parity harness renders the same screens and compares them with the original. See [Architecture](docs/architecture.md) for the crates and the data flow.
 
-Step-by-step setup from a clean machine: [setup.md](setup.md).
-Full requirements, flags, environment variables and tests: [Build and run](docs/build-and-run.md).
+## Repository layout
 
-## Architecture
+- [`crates/`](crates/): the Rust workspace: `app` (binary), `bridge` (app-server client), `ui`, `theme`, `shapes`, `textsys` and `parity`.
+- [`docs/`](docs/): build, architecture, parity, features, release and flow documentation.
+- [`tools/`](tools/): reference capture, extraction and parity scripts.
+- [`refs/`](refs/): original-renderer reference screenshots and specs.
+- [`fixtures/`](fixtures/): recorded data for tests and the parity harness.
+- [`vendor/`](vendor/): vendored and forked third-party crates.
+- [`scripts/`](scripts/): helper scripts.
+- [`assets/`](assets/): bundled app assets.
 
-Crates, data flow and design: [Architecture](docs/architecture.md).
+## More docs
 
 | Doc | Content |
 | --- | --- |
@@ -68,11 +97,11 @@ Crates, data flow and design: [Architecture](docs/architecture.md).
 | [Inventory](docs/inventory.md) | Screen and flow inventory (data in `inventory.json`) |
 | [Proof matrix](docs/proof-matrix.md) | Census proof command |
 | [Windows](docs/windows.md) | Native windows |
-
-## Contributing
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. Report security issues through [.github/SECURITY.md](.github/SECURITY.md). Release history: [CHANGELOG.md](CHANGELOG.md).
+| [Contributing](CONTRIBUTING.md) | Read it before you open a pull request |
+| [Security](.github/SECURITY.md) | Report security issues |
+| [Code of conduct](CODE_OF_CONDUCT.md) | Community rules |
+| [Changelog](CHANGELOG.md) | Release history |
 
 ## License
 
-[MIT](LICENSE). Vendored and forked third-party code keeps its own license in its directory.
+MIT License: use, copy, modify and distribute the code with the license notice. See [LICENSE](LICENSE). Vendored and forked third-party code keeps its own license in its directory.
