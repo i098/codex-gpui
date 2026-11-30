@@ -6,8 +6,8 @@
 //! titlebar, then main content. `refs/interactions/f1c.json` records both directions.
 
 use gpui::{
-    Action, AnyElement, AnyView, App, AppContext as _, Bounds, ClickEvent, ContentMask, Context,
-    Corners, CursorStyle, DispatchPhase, Div, ElementId, FontWeight, Hsla, Image, ImageFormat,
+    Action, AnyElement, AnyView, App, AppContext as _, Bounds, ClickEvent, Context, Corners,
+    CursorStyle, DispatchPhase, Div, ElementId, FontWeight, Hsla, Image, ImageFormat,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement, Pixels, Point, Render, RenderImage, Rgba, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Svg, Window, actions, canvas, div, img, point,
@@ -2364,12 +2364,19 @@ impl Render for Shell {
             }
         });
         // Chromium paints the page (everything over the body background) into one composited
-        // layer: its tile holds `_PageSurfaceLayout`'s translucent color, the page surface's
-        // drop shadow (`--shadow-card`) and 0.5 px ring (`--elevation-stroke-subtle`) blend onto
-        // that translucent pixel with the blits Skia picks for them (not `.layer()`'s
-        // transparent-tile blits), and the compositor blends the tile onto the body.
-        let layout = shapes::Decoration {
-            fill: Some(t.page_surface_layout),
+        // layer: its tile holds `_PageSurfaceLayout`'s translucent color and `bg-surface/50`
+        // gradient, the surface behind the main panel (`rounded-s-xl-base bg-surface`, full
+        // height from the sidebar's edge) and the main panel's square fill; the compositor
+        // blends the tile onto the body.
+        let layout =
+            [t.page_surface_layout, t.surface.opacity(0.5)].map(|fill| shapes::Decoration {
+                fill: Some(fill),
+                ..Default::default()
+            });
+        let r = Theme::RADIUS_XL_BASE;
+        let left_corners = Corners {
+            top_left: r,
+            bottom_left: r,
             ..Default::default()
         };
         let surface = shapes::Decoration {

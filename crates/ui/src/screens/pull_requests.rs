@@ -421,9 +421,7 @@ impl Page {
         inline_inset: gpui::Pixels,
     ) {
         let mut pane = PaneWidth::new(
-            f64::from(f32::from(
-                viewport.width - crate::RAIL_WIDTH - crate::PAGE_INSET - inline_inset,
-            )),
+            f64::from(f32::from(viewport.width - crate::RAIL_WIDTH - inline_inset)),
             f64::from(f32::from(viewport.height)),
         );
         if let Some(ratio) = self.saved_pane_ratio {
