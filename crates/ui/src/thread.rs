@@ -1902,23 +1902,17 @@ impl ThreadView {
             })
             .into_iter()
             .collect();
-        // `Outputs` stays empty here (`Create a file or site`) in a projectless or non-git
-        // workspace; `Sources` (`Attach files or connect apps`) in a projectless chat.
-        // shortcut: produced outputs and used sources are not listed yet, so the empty rows always show.
-        // `Outputs` is the one section the original draws without its rule (`divider: false`).
-        let mut outputs = None;
-        if self.projectless || matches!(self.git_repository, Some(Err(_))) {
-            outputs = Some(sections.len());
-            let button = self.summary_bounds("summary-outputs-add", window, cx);
-            let row_bounds = self.summary_bounds("summary-outputs-row", window, cx);
-            sections.push(self.summary_section(
-                ("Outputs", "Create a file or site"),
-                &CREATE_ITEMS,
-                (button, row_bounds),
-                t,
-                cx,
-            ));
-        }
+        // `Outputs` (26.1120: in every chat, after the project section, with its rule).
+        // shortcut: produced outputs are not listed yet, so the empty row always shows.
+        let button = self.summary_bounds("summary-outputs-add", window, cx);
+        let row_bounds = self.summary_bounds("summary-outputs-row", window, cx);
+        sections.push(self.summary_section(
+            ("Outputs", "Create an output", "Create an output"),
+            &CREATE_ITEMS,
+            (button, row_bounds),
+            t,
+            cx,
+        ));
         if has_terminals {
             sections.push(
                 div()
@@ -2107,7 +2101,7 @@ impl ThreadView {
         if self.projectless && sources.is_empty() {
             let button = self.summary_bounds("summary-sources-add", window, cx);
             sections.push(self.summary_section(
-                ("Sources", "Attach files or connect apps"),
+                ("Sources", "Attach files or connect apps", "Add sources"),
                 &SOURCE_ITEMS,
                 (button.clone(), button),
                 t,
@@ -2155,17 +2149,15 @@ impl ThreadView {
                             .children(sections.into_iter().enumerate().map(|(i, s)| {
                                 s.when(i + 1 < n, |s| {
                                     // Half-px rule under every section but the last.
-                                    s.relative().pb(px(8.)).when(outputs != Some(i), |s| {
-                                        s.child(
-                                            div()
-                                                .absolute()
-                                                .bottom_0()
-                                                .left(px(20.))
-                                                .right(px(20.))
-                                                .h(px(0.5))
-                                                .bg(over(t.border, t.surface_elevated_secondary)),
-                                        )
-                                    })
+                                    s.relative().pb(px(8.)).child(
+                                        div()
+                                            .absolute()
+                                            .bottom_0()
+                                            .left(px(20.))
+                                            .right(px(20.))
+                                            .h(px(0.5))
+                                            .bg(over(t.border, t.surface_elevated_secondary)),
+                                    )
                                 })
                             })),
                     )),
@@ -2190,7 +2182,7 @@ impl ThreadView {
     /// `text-default`) that opens them under `anchors.1`.
     fn summary_section(
         &self,
-        (title, prompt): (&'static str, &'static str),
+        (title, prompt, label): (&'static str, &'static str, &'static str),
         items: &'static [(&'static str, &'static str, &'static [u8])],
         (button, row): (gpui::Entity<Bounds<Pixels>>, gpui::Entity<Bounds<Pixels>>),
         t: &Theme,
@@ -2227,7 +2219,6 @@ impl ThreadView {
         };
         let dim = t.text.opacity(0.4);
         let hover_text = t.text;
-        let label = format!("Add {}", title.to_lowercase());
         let group = SharedString::from(format!("summary-{title}-row"));
         div()
             .flex()
@@ -2245,7 +2236,7 @@ impl ThreadView {
                         .justify_center()
                         .rounded(px(10.))
                         .role(gpui::Role::Button)
-                        .aria_label(SharedString::from(label.clone()))
+                        .aria_label(SharedString::from(label))
                         .tab_index(0)
                         .cursor_pointer()
                         .hover(|style| style.bg(t.ghost_hover))
