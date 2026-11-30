@@ -2972,7 +2972,7 @@ mod tests {
             page.update(cx, |page, cx| {
                 let viewport = gpui::size(px(1280.), px(832.));
                 page.mount_pane_width(viewport, px(0.5));
-                assert_eq!(page.detail_width(), 723.5);
+                assert_eq!(page.detail_width(), 727.5);
                 let selected = Identity {
                     hostname: "github.com".into(),
                     owner: "owner".into(),
@@ -2981,17 +2981,17 @@ mod tests {
                 };
                 page.select(Some(selected), cx);
                 page.mount_pane_width(viewport, px(0.));
-                assert_eq!(page.detail_width(), 724.);
+                assert_eq!(page.detail_width(), 728.);
                 page.mount_pane_width(gpui::size(px(1024.), px(700.)), px(1.));
-                assert_eq!(page.detail_width(), 615.);
+                assert_eq!(page.detail_width(), 619.);
                 page.set_detail_width(500.);
                 let ratio = page.pane_width.as_ref().unwrap().ratio;
                 page.select(None, cx);
                 page.mount_pane_width(viewport, px(0.5));
                 assert_eq!(page.pane_width.as_ref().unwrap().ratio, ratio);
-                page.pane_width.as_mut().unwrap().available_width = 1224.;
+                page.pane_width.as_mut().unwrap().available_width = 1228.;
                 page.reset_detail_width(cx);
-                assert_eq!(page.detail_width(), 723.5);
+                assert_eq!(page.detail_width(), 727.5);
             });
         });
     }
@@ -3017,9 +3017,9 @@ mod tests {
             page.update(cx, |page, cx| {
                 let viewport = gpui::size(px(1280.), px(832.));
                 page.mount_pane_width(viewport, px(0.5));
-                page.pane_width.as_mut().unwrap().available_width = 1224.;
+                page.pane_width.as_mut().unwrap().available_width = 1228.;
                 page.reset_detail_width(cx);
-                let expected_ratio = (723.5 - 320.) / (1224. - 352. - 320.);
+                let expected_ratio = (727.5 - 320.) / (1228. - 352. - 320.);
                 assert_eq!(page.saved_pane_ratio, Some(expected_ratio));
                 page.select(
                     Some(Identity {
@@ -3032,10 +3032,10 @@ mod tests {
                 );
                 page.mount_pane_width(viewport, px(0.));
                 assert_eq!(page.pane_width.as_ref().unwrap().ratio, expected_ratio);
-                assert_eq!(page.detail_width(), 723.5);
-                assert_eq!(page.pane_width.as_ref().unwrap().default_width, 724.);
+                assert_eq!(page.detail_width(), 727.5);
+                assert_eq!(page.pane_width.as_ref().unwrap().default_width, 728.);
                 page.reset_detail_width(cx);
-                assert_eq!(page.detail_width(), 724.);
+                assert_eq!(page.detail_width(), 728.);
             });
         });
     }
