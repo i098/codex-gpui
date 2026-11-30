@@ -40,6 +40,13 @@ jobs:
           libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
           libvulkan-dev xvfb
       - uses: mozilla-actions/sccache-action@v0.0.11
+      # A runner with a host volume mounted at /sccache keeps one shared compiler cache; sccache
+      # evicts the least recently used entries above SCCACHE_CACHE_SIZE (#1691).
+      - name: Use the host sccache volume when mounted
+        run: |
+          if [ -d /sccache ] && [ -w /sccache ]; then
+            { echo "SCCACHE_DIR=/sccache"; echo "SCCACHE_CACHE_SIZE=40G"; echo "SCCACHE_GHA_ENABLED=false"; } >>"$GITHUB_ENV"
+          fi
       # A slow or unreachable GitHub cache service makes the sccache server miss its startup timeout
       # (#1623). A cache problem must never fail the job: build without the wrapper instead.
       - name: Start sccache or fall back to no wrapper
@@ -78,6 +85,13 @@ jobs:
           libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev
           libvulkan-dev xvfb
       - uses: mozilla-actions/sccache-action@v0.0.11
+      # A runner with a host volume mounted at /sccache keeps one shared compiler cache; sccache
+      # evicts the least recently used entries above SCCACHE_CACHE_SIZE (#1691).
+      - name: Use the host sccache volume when mounted
+        run: |
+          if [ -d /sccache ] && [ -w /sccache ]; then
+            { echo "SCCACHE_DIR=/sccache"; echo "SCCACHE_CACHE_SIZE=40G"; echo "SCCACHE_GHA_ENABLED=false"; } >>"$GITHUB_ENV"
+          fi
       # A slow or unreachable GitHub cache service makes the sccache server miss its startup timeout
       # (#1623). A cache problem must never fail the job: build without the wrapper instead.
       - name: Start sccache or fall back to no wrapper
