@@ -1,3 +1,5 @@
+<p align="center"><b>English</b> · <a href="README.ar.md">العربية</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.fr.md">Français</a> · <a href="README.ru.md">Русский</a> · <a href="README.es.md">Español</a></p>
+
 <h1 align="center">🦀 codex-gpui</h1>
 
 <div align="center">
@@ -28,13 +30,45 @@ The goal is pixel parity with the original: the same layout, text, colors and ic
 
 ## Quick start
 
-1. **Install:** download the macOS Apple silicon `.dmg`, the Linux `AppImage` or the Linux `deb` from the [latest release](https://github.com/i098/codex-gpui/releases/latest).
-2. **Provide `codex`:** the app uses the first `codex` binary that it finds: `$CODEX_BIN`, the ChatGPT app's bundled one, or `codex` on `PATH`.
-3. **Build from source:** the toolchain is Rust 1.98.1; `rust-toolchain.toml` pins it, so `rustup` installs it on the first build.
+### What is codex
 
-   ```sh
-   cargo run -p app --release
-   ```
+`codex` is the open-source [OpenAI Codex CLI](https://github.com/openai/codex). codex-gpui is a front end for it: the app starts `codex app-server` and shows what it returns. You need a `codex` binary, and you sign in with your ChatGPT account or an API key (run `codex` once and choose **Sign in with ChatGPT**).
+
+Install `codex` with one of these commands (from the [Codex CLI README](https://github.com/openai/codex#installing-and-running-codex-cli)):
+
+```sh
+npm install -g @openai/codex          # npm
+brew install --cask codex             # Homebrew
+curl -fsSL https://chatgpt.com/codex/install.sh | sh   # macOS and Linux installer
+```
+
+The app uses the first `codex` that it finds, in this order:
+
+1. the file that `$CODEX_BIN` names;
+2. on macOS, the copy in the ChatGPT app (`/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`);
+3. `codex` on your `PATH`.
+
+### Supported platforms
+
+| Platform | Release file | Status |
+| --- | --- | --- |
+| macOS, Apple silicon | `.dmg`, `.zip` | supported |
+| Linux, x86_64 | `AppImage`, `.deb` | supported |
+| Windows, x64 | `.msix` | built in CI (unit tests run) |
+
+Intel Macs and Linux on arm64 have no release file.
+
+### Option A: download
+
+Download the file for your platform from the [latest release](https://github.com/i098/codex-gpui/releases/latest), open it, and make sure that `codex` is installed (see above).
+
+### Option B: build from source
+
+Install [`rustup`](https://rustup.rs). The file `rust-toolchain.toml` pins Rust 1.98.1, so `rustup` installs that version on the first build. Then run:
+
+```sh
+cargo run -p app --release
+```
 
 Setup from a clean machine: [setup.md](setup.md). Requirements, flags, environment variables and tests: [Build and run](docs/build-and-run.md).
 
