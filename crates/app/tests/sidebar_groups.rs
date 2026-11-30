@@ -1,6 +1,6 @@
 //! PAGE-6: the Recents header's `Chat sidebar options` menu (`refs/chat-options*`): sort by
 //! `Last updated` or `Manual order`, organize `By project` or `In one list`, `Show` ▸
-//! `Projects`. PAGE-4: the `Cloud` group lists the account's current cloud tasks and opens
+//! `Project chats`. PAGE-4: the `Cloud` group lists the account's current cloud tasks and opens
 //! one at `/remote/:taskId`.
 
 mod common;
@@ -98,8 +98,8 @@ fn one_list_hides_projects_and_show_projects_toggles() -> Result<()> {
     let mut fx = Fx::open("dark", (1280., 832.), script(None, |_| {})?)?;
     fx.wait("three chats", |fx| ids(fx).len() == 3)?;
     let options = |fx: &Fx| fx.read(|root, cx| root.sidebar().read(cx).chat_options.clone());
-    // `Projects` is the third row while organized by project.
-    open_with(&mut fx, &["down", "down", "down", "enter"])?;
+    // `Show` is the third row while organized by project; `Project chats` is its first item.
+    open_with(&mut fx, &["down", "down", "down", "right", "enter"])?;
     ensure!(!options(&fx).show_projects, "{:?}", options(&fx));
     open_with(&mut fx, &["down", "right", "down", "enter"])?;
     ensure!(

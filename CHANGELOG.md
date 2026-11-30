@@ -12,6 +12,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - The thread header has a Share button between the chat actions and the summary button, as in Codex 26.1120. It shares the open chat, the same as Share in the chat actions menu (#1661).
 
 ### Fixed
+- The Recents `Chat sidebar options` menu matches Codex 26.1120: a sliders button opens it, `Sort by` replaces `Sort chats by` and shows an icon per order, and `Show` is a submenu with `Project chats` (#1663).
 - Start WebRTC voice chat with the realtime protocol that AVAS requires (#875, #908).
 - The macOS browser's link context menu no longer lists Back, Forward and Reload, as in the original. Those items show only off a link (#833).
 - The Changes panel header matches Codex 26.1120: Show files sits in its own control group, and the file header uses the new Open in icon (#1639).
