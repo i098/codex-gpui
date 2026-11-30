@@ -253,10 +253,10 @@ pub use slash::SlashCommand;
 const KEY_CONTEXT: &str = "Composer";
 const REQUEST_CONTEXT: &str = "ComposerRequest";
 const REQUEST_FORM_CONTEXT: &str = "ComposerRequestForm";
-/// `@container composer-footer` (the card's width, CSS px) at or below which the footer hides
-/// its `collapse=sm` labels (permissions) and its `collapse=xs` labels (model and effort).
+/// `@container composer-footer` (the card's width, CSS px) at or below which the footer
+/// shows its `collapse=sm` controls (permissions, plan, goal) as icons. The model trigger
+/// (`collapse=none`) keeps its label.
 const SM_WIDTH: f32 = 440.;
-const XS_WIDTH: f32 = 300.;
 /// The permissions menu's `Learn more` page.
 const PERMISSIONS_DOCS: &str =
     "https://developers.openai.com/codex/concepts/sandboxing#how-you-control-it";
@@ -1195,7 +1195,7 @@ pub struct Composer {
     dictate_focus: FocusHandle,
     send_focus: FocusHandle,
     comments_focus: FocusHandle,
-    /// The card's (`composer-footer` container's) width, CSS px: see `SM_WIDTH`, `XS_WIDTH`.
+    /// The card's (`composer-footer` container's) width, CSS px: see `SM_WIDTH`.
     footer_width: f32,
     menu_trigger_hovered: bool,
     approval: Option<Approval>,
@@ -3217,13 +3217,6 @@ impl Composer {
     /// `turn/start`'s `serviceTier` for the picked speed: `None` for Standard.
     pub fn service_tier(&self) -> Option<&'static str> {
         SERVICE_TIERS[self.speed]
-    }
-
-    /// Picks a speed (an index into [`SPEEDS`]) without opening the menu, as the Home Fast
-    /// mode banner's `Enable now` does after writing `service_tier`.
-    pub fn set_speed(&mut self, speed: usize, cx: &mut Context<Self>) {
-        self.speed = speed;
-        cx.notify();
     }
 
     /// The server's `collaborationMode/list` answer; its presets drive the turn settings and

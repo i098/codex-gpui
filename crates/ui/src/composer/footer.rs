@@ -68,16 +68,6 @@ fn loading_model(color: Hsla) -> impl IntoElement {
     .flex_none()
 }
 
-fn effort_icon(effort: &str) -> &'static str {
-    match effort {
-        "none" | "minimal" => "composer-model-none",
-        "low" => "composer-model",
-        "high" => "composer-model-high",
-        "xhigh" | "max" | "ultra" | "persistent" => "composer-model-extra-high",
-        _ => "composer-model-medium",
-    }
-}
-
 impl Composer {
     /// The microphone, with the original's tooltip for its dictation state.
     pub(super) fn dictation_button(
@@ -449,21 +439,11 @@ impl Composer {
                 .gap(px(4.))
                 .child(loading_model(t.text_tertiary))
                 .child(label(value, t.text_tertiary.opacity(0.4)).w(width))
-        } else if self.footer_width <= XS_WIDTH {
-            pill("model-picker", t)
-                .w(px(28.))
-                .justify_center()
-                .child(icon(
-                    effort_icon(self.displayed_effort()),
-                    16.,
-                    t.text_tertiary,
-                ))
         } else {
             pill("model-picker", t)
                 .px(px(8.))
                 .gap(px(4.))
                 .child(labels)
-                .child(icon("chevron-down-small", 16., t.text_tertiary))
         };
         let model_button = div()
             .id("model-picker-slot")
@@ -544,7 +524,6 @@ impl Composer {
         let left = div()
             .flex()
             .items_center()
-            .gap(px(5.))
             .child(
                 crate::tooltip::tooltip(
                     pill("add-files", t)
@@ -599,25 +578,29 @@ impl Composer {
                                 })
                                 .px(px(6.))
                                 .gap(px(4.))
-                                .child(footer_icon(
-                                    if self.permission == Permission::Ask {
-                                        "composer-permission-ask"
-                                    } else {
-                                        "permissions"
-                                    },
-                                    t.text_tertiary,
-                                ))
-                                .when(self.footer_width > SM_WIDTH, |d| {
-                                    d.child(
-                                        text(
-                                            self.permission.short_label().to_owned(),
-                                            13.,
-                                            18.,
-                                            400.,
-                                            t.text_tertiary,
+                                // `iconOnlyWhenCollapsed`: the icon replaces the label.
+                                .map(|d| {
+                                    if self.footer_width > SM_WIDTH {
+                                        d.child(
+                                            text(
+                                                self.permission.short_label().to_owned(),
+                                                13.,
+                                                18.,
+                                                400.,
+                                                t.text_tertiary,
+                                            )
+                                            .when(self.docked, |d| d.top_layer()),
                                         )
-                                        .when(self.docked, |d| d.top_layer()),
-                                    )
+                                    } else {
+                                        d.child(footer_icon(
+                                            if self.permission == Permission::Ask {
+                                                "composer-permission-ask"
+                                            } else {
+                                                "permissions"
+                                            },
+                                            t.text_tertiary,
+                                        ))
+                                    }
                                 })
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.toggle_menu(Menu::Permissions, window, cx)
@@ -681,9 +664,15 @@ impl Composer {
             })
             .when(self.plan && !self.chat, |d| {
                 // `composer.planModeIndicator`: a divider, then a chip whose click turns plan
-                // mode off; hovering swaps its icon for the close icon.
-                d.child(div().h(px(16.)).w(px(1.)).bg(t.border.opacity(0.7)))
-                    .child(crate::tooltip::tooltip(
+                // mode off; hovering swaps its icon for the close icon. Each indicator is its
+                // own `flex items-center gap-1` group.
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(div().h(px(16.)).w(px(1.)).bg(t.border.opacity(0.7)))
+                        .child(crate::tooltip::tooltip(
                         pill("plan-mode", t)
                             .group("plan-mode")
                             .role(gpui::Role::Button)
@@ -716,11 +705,17 @@ impl Composer {
                         "Create a plan",
                         None,
                         crate::tooltip::Side::Top,
-                    ))
+                        )),
+                )
             })
             .when(self.slash.goal_mode.is_some(), |d| {
-                d.child(div().h(px(16.)).w(px(1.)).bg(t.border.opacity(0.7)))
-                    .child(crate::tooltip::tooltip(
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .child(div().h(px(16.)).w(px(1.)).bg(t.border.opacity(0.7)))
+                        .child(crate::tooltip::tooltip(
                         pill("goal-mode", t)
                             .group("goal-mode")
                             .role(gpui::Role::Button)
@@ -753,7 +748,8 @@ impl Composer {
                         "Clear goal",
                         None,
                         crate::tooltip::Side::Top,
-                    ))
+                        )),
+                )
             });
         let send = div()
             .id("send")
