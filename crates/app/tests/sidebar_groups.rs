@@ -130,7 +130,7 @@ fn show_archived_chats_lists_them_and_unarchive_removes_the_row() -> Result<()> 
     ));
     let mut fx = Fx::open("dark", (1280., 832.), lines)?;
     fx.wait("three chats", |fx| ids(fx).len() == 3)?;
-    let row = |fx: &Fx| fx.cx.debug_bounds(fx.window, "archived-row-archived-1");
+    let row = |fx: &mut Fx| fx.cx.debug_bounds(fx.window, "archived-row-archived-1");
     // `Show` ▸ `Archived chats` is the second item while organized by project.
     open_with(&mut fx, &["down", "down", "down", "right", "down", "enter"])?;
     fx.wait("archived row", |fx| row(fx).is_ok_and(|r| r.is_some()))?;
@@ -138,10 +138,10 @@ fn show_archived_chats_lists_them_and_unarchive_removes_the_row() -> Result<()> 
     open_with(&mut fx, &["down", "down", "right", "down", "enter"])?;
     let options = fx.read(|root, cx| root.sidebar().read(cx).chat_options.clone());
     ensure!(options.sort == ChatSort::UpdatedAt, "{options:?}");
-    ensure!(row(&fx)?.is_none(), "Archived chats did not turn off");
+    ensure!(row(&mut fx)?.is_none(), "Archived chats did not turn off");
     open_with(&mut fx, &["down", "down", "down", "right", "down", "enter"])?;
     fx.wait("archived row", |fx| row(fx).is_ok_and(|r| r.is_some()))?;
-    let row_at = row(&fx)?.context("archived row")?.center();
+    let row_at = row(&mut fx)?.context("archived row")?.center();
     fx.hover((row_at.x.into(), row_at.y.into()))?;
     let button = fx
         .cx
