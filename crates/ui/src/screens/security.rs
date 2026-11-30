@@ -172,16 +172,12 @@ pub fn shell(
         shell.chat_chrome = false;
         shell.new_tab = false;
         shell.selected_rail = None;
-        shell.main_backgrounds = 0;
         shell
     });
     shell.update(cx, |_, cx| {
         cx.observe(&page, |shell, page, cx| {
-            let ready = page.read(cx).gate == Gate::Ready;
-            let backgrounds = u8::from(ready);
-            let selected = ready.then_some("explore");
-            if shell.main_backgrounds != backgrounds || shell.selected_rail != selected {
-                shell.main_backgrounds = backgrounds;
+            let selected = (page.read(cx).gate == Gate::Ready).then_some("explore");
+            if shell.selected_rail != selected {
                 shell.selected_rail = selected;
                 cx.notify();
             }
