@@ -424,9 +424,21 @@ fn oracle(key: &str) -> Value {
 
 /// `scheduled.landing.example.*`: the page fills up to 6 cards with these after the
 /// server's suggestions. ponytail: the original shuffles them per mount (`Math.random`); the
-/// port keeps the order of the 26.1029 reference capture.
+/// port keeps the order of the 26.1120 reference capture.
 fn landing_examples() -> Vec<Suggestion> {
     [
+        (
+            "🛩",
+            "Find flights for a trip",
+            "Find the best deal on flights for an upcoming trip.",
+            "Help me set up a flight price watch for an upcoming trip. Ask where I’m flying from and to, my dates, budget, and how often to check. Notify me when there’s a good match.",
+        ),
+        (
+            "😴",
+            "Sleep coaching",
+            "Track my sleep quality and help me improve my habits.",
+            "Help me set up a regular sleep check-in. Ask about my sleep goals, the information I’m comfortable sharing, and when I’d like to check in before scheduling.",
+        ),
         (
             "🥗",
             "Weekly meal plan",
@@ -440,22 +452,10 @@ fn landing_examples() -> Vec<Suggestion> {
             "Help me set up an email monitor that flags messages needing my attention. Ask which inbox or senders to watch, what counts as important, and how often to check before scheduling. Help me connect email if needed.",
         ),
         (
-            "😴",
-            "Sleep coaching",
-            "Track my sleep quality and help me improve my habits.",
-            "Help me set up a regular sleep check-in. Ask about my sleep goals, the information I’m comfortable sharing, and when I’d like to check in before scheduling.",
-        ),
-        (
             "💰",
             "Weekly finances update",
             "Review my recent spending, and anything that needs attention.",
             "Help me set up a weekly review of my recent spending, recurring charges, and anything that needs attention. Ask which financial information I want to use and what day and time works for me before scheduling.",
-        ),
-        (
-            "🛩",
-            "Find flights for a trip",
-            "Find the best deal on flights for an upcoming trip.",
-            "Help me set up a flight price watch for an upcoming trip. Ask where I’m flying from and to, my dates, budget, and how often to check. Notify me when there’s a good match.",
         ),
     ]
     .into_iter()
@@ -1630,15 +1630,14 @@ impl AutomationsPage {
         let hover_bg = t.ghost_hover;
         div()
             .id(("suggestion", i))
-            .flex_1()
             .min_w_0()
             .min_h(px(108.))
             .flex()
             .items_center()
-            .gap(px(16.))
+            .gap(px(12.))
             .relative()
-            // 20 px padding inside a 1 px dashed border.
-            .p(px(21.))
+            // 16 px padding inside a 1 px dashed border.
+            .p(px(17.))
             .rounded(px(24.))
             // `border: 1px dashed` (Blink's curved dashed side, `shapes`).
             .child(shapes::decoration(shapes::Decoration {
@@ -1676,7 +1675,7 @@ impl AutomationsPage {
                     .child(
                         text(s.title.clone(), 16., 26., 400., t.text)
                             .font_features(textsys::letter_spacing(-0.32))
-                            .truncate(),
+                            .whitespace_normal(),
                     )
                     .child(
                         text(
@@ -1690,9 +1689,7 @@ impl AutomationsPage {
                             400.,
                             t.text_tertiary,
                         )
-                        .whitespace_normal()
-                        .line_clamp(2)
-                        .text_ellipsis(),
+                        .whitespace_normal(),
                     ),
             )
     }
@@ -1700,19 +1697,14 @@ impl AutomationsPage {
 
 impl Render for AutomationsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows: Vec<_> = self
+        // `grid auto-rows-fr grid-cols-2 gap-5`: every row as tall as the tallest card.
+        let cards: Vec<_> = self
             .cards
-            .chunks(2)
+            .iter()
             .enumerate()
-            .map(|(r, pair)| {
-                div().flex().gap(px(20.)).children(
-                    pair.iter()
-                        .enumerate()
-                        .map(|(c, s)| self.card(r * 2 + c, s, cx))
-                        .collect::<Vec<_>>(),
-                )
-            })
+            .map(|(i, s)| self.card(i, s, cx))
             .collect();
+        let rows = self.cards.len().div_ceil(2) as u16;
         let t = cx.theme();
         div()
             .size_full()
@@ -1750,8 +1742,7 @@ impl Render for AutomationsPage {
                                             .items_center()
                                             .gap(px(12.))
                                             .child(
-                                                text("🕗", 48., 48., 400., t.text)
-                                                    .font_features(textsys::letter_spacing(-1.2)),
+                                                icon("scheduled-landing", 48., t.text_tertiary),
                                             )
                                             .child(
                                                 div()
@@ -1778,10 +1769,11 @@ impl Render for AutomationsPage {
                                     .child(
                                         div()
                                             .w_full()
-                                            .flex()
-                                            .flex_col()
+                                            .grid()
+                                            .grid_cols(2)
+                                            .grid_rows(rows)
                                             .gap(px(20.))
-                                            .children(rows),
+                                            .children(cards),
                                     ),
                             ),
                     ),
