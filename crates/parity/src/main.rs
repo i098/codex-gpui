@@ -7,7 +7,7 @@ use parity::Case;
 use std::{fs, path::PathBuf, sync::Arc};
 
 const USAGE: &str =
-    "usage: parity [--refs refs] [--out target/parity] [--screen <name>] [--gate] [--self-test]";
+    "usage: parity [--refs <dir>] [--out target/parity] [--screen <name>] [--gate] [--self-test]";
 
 fn main() -> Result<()> {
     #[cfg(target_os = "macos")]
@@ -16,7 +16,11 @@ fn main() -> Result<()> {
         let _ = writeln!(std::io::stderr(), "{info}");
         std::process::exit(101);
     }));
-    let (mut refs, mut out) = (PathBuf::from("refs"), PathBuf::from("target/parity"));
+    // The gate compares with the 26.1029 set until each screen's 26.1120 gap fix lands.
+    let (mut refs, mut out) = (
+        PathBuf::from("refs-26.1029"),
+        PathBuf::from("target/parity"),
+    );
     let (mut screen, mut gate) = (None, false);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {

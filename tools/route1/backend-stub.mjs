@@ -22,6 +22,11 @@ for (const [key, entry] of Object.entries(oracle)) {
 // The 26.1029 app reads these from new paths; the 26.1007 recording holds the same answers under the old ones.
 for (const [path, recorded] of [["/wham/accounts/check", "/accounts/check/v4-2023-04-27"], ["/codex/sites/access", "/wham/sites/access"], ["/wham/profiles/me", "/profiles/me"]])
   rec.set(`GET ${path}`, rec.get(`GET ${recorded}`));
+// Mobile setup's MFA status (refs/interactions/mobile-mfa.json, copied beside this file by app/linux/run.sh),
+// as server.mjs serves it.
+const MFA = new URL("./mobile-mfa.json", import.meta.url);
+if (fs.existsSync(MFA))
+  rec.set("GET /accounts/mfa_info", JSON.parse(fs.readFileSync(MFA, "utf8")).exchanges.find((e) => e.request.request.url === "/accounts/mfa_info").response.value.response.__response);
 const EMPTY_CHATS = JSON.stringify({ items: [], total: 0, limit: 100, offset: 0, has_missing_conversations: false });
 const SKIP = new Set(["content-encoding", "content-length", "transfer-encoding", "connection"]);
 

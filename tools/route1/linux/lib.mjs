@@ -17,17 +17,8 @@ export let P;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const ev = (x) => P.evaluate(x);
 
-// Headless Linux Chrome reports (hover: none) and (pointer: coarse/none); the app's hover styles
-// sit in @media (hover:hover). This rewrites those media lists (and matchMedia) to match, as on a Mac.
-const MEDIA_FIX = `(() => {
- const HOV = /\\((any-)?hover: ?hover\\)|\\((any-)?pointer: ?fine\\)/g, NOH = /\\((any-)?hover: ?none\\)|\\((any-)?pointer: ?coarse\\)/g;
- const fixText = (t) => t.replace(HOV, '(min-width: 0px)').replace(NOH, '(max-width: 0px)');
- const mm = window.matchMedia.bind(window); window.matchMedia = (q) => mm(fixText(q));
- const done = new WeakSet();
- const walk = (rules) => { for (const r of rules) { if (r.media && /hover|pointer/.test(r.media.mediaText)) { const t = fixText(r.media.mediaText); if (t !== r.media.mediaText) r.media.mediaText = t; } if (r.cssRules) walk(r.cssRules); } };
- window.__fixMedia = () => { for (const s of document.styleSheets) { if (done.has(s)) continue; try { walk(s.cssRules); done.add(s); } catch (e) {} } };
- setInterval(window.__fixMedia, 300);
-})();`;
+// Headless Linux hover media, rewritten as on a Mac (media-fix.js; app/linux/owl-shim.js uses it too).
+const MEDIA_FIX = fs.readFileSync(path.join(HERE, "media-fix.js"), "utf8");
 // From-view traffic (stub bridge): POST /__r1/send|svc|worker bodies, with page time.
 const REQ_LOG = `window.__r1req=[];const __f=window.fetch.bind(window);window.fetch=(u,o)=>{try{const s=String(u);if(/\\/__r1\\/(send|svc|worker)/.test(s))window.__r1req.push({t:performance.now()|0,path:s.split('?')[0],body:JSON.parse(o.body)})}catch(e){}return __f(u,o)};`;
 const FIND = `window.__find = (t) => { const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };

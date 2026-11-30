@@ -3,6 +3,7 @@
 // refs/<screen>/<theme>@<w>x<h>.png and .spec.json. The page runs in a fresh isolated context
 // of the Mac's headless shell (Mac UA, America/Los_Angeles, en-US, native 2x), and reaches the
 // state by clicking.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { openPage, isCaptureRequest } from "./chrome.mjs";
@@ -11,6 +12,10 @@ const SERVER = process.env.R1_SERVER || "http://127.0.0.1:4517";
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36";
 // R1_APP_CDP: capture the original desktop app (app.mjs) instead of the route1 server's page.
 const APP = !!process.env.R1_APP_CDP;
+// R1_INJECT: the mock app-server's MOCK_INJECT file (app/linux/run.sh: $R/app/inject.jsonl). Since 26.1120 the
+// desktop no longer takes app-server traffic from window messages, so server messages go through the mock.
+const INJECT = process.env.R1_INJECT;
+const inject = (...messages) => fs.appendFileSync(INJECT, messages.map((m) => `${JSON.stringify(m)}\n`).join(""));
 const NOW = Date.UTC(2026, 9, 15, 17, 0, 0);
 // The clock and Math.random of preload-stub.js: relative times must not change between captures.
 const CLOCK = `(() => {
@@ -29,11 +34,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (menu items carry their shortcut on a second line).
 const byText = (t, sel = "button,a,[role=button],[role=menuitem],[role=menuitemradio],[role=option],[role=tab],[role=link]") =>
   `[...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.offsetParent !== null && ((e.getAttribute("aria-label") || "").trim() === ${JSON.stringify(t)} || e.innerText?.trim().split("\\n")[0].trim() === ${JSON.stringify(t)}))`;
-// The Files tree rows are 28 px tall from y 141: the open folder, then its files.
+// The Files tree rows are 28 px tall: with the folder open under `All files` (files state), its files follow it.
 const TREE_ROW = { "notes.txt": 1, "other.txt": 2, "README.md": 3 };
+const TREE_FOLDER_Y = 315;
 async function openFile(d, name) {
-  await d.clickAt(1120, 141 + 28 * TREE_ROW[name]);
+  await d.clickAt(1110, TREE_FOLDER_Y + 28 * TREE_ROW[name]);
   await d.sleep(1500);
+}
+// The files that crates/app/tests/files_panel.rs writes, committed so that the tree lists them under `All files`
+// and opens them as files rather than as changes. The app runs on this host (app/linux/run.sh).
+const PANEL_FILES = {
+  "README.md": "# Panel files\n\nThe **Files** tab renders Markdown.\n\n- find in the file\n- view the source\n- copy the Markdown\n\n```rust\nfn main() {}\n```\n",
+  "notes.txt": "the first line\nanother line\nthe third line mentions the word the\nlast\n",
+  "other.txt": "other\n",
+};
+function commitPanelFiles() {
+  const proj = "/tmp/cgx-mac/proj", dir = path.join(proj, "cgx-b-panel-files");
+  if (fs.existsSync(dir)) return;
+  fs.mkdirSync(dir);
+  for (const [name, text] of Object.entries(PANEL_FILES)) fs.writeFileSync(path.join(dir, name), text);
+  execFileSync("git", ["-C", proj, "add", "cgx-b-panel-files"]);
+  execFileSync("git", ["-C", proj, "-c", "user.name=Demo", "-c", "user.email=user@example.com", "commit", "-qm", "Add panel files"]);
 }
 const row = (prefix) => `[...document.querySelectorAll("nav [data-thread-title]")].find((e) => e.textContent.trim().startsWith(${JSON.stringify(prefix)}))`;
 
@@ -55,9 +76,9 @@ function driver(p, w, h) {
     await mouse("mouseReleased", x, y, { button: "left", clickCount: 1 });
     await sleep(300);
   };
-  const key = async (key, code = key, keyCode = 0) => {
-    await p.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: keyCode });
-    await p.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: keyCode });
+  const key = async (key, code = key, keyCode = 0, modifiers = 0) => {
+    await p.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: keyCode, modifiers });
+    await p.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: keyCode, modifiers });
   };
   const type = (text) => p.send("Input.insertText", { text });
   // The pointer rests on the empty titlebar centre, where nothing reacts to hover.
@@ -93,7 +114,10 @@ const STATES = {
     await STATES.thread(d);
     await d.click(`document.querySelector(".ProseMirror")`, "composer");
     const data = JSON.parse(read("../../refs/interactions/s015.json")).steps[8].message;
-    await d.evaluate(`window.dispatchEvent(new MessageEvent("message", { data: ${JSON.stringify(data)} }))`);
+    const { threadId, turnId } = data.request.params;
+    // The desktop shows a request only for a running turn.
+    if (INJECT) inject({ method: "turn/started", params: { threadId, turn: { id: turnId, items: [], status: "inProgress", error: null } } }, data.request);
+    else await d.evaluate(`window.dispatchEvent(new MessageEvent("message", { data: ${JSON.stringify(data)} }))`);
     await d.waitFor(`document.body.innerText.includes("Allow once")`, "approval card");
   },
   // The subtract thread with its `Worked for` activity expanded, then its tool summary row too.
@@ -119,7 +143,8 @@ const STATES = {
     await d.click(row("Change the greeting"));
     await d.waitFor(`document.body.innerText.includes("Edited hello.py")`, "greeting thread");
     const data = JSON.parse(read("../../refs/interactions/s008.json")).steps[1].message;
-    await d.evaluate(`window.dispatchEvent(new MessageEvent("message", { data: ${JSON.stringify(data)} }))`);
+    if (INJECT) inject({ method: data.method, params: data.params });
+    else await d.evaluate(`window.dispatchEvent(new MessageEvent("message", { data: ${JSON.stringify(data)} }))`);
     await d.waitFor(`!!document.querySelector('[data-markdown-copy="code-block"]')`, "code block");
   },
   // The Home composer with its focus, empty and with a typed draft.
@@ -158,11 +183,16 @@ const STATES = {
   settings: async (d) => {
     await d.click(byText("Open profile menu"));
     await d.click(byText("Settings"));
+    // 26.1120 opens Settings on Account; General is one row down the grouped nav. A click before the
+    // Account page has loaded is lost.
+    await d.waitFor(`document.body.innerText.includes("Review your account details")`, "settings account");
+    await d.sleep(1000);
+    await d.click(byText("General"));
     await d.waitFor(`document.body.innerText.includes("Default permissions")`, "settings general");
   },
   "profile-menu": async (d) => {
     await d.click(byText("Open profile menu"));
-    await d.waitFor(`document.querySelector("[role=menu]")?.innerText.includes("Log out")`, "profile menu");
+    await d.waitFor(`[...document.querySelectorAll("[role=menu]")].some((m) => m.innerText.includes("Log out"))`, "profile menu");
   },
   "chat-options": async (d) => {
     // The button shows (and takes its width) only while its section title is hovered.
@@ -190,23 +220,27 @@ const STATES = {
     await d.click(byText("Scheduled"));
     await d.waitFor(`document.body.innerText.includes("Scheduled") && !document.body.innerText.includes("Loading scheduled")`, "automations page");
   },
-  // The subtract thread's Files tab with `cgx-b-panel-files` open; the server answers the
-  // file reads from `R1_FIXTURE_FS`. The tree is not in the page's DOM: wait by time.
+  // The subtract thread's Files tab with `cgx-b-panel-files` open under `All files`. Since 26.1120 Files sits in
+  // the side panel launcher's `More tools and shortcut options` menu. The tree is not in the page's DOM: wait by time.
   files: async (d) => {
+    commitPanelFiles();
     await STATES.thread(d);
-    await d.click(byText("New tab"));
+    await d.click(byText("Show tabs"));
+    await d.click(byText("More tools and shortcut options"));
     await d.click(byText("Files"));
     await d.sleep(3000);
-    await d.clickAt(1109, 141);
+    await d.clickAt(1110, TREE_FOLDER_Y);
     await d.sleep(2500);
   },
   "files-markdown": async (d) => {
     await STATES.files(d);
     await openFile(d, "README.md");
-    await d.click(byText("Toggle file tree"));
+    await d.click(byText("Hide files"));
   },
   "files-open": async (d) => {
     await STATES["files-markdown"](d);
+    // `Open options` comes once the default app for the file resolves, slowly on a loaded host.
+    await d.waitFor(byText("Open options"), "Open options", 120000);
     await d.click(byText("Open options"));
     await d.waitFor(`document.querySelector("[role=menu]")`, "Open menu");
   },
@@ -217,15 +251,17 @@ const STATES = {
     await d.clickAt(900, 300);
     await openFile(d, "other.txt");
     await openFile(d, "README.md");
-    await d.click(byText("Toggle file tree"));
+    await d.click(byText("Hide files"));
   },
-  // `Find in file…` (the `find-in-thread` host message, as ⌘F sends it) for `the`, then Enter.
+  // `Find in file…` for `the`, then Enter. The app takes Ctrl+F on Linux; the route1 page gets the
+  // `find-in-thread` host message, as ⌘F sends it.
   "files-find": async (d) => {
     await STATES.files(d);
     await openFile(d, "notes.txt");
-    await d.click(byText("Toggle file tree"));
-    await d.clickAt(900, 300);
-    await d.evaluate(`import(window.__R1__.appShared).then((s) => Object.values(s).find((v) => typeof v?.dispatchHostMessage === "function").dispatchHostMessage({ type: "find-in-thread" }))`);
+    await d.click(byText("Hide files"));
+    await d.clickAt(900, APP ? 160 : 300);
+    if (APP) await d.key("f", "KeyF", 70, 2);
+    else await d.evaluate(`import(window.__R1__.appShared).then((s) => Object.values(s).find((v) => typeof v?.dispatchHostMessage === "function").dispatchHostMessage({ type: "find-in-thread" }))`);
     await d.sleep(500);
     await d.type("the");
     await d.key("Enter", "Enter", 13);
@@ -245,11 +281,20 @@ const STATES = {
       await d.waitFor(`fetch("/__r1/replay-running-command?sid=" + __R1__.sid).then(async (r) => (await r.text(), r.ok))`, "replay");
     }
     await d.waitFor(`[...document.querySelectorAll("button")].some((b) => b.getAttribute("aria-label") === "Stop all background terminals")`, "background terminal list");
-    // The list lives in the thread summary panel (header `Toggle summary`); its row opens the
+    // The list lives in the thread summary panel (header `Summary`); its row opens the
     // `Background terminal` side tab. The panel slides in, so the row is clicked once it is hit.
-    await d.click(byText("Toggle summary"));
+    // A click while the turn's end re-renders the header is lost; it is repeated until the row is hit.
     const entry = `[...document.querySelectorAll("[data-slot=thread-summary-panel-item-group] button")].find((b) => b.innerText.trim().startsWith("python3"))`;
-    await d.waitFor(`(() => { const b = ${entry}; if (!b) return false; const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`, "summary panel row");
+    const hit = `(() => { const b = ${entry}; if (!b) return false; const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`;
+    for (let i = 0; ; i++) {
+      await d.click(byText("Summary"));
+      try {
+        await d.waitFor(hit, "summary panel row", 10000);
+        break;
+      } catch (e) {
+        if (i === 2) throw e;
+      }
+    }
     await d.click(entry, "background terminal row");
     await d.waitFor(`document.querySelector(".xterm") && [...document.querySelectorAll("[role=tab]")].some((t) => t.innerText.trim().startsWith("python3"))`, "background terminal tab");
   },
@@ -284,7 +329,7 @@ const STATES = {
     await d.click(`document.querySelector(".ProseMirror")`, "composer");
     await d.evaluate(`(async () => {
       const t = new DataTransfer();
-      t.items.add(new File([await (await fetch(${JSON.stringify(png)})).blob()], "image.png", { type: "image/png" }));
+      t.items.add(new File([Uint8Array.from(atob(${JSON.stringify(png)}.split(",")[1]), (c) => c.charCodeAt(0))], "image.png", { type: "image/png" }));
       document.querySelector(".ProseMirror").dispatchEvent(new ClipboardEvent("paste", { clipboardData: t, bubbles: true, cancelable: true }));
     })()`);
     await d.waitFor(`[...document.images].some((i) => i.complete && i.naturalWidth === 2)`, "image attachment");
@@ -447,6 +492,9 @@ export async function capture(screen, theme, w, h, outDir = new URL("../../refs/
     const name = path.join(outDir, screen, `${theme}@${w}x${h}`);
     fs.writeFileSync(`${name}.png`, Buffer.from(shot.data, "base64"));
     fs.writeFileSync(`${name}.spec.json`, JSON.stringify(spec, null, 1));
+    // The visible interactive controls of this state, for per-control diffs.
+    const controls = await p.evaluate(`JSON.stringify([...document.querySelectorAll("button,a[href],input,textarea,select,[role=button],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=tab],[role=switch],[role=checkbox],[role=combobox],[contenteditable=true]")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight; }).map((e) => { const r = e.getBoundingClientRect(); return { tag: e.tagName.toLowerCase(), role: e.getAttribute("role"), label: (e.getAttribute("aria-label") || e.innerText || e.getAttribute("placeholder") || "").trim().split("\\n")[0].slice(0, 80), rect: [r.x, r.y, r.width, r.height].map(Math.round) }; }))`);
+    fs.writeFileSync(`${name}.controls.json`, controls);
     return `${name}.png`;
   } finally {
     if (clockScript) await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: clockScript }).catch(() => {});
