@@ -10,6 +10,11 @@ pub(super) fn actions(root: Div, cx: &mut Context<Root>) -> Div {
     .on_action(
         cx.listener(|this, a: &ArchiveThread, window, cx| this.archive(a.0.clone(), window, cx)),
     )
+    .on_action(cx.listener(
+        |this, a: &ui::screens::sidebar::UnarchiveThread, window, cx| {
+            this.unarchive(a.0.clone(), None, window, cx)
+        },
+    ))
 }
 
 pub(super) fn page(root: &mut Root, cx: &mut Context<Root>) -> Entity<Shell> {
