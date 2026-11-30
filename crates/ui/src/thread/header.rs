@@ -365,6 +365,22 @@ impl ThreadView {
                         }),
                     )
                     .child(tooltip(
+                        icon_button(
+                            "share-thread",
+                            div()
+                                .relative()
+                                .size(px(16.))
+                                .child(action_icon(SHARE, t.text_tertiary)),
+                            t,
+                        )
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(ShareThread), cx)
+                        }),
+                        "Share",
+                        None,
+                        Side::Bottom,
+                    ))
+                    .child(tooltip(
                         if self.summary_open {
                             // Pressed: `bg-text/10` squircle, primary icon.
                             div()
