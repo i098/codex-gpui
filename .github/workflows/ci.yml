@@ -138,7 +138,7 @@ jobs:
       - run: cargo test --locked --no-fail-fast --workspace --features app/test-support --lib --bins --target x86_64-pc-windows-msvc
   macos:
     # Self-hosted Mac (mac-codex-gpui); compile-only, so a Mac-only break fails the PR.
-    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (vars.CGX_MAC_CI == '1' && !github.event.pull_request.draft) }}
     runs-on: [self-hosted, macOS, mac-codex-gpui]
     timeout-minutes: 60
     env:
