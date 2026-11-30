@@ -1393,7 +1393,7 @@ impl Render for StoragePage {
                             .flex()
                             .flex_col()
                             .justify_center()
-                            .child(text("Storage", 28., 33.6, 500., t.text)),
+                            .child(text("Device storage", 28., 33.6, 500., t.text)),
                     )
                     .child(content),
             )

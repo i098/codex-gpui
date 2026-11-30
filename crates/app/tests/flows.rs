@@ -749,7 +749,7 @@ fn settings_nav_click() -> Result<String> {
     fx.keys("cmd-,")?;
     fx.hover((640., 22.))?;
     let before = fx.shot()?;
-    fx.click(fx.at("settings", "Notifications")?)?;
+    fx.click(fx.settings_nav("Notifications")?)?;
     fx.hover((640., 22.))?;
     let after = fx.shot()?;
     let n = changed(&before, &after, MAIN_PANEL);
@@ -760,7 +760,7 @@ fn settings_nav_click() -> Result<String> {
 fn settings_nav_hover() -> Result<String> {
     let mut fx = Fx::new()?;
     fx.keys("cmd-,")?;
-    let at = fx.at("settings", "Import")?;
+    let at = fx.settings_nav("Import")?;
     let n = assert_hover(&mut fx, at, [60., at.1 - 15., 272., 30.], 100)?;
     Ok(format!("{n} px"))
 }
@@ -1522,7 +1522,7 @@ fn appearance_theme_control() -> Result<String> {
     use theme::{Appearance, Theme};
     let mut fx = Fx::new()?;
     fx.keys("cmd-,")?;
-    fx.click(fx.at("settings", "Appearance")?)?;
+    fx.click(fx.settings_nav("Appearance")?)?;
     for (label, x, want) in [
         ("Light", 1019., Appearance::Light),
         ("Dark", 1115., Appearance::Dark),
@@ -1535,11 +1535,15 @@ fn appearance_theme_control() -> Result<String> {
     Ok(String::new())
 }
 
+/// General control centers in 26.1120's settings capture (`refs/settings` is still 26.1029).
+const CLOSE_SHORTCUT_SELECT: (f32, f32) = (1092.5, 806.);
+const LANGUAGE_SELECT: (f32, f32) = (1114., 667.);
+
 /// Choosing Never updates the saved close preference; Escape leaves the value unchanged.
 fn settings_select_menu() -> Result<String> {
     let mut fx = Fx::new()?;
     fx.keys("cmd-,")?;
-    let at = fx.at("settings", "Close shortcut only")?;
+    let at = CLOSE_SHORTCUT_SELECT;
     fx.click(at)?;
     fx.capture_evidence("CGX_GENERAL_CONTROLS_EVIDENCE", "close-menu-open")?;
     fx.keys("end enter")?;
@@ -1566,7 +1570,7 @@ fn settings_language_menu() -> Result<String> {
     let mut fx = Fx::scripted(lines)?;
     let locale = |fx: &Fx| fx.read(|root, _| root.config()["desktop"]["localeOverride"].clone());
     fx.keys("cmd-,")?;
-    let at = fx.at("settings", "Auto detect")?;
+    let at = LANGUAGE_SELECT;
     fx.capture_evidence("CGX_GENERAL_CONTROLS_EVIDENCE", "general-default")?;
     fx.click(at)?;
     fx.capture_evidence("CGX_GENERAL_CONTROLS_EVIDENCE", "language-menu")?;
@@ -1961,8 +1965,9 @@ fn settings_value_round_trip() -> Result<String> {
         fx.shot()
     };
     let before = open(&mut fx)?;
-    let right = fx.at("settings", "Right")?;
-    fx.click((right.0, right.1 - 300.))?;
+    // `Right` of Default terminal location after `open`'s 300 px scroll (no 26.1120 capture
+    // shows it; measured on the native page).
+    fx.click((1147., 712.))?;
     fx.wait("config/value/write", |fx| {
         fx.read(|r, _| r.config()["desktop"]["defaultTerminalLocation"] == "right")
     })?;

@@ -378,12 +378,12 @@ pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     shell.into()
 }
 
-/// The settings nav item `label` if it opens a page here (not the `/profile` route).
+/// The settings nav item `label` if it opens a page here.
 pub fn section(label: &str) -> Option<&'static str> {
     NAV.iter()
         .flat_map(|(_, items)| items.iter())
         .map(|&(l, _)| l)
-        .find(|&l| l == label && l != EXTERNAL)
+        .find(|&l| l == label)
 }
 
 /// The nav item a `/settings/<slug>` route opens (the original's `lQa` section slugs and
@@ -459,36 +459,45 @@ pub fn shell(
     (shell, page)
 }
 
-/// Settings navigation (`gWa` order in app-initial): `(heading, [(label, icon)])`.
+/// Settings navigation (`eF` groups in 26.1120's settings nav): `(heading, [(label, icon)])`.
+/// The `profile` group's `/profile` row is not listed: 26.1120 shows no Profile row.
 const NAV: &[(&str, &[(&str, &str)])] = &[
     (
-        "Personal",
+        "Account",
         &[
-            ("General", "settings-general"),
-            ("Notifications", "bell"),
-            ("Import", "settings-import"),
-            ("Profile", "settings-profile"),
-            ("Appearance", "settings-appearance"),
             ("Account", "settings-profile"),
-            ("Archived chats", "settings-archived-chats"),
             ("Parental controls", "settings-profile"),
             ("Trusted contact", "settings-profile"),
+            ("Usage & billing", "settings-usage"),
+        ],
+    ),
+    (
+        "App",
+        &[
+            ("General", "settings-general"),
+            ("Appearance", "settings-appearance"),
+            ("Notifications", "bell"),
             ("Voice", "settings-voice"),
-            ("Storage", "settings-storage"),
             ("Configuration", "settings-configuration"),
             ("Personalization", "settings-personalization"),
             ("Mini & Pets", "settings-mini-pets"),
             ("Keyboard shortcuts", "settings-keyboard-shortcuts"),
-            ("Codex Micro", "settings-keyboard-shortcuts"),
-            ("Usage & billing", "settings-usage"),
-            ("Data controls", "settings-data-controls"),
-            ("Agreements", "context-file-document"),
-            ("Ads controls", "settings-data-controls"),
             ("Debug", "settings-configuration"),
         ],
     ),
-    // The original's own group, between Personal and Integrations (`key:"teams",heading:null`);
-    // its item uses the `home-light` icon.
+    (
+        "Data & Privacy",
+        &[
+            ("Import", "settings-import"),
+            ("Archived chats", "settings-archived-chats"),
+            ("Ads controls", "settings-data-controls"),
+            ("Storage", "settings-storage"),
+            ("Data controls", "settings-data-controls"),
+            ("Agreements", "context-file-document"),
+        ],
+    ),
+    // The original's own group, between Data & Privacy and Integrations
+    // (`key:"teams",heading:null`); its item uses the `home-light` icon.
     ("", &[("Teams", "home")]),
     (
         "Integrations",
@@ -499,6 +508,7 @@ const NAV: &[(&str, &[(&str, &str)])] = &[
             ("Computer use", "settings-computer-use"),
             ("Computer history", "settings-computer-history"),
             ("Appshots", "settings-appshots"),
+            ("Codex Micro", "settings-keyboard-shortcuts"),
             ("Browser", "settings-browser"),
             ("Cloud computer", "settings-cloud-computer"),
         ],
@@ -517,8 +527,13 @@ const NAV: &[(&str, &[(&str, &str)])] = &[
     ),
 ];
 
-/// Leaves Settings for the `/profile` page (`appRoute`; trailing arrow in the nav).
-const EXTERNAL: &str = "Profile";
+/// The nav row text for section `label` (`settings.nav.deviceStorage` for `Storage`).
+fn nav_label(label: &'static str) -> &'static str {
+    match label {
+        "Storage" => "Device storage",
+        label => label,
+    }
+}
 
 /// State the nav and the page share: the open section, the search query and the settings.
 ///
@@ -977,15 +992,12 @@ impl SettingsNav {
                         16.,
                         if selected { t.icon_primary } else { t.text },
                     ))
-                    .child(text(label, 14., 21., 400., t.text)),
-            )
-            .when(label == EXTERNAL, |d| {
-                d.child(icon("arrow-up-right", 16., t.text_secondary).opacity(0.5))
-            });
+                    .child(text(nav_label(label), 14., 21., 400., t.text)),
+            );
         let control = div()
             .id((gpui::ElementId::from("settings-nav-item"), label))
             .role(gpui::Role::Button)
-            .aria_label(label)
+            .aria_label(nav_label(label))
             .relative()
             .flex()
             .flex_col()
@@ -995,13 +1007,7 @@ impl SettingsNav {
             .child(rounded_clip(Theme::RADIUS_LG, Squircle, row));
         focus::ring(control, &focus, Theme::RADIUS_LG, px(2.), cx)
             .on_mouse_down(gpui::MouseButton::Left, focus_on_pointer(focus))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                if label == EXTERNAL {
-                    window.dispatch_action(Box::new(super::profile::OpenProfile), cx);
-                } else {
-                    this.open(label, window, cx);
-                }
-            }))
+            .on_click(cx.listener(move |this, _, window, cx| this.open(label, window, cx)))
     }
 
     fn open(&mut self, label: &'static str, window: &mut Window, cx: &mut Context<Self>) {
@@ -1093,6 +1099,8 @@ impl Render for SettingsNav {
         let visible = |label: &str| match label {
             "Import" => import_visible,
             "Cloud computer" => false,
+            // 26.1120 lists it only while its own page is open (no row in its capture).
+            "Codex Micro" => section == "Codex Micro",
             "Codex Cloud" => cloud_access.cloud,
             "Legacy Codex Cloud" => cloud_access.legacy,
             "Computer history" => history_visible,
@@ -1109,7 +1117,9 @@ impl Render for SettingsNav {
         for (heading, items) in NAV {
             let rows: Vec<_> = items
                 .iter()
-                .filter(|(label, _)| label.to_lowercase().contains(&needle) && visible(label))
+                .filter(|(label, _)| {
+                    nav_label(label).to_lowercase().contains(&needle) && visible(label)
+                })
                 .map(|&(label, glyph)| self.item(label, glyph, label == section, &t, window, cx))
                 .collect();
             if rows.is_empty() {
@@ -1560,10 +1570,8 @@ impl SettingsPane {
                 "General",
                 vec![
                     row(
-                        "Projectless chat folder",
-                        Some(
-                            "The location where chats started outside of projects store their data by default.",
-                        ),
+                        "Folder for chats outside projects",
+                        Some("Choose where new chats outside projects store their files"),
                         path,
                     ),
                     row(
@@ -1580,8 +1588,8 @@ impl SettingsPane {
                         .into_any_element(),
                     ),
                     row(
-                        "Language",
-                        Some("Language for the app UI"),
+                        "App language",
+                        Some("Choose the language for menus and controls"),
                         self.select_menu(
                             "desktop.localeOverride",
                             languages::LANGUAGES,
@@ -1961,8 +1969,9 @@ impl Render for SettingsPane {
         let dialog = (section == "Codex Micro")
             .then(|| self.keycap_dialog(&t, window, cx))
             .flatten();
-        let card_border = over(t.border, t.background_panel);
         let mut reset = (section == "Codex Micro").then(|| self.reset_layout_button(&t, cx));
+        // 26.1120 settings sections are flat: a bordered header, then full-width rows with
+        // `after:inset-x-0 after:bottom-0 after:h-px after:bg-border` dividers.
         let groups = groups.into_iter().map(|(title, rows)| {
             let last = rows.len() - 1;
             div()
@@ -1972,6 +1981,8 @@ impl Render for SettingsPane {
                     div()
                         .h(px(46.))
                         .pb(px(6.))
+                        .border_b_1()
+                        .border_color(t.border)
                         .flex()
                         .items_center()
                         .justify_between()
@@ -1985,44 +1996,19 @@ impl Render for SettingsPane {
                             |d, b| d.child(b),
                         ),
                 )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .relative()
-                        // The 1 px border's box (the border itself is in the decoration).
-                        .p(px(1.))
-                        .child(deco(
-                            &self.layer,
-                            20.,
-                            Squircle,
-                            t.background_panel,
-                            Some(t.border),
-                        ))
-                        // `overflow: hidden`: the rows draw under the card's rounded clip.
-                        .child(rounded_clip(
-                            px(19.),
-                            Squircle,
+                .children(rows.into_iter().enumerate().map(|(i, r)| {
+                    r.px(px(0.)).when(i < last, |d| {
+                        d.child(
                             div()
-                                .flex()
-                                .flex_col()
-                                .children(rows.into_iter().enumerate().map(|(i, r)| {
-                                    r.when(i < last, |d| {
-                                        // `after:inset-x-4 after:bottom-0 after:h-px
-                                        // after:bg-border`
-                                        d.child(
-                                            div()
-                                                .absolute()
-                                                .left(px(16.))
-                                                .right(px(16.))
-                                                .bottom_0()
-                                                .h(px(1.))
-                                                .bg(card_border),
-                                        )
-                                    })
-                                })),
-                        )),
-                )
+                                .absolute()
+                                .left_0()
+                                .right_0()
+                                .bottom_0()
+                                .h(px(1.))
+                                .bg(t.border),
+                        )
+                    })
+                }))
         });
         let column = |d: Div| d.w_full().max_w(px(768.));
         div()
@@ -2051,7 +2037,11 @@ impl Render for SettingsPane {
                                         .flex()
                                         .flex_col()
                                         .justify_center()
-                                        .child(text(section, 28., 33.6, 500., t.text)),
+                                        .gap(px(4.))
+                                        .child(text(section, 28., 33.6, 500., t.text))
+                                        .when_some(overview(section), |d, s| {
+                                            d.child(text(s, 14., 24., 430., t.text_secondary))
+                                        }),
                                 ),
                             ),
                     )
@@ -2069,6 +2059,18 @@ impl Render for SettingsPane {
             .children(dialog)
             .into_any_element()
     }
+}
+
+/// The page subtitle under the title (`settings.overview.<slug>`) for the pages this
+/// template renders.
+fn overview(section: &str) -> Option<&'static str> {
+    Some(match section {
+        "General" => "Set your app language and other preferences",
+        "Notifications" => "Choose which notifications you get and how you get them",
+        "Appshots" => "Choose when the app can capture your active window",
+        "Debug" => "Inspect app diagnostics and troubleshooting tools",
+        _ => return None,
+    })
 }
 
 /// `zLi`: `s` if it fits, else the longest `head…tail` (head `ceil(n/2)`, tail `floor(n/2)`
@@ -2130,7 +2132,8 @@ pub(crate) fn settings_row_content(
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
+                .gap(px(4.))
+                .py(px(2.))
                 .child(text(title, 13., 18.571_428, 500., t.text))
                 .children(detail),
         )
@@ -2160,9 +2163,9 @@ pub(crate) fn description(s: &str, t: &Theme) -> Div {
     };
     // `text()` without its string child.
     div()
-        .text_size(px(12.))
-        .line_height(px(16.))
-        .font_weight(FontWeight(430.))
+        .text_size(px(13.))
+        .line_height(px(18.571_428))
+        .font_weight(FontWeight(400.))
         .text_color(t.text_secondary)
         .child(StyledText::new(plain).with_highlights(link.map(|r| {
             let color = Some(t.text_accent);
@@ -2200,15 +2203,18 @@ fn switch_sized(
     t: &Theme,
     dimensions: (f32, f32, f32),
 ) -> Stateful<Div> {
-    let (track_off, track_on) = (t.switch_track, t.switch_track_checked);
-    let (width, height, thumb_size) = dimensions;
-    let thumb = shapes::Decoration {
-        radius: Corners::all(px(9999.)),
-        fill: Some(t.control_thumb),
-        border: Some((px(1.), t.control_thumb)),
-        shadows: vec![shadow(t.shadow_sm, 1., 2., -1., false)],
-        ..Default::default()
+    // 26.1120 `--switch-track-color-checked` and `--switch-thumb-color-checked`: white track
+    // and black thumb in dark, the inverse in light. shortcut: the generated theme keeps the
+    // 26.1029 blue `switch_track_checked`; move these into tokens when theme.py reruns on
+    // 26.1120 CSS.
+    let (ink, paper) = match t.appearance {
+        theme::Appearance::Dark => (gpui::white(), gpui::black()),
+        theme::Appearance::Light => (gpui::black(), gpui::white()),
     };
+    let (track_off, track_on) = (t.switch_track, ink);
+    let (thumb_off, thumb_on) = (t.control_thumb, paper);
+    let (width, height, thumb_size) = dimensions;
+    let shadow_sm = t.shadow_sm;
     div().id(id).flex_none().w(px(width)).h(px(height)).child(
         canvas(
             move |_, window, cx| {
@@ -2229,12 +2235,20 @@ fn switch_sized(
                 progress
             },
             move |b, progress, window, cx| {
-                let fill = match progress {
-                    p if p <= 0. => track_off,
-                    p if p >= 1. => track_on,
-                    p => motion::mix_oklab(track_off.into(), track_on.into(), p).into(),
+                let mix = |off: Hsla, on: Hsla| match progress {
+                    p if p <= 0. => off,
+                    p if p >= 1. => on,
+                    p => motion::mix_oklab(off.into(), on.into(), p).into(),
                 };
-                let track = surface(9999., Round, fill, None);
+                let track = surface(9999., Round, mix(track_off, track_on), None);
+                let thumb_fill = mix(thumb_off, thumb_on);
+                let thumb = shapes::Decoration {
+                    radius: Corners::all(px(9999.)),
+                    fill: Some(thumb_fill),
+                    border: Some((px(1.), thumb_fill)),
+                    shadows: vec![shadow(shadow_sm, 1., 2., -1., false)],
+                    ..Default::default()
+                };
                 let x = 2. + 12. * progress;
                 let paint = |window: &mut Window| {
                     shapes::paint(&track, None, b, window, cx);

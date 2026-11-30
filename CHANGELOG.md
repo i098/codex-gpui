@@ -10,6 +10,9 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - Settings ▸ Agreements for ChatGPT for Healthcare workspaces: view the OpenAI Services Agreement, and agree to the Business Associate Agreement in a HIPAA-eligible workspace. Settings ▸ Account shows the Medical credentials form (NPI, degree, license state and number, CME eligibility) when the account has a CME profile (#1056).
 - Settings ▸ Cloud computer: view and delete the cloud browser's saved cookies by site or host, clear all of them, and delete its passkeys. Open it with `codex://settings/cloud-computer`; the settings list still hides it, as in the original (#1053).
 
+### Changed
+- Settings follows Codex 26.1120: the nav groups are Account, App, Data & Privacy and Integrations, the General page is one flat list with a subtitle, and switches are black and white (#1638).
+
 ### Fixed
 - Start WebRTC voice chat with the realtime protocol that AVAS requires (#875, #908).
 - The macOS browser's link context menu no longer lists Back, Forward and Reload, as in the original. Those items show only off a link (#833).
