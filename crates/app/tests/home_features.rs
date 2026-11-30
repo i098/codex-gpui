@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use ui::screens::home::{
-    DismissSuggestion, EnableFastMode, HomeBanner, ReloadAccount, TryMultiAgent, UseSuggestion,
+    DismissSuggestion, HomeBanner, ReloadAccount, TryMultiAgent, UseSuggestion,
 };
 use ui::screens::hotkey::Mode;
 
