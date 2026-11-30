@@ -1174,30 +1174,30 @@ impl DiffPanel {
             .as_ref()
             .is_some_and(|menu| matches!(menu.kind, menu::Kind::Source | menu::Kind::Commits));
         // A button with its own `backdrop-filter: blur(24px)`, nested in the capsule's.
-        let lens = || {
+        let lens = |size: f32| {
             shapes::backdrop_blur(
                 px(24.),
                 shapes::Fill::Color,
                 false,
                 Decoration {
-                    radius: Corners::all(px(14.)),
+                    radius: Corners::all(px(size / 2.)),
                     ..Default::default()
                 },
             )
         };
         // A tool with a lens is its own composited layer: the icon blends onto transparent.
-        let lensed = |name| {
+        let lensed = |name, size: f32| {
             div()
                 .relative()
-                .size(px(28.))
+                .size(px(size))
                 .flex()
                 .items_center()
                 .justify_center()
                 .layer()
-                .child(lens())
+                .child(lens(size))
                 .when(self.show_tree, |d| {
                     d.child(shapes::decoration(Decoration {
-                        radius: Corners::all(px(14.)),
+                        radius: Corners::all(px(size / 2.)),
                         fill: Some(over(t.accent.opacity(0.1), t.surface)),
                         ..Default::default()
                     }))
@@ -1260,7 +1260,7 @@ impl DiffPanel {
                             .gap(px(4.))
                             .pl(px(12.))
                             .pr(px(6.))
-                            .child(lens())
+                            .child(lens(28.))
                             .child(text(self.source.label(), 13., 20., 430., t.text))
                             .when(self.source != DiffSource::Cloud, |d| {
                                 d.child(icon("diff-chevron-down", 12., t.text))
@@ -1269,183 +1269,208 @@ impl DiffPanel {
                     .children(self.comparison_control(t, cx))
                     .child(stats(added, removed, 14., t).mr(px(4.))),
             )
+            // 26.1120: `Changes controls` and `Pane controls` are two capsules, 6 px apart.
             .child(
-                capsule(t, clamped)
+                div()
+                    .flex()
+                    .gap(px(6.))
                     .child(
-                        tool("diff-more")
-                            .id("diff-options")
-                            .relative()
-                            .role(gpui::Role::Button)
-                            .aria_label("Changes options")
-                            .tab_index(0)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                                this.open_menu(
-                                    0,
-                                    menu::Kind::Options,
-                                    event.position(),
-                                    window,
-                                    cx,
-                                );
-                            }))
-                            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                                    this.open_menu(
-                                        0,
-                                        menu::Kind::Options,
-                                        gpui::point(
-                                            window.viewport_size().width - px(228.),
-                                            px(92.),
-                                        ),
-                                        window,
-                                        cx,
-                                    );
-                                    cx.stop_propagation();
-                                }
-                            }))
-                            .when(
-                                self.menu
-                                    .as_ref()
-                                    .is_some_and(|menu| menu.kind == menu::Kind::Options),
-                                |button| {
-                                    button.child(
-                                        deferred(
-                                            div().absolute().top_0().right_0().child(
-                                                gpui::anchored()
-                                                    .anchor(gpui::Anchor::TopRight)
-                                                    .offset(gpui::point(
-                                                        px(menu::SHADOW_SIDE_PADDING),
-                                                        px(29.),
-                                                    ))
-                                                    .snap_to_window_with_margin(px(8.))
-                                                    .child(self.options_popup(window, cx)),
-                                            ),
-                                        )
-                                        .with_priority(5),
-                                    )
-                                },
-                            ),
-                    )
-                    .child(
-                        tool("diff-jump-to-file")
-                            .id("diff-jump")
-                            .role(gpui::Role::Button)
-                            .aria_label("Jump to file")
-                            .tab_index(0)
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, window, cx| this.open_jump(window, cx)))
-                            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                                    this.open_jump(window, cx);
-                                    cx.stop_propagation();
-                                }
-                            })),
-                    )
-                    // `@container review-header (min-width: 625px)`
-                    .when(wide, |d| {
-                        d.child(
-                            div()
-                                .flex()
-                                .gap(px(6.))
-                                .when(self.source != DiffSource::Cloud, |d| {
-                                    d.child(
-                                        tool("diff-refresh")
-                                            .id("diff-refresh")
-                                            .cursor_pointer()
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                if !this.pending {
-                                                    cx.emit(DiffRequest::Refresh);
-                                                }
-                                            })),
-                                    )
-                                })
-                                .child(
-                                    lensed("diff-word-wrap")
-                                        .id("diff-wrap")
-                                        .role(gpui::Role::Button)
-                                        .aria_label("Word wrap")
-                                        .aria_toggled(if self.wrap {
-                                            gpui::Toggled::True
-                                        } else {
-                                            gpui::Toggled::False
-                                        })
-                                        .tab_index(0)
-                                        .cursor_pointer()
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_wrap(cx);
-                                            cx.notify();
-                                        }))
-                                        .on_key_down(cx.listener(
-                                            |this, event: &KeyDownEvent, _, cx| {
-                                                if matches!(
-                                                    event.keystroke.key.as_str(),
-                                                    "enter" | "space"
-                                                ) {
-                                                    this.toggle_wrap(cx);
-                                                    cx.stop_propagation();
-                                                    cx.notify();
-                                                }
-                                            },
-                                        )),
-                                )
-                                .child(
-                                    tool(if self.all_expanded() {
-                                        "diff-collapse-all"
-                                    } else {
-                                        "diff-expand-all"
-                                    })
-                                    .id("diff-expand-all")
+                        capsule(t, clamped)
+                            .child(
+                                tool("diff-more")
+                                    .id("diff-options")
+                                    .relative()
                                     .role(gpui::Role::Button)
-                                    .aria_label(if self.all_expanded() {
-                                        "Collapse all diffs"
-                                    } else {
-                                        "Expand all diffs"
-                                    })
+                                    .aria_label("Changes options")
                                     .tab_index(0)
                                     .cursor_pointer()
-                                    .on_click(
-                                        cx.listener(|this, _, _, cx| this.toggle_all_files(cx)),
-                                    )
+                                    .on_click(cx.listener(
+                                        |this, event: &ClickEvent, window, cx| {
+                                            this.open_menu(
+                                                0,
+                                                menu::Kind::Options,
+                                                event.position(),
+                                                window,
+                                                cx,
+                                            );
+                                        },
+                                    ))
                                     .on_key_down(cx.listener(
-                                        |this, event: &KeyDownEvent, _, cx| {
+                                        |this, event: &KeyDownEvent, window, cx| {
                                             if matches!(
                                                 event.keystroke.key.as_str(),
                                                 "enter" | "space"
                                             ) {
-                                                this.toggle_all_files(cx);
+                                                this.open_menu(
+                                                    0,
+                                                    menu::Kind::Options,
+                                                    gpui::point(
+                                                        window.viewport_size().width - px(228.),
+                                                        px(92.),
+                                                    ),
+                                                    window,
+                                                    cx,
+                                                );
+                                                cx.stop_propagation();
+                                            }
+                                        },
+                                    ))
+                                    .when(
+                                        self.menu
+                                            .as_ref()
+                                            .is_some_and(|menu| menu.kind == menu::Kind::Options),
+                                        |button| {
+                                            button.child(
+                                                deferred(
+                                                    div().absolute().top_0().right_0().child(
+                                                        gpui::anchored()
+                                                            .anchor(gpui::Anchor::TopRight)
+                                                            .offset(gpui::point(
+                                                                px(menu::SHADOW_SIDE_PADDING),
+                                                                px(29.),
+                                                            ))
+                                                            .snap_to_window_with_margin(px(8.))
+                                                            .child(self.options_popup(window, cx)),
+                                                    ),
+                                                )
+                                                .with_priority(5),
+                                            )
+                                        },
+                                    ),
+                            )
+                            .child(
+                                tool("diff-jump-to-file")
+                                    .id("diff-jump")
+                                    .role(gpui::Role::Button)
+                                    .aria_label("Jump to file")
+                                    .tab_index(0)
+                                    .cursor_pointer()
+                                    .on_click(
+                                        cx.listener(|this, _, window, cx| {
+                                            this.open_jump(window, cx)
+                                        }),
+                                    )
+                                    .on_key_down(cx.listener(
+                                        |this, event: &KeyDownEvent, window, cx| {
+                                            if matches!(
+                                                event.keystroke.key.as_str(),
+                                                "enter" | "space"
+                                            ) {
+                                                this.open_jump(window, cx);
                                                 cx.stop_propagation();
                                             }
                                         },
                                     )),
+                            )
+                            // `@container review-header (min-width: 625px)`
+                            .when(wide, |d| {
+                                d.child(
+                                    div()
+                                        .flex()
+                                        .gap(px(6.))
+                                        .when(self.source != DiffSource::Cloud, |d| {
+                                            d.child(
+                                                tool("diff-refresh")
+                                                    .id("diff-refresh")
+                                                    .cursor_pointer()
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        if !this.pending {
+                                                            cx.emit(DiffRequest::Refresh);
+                                                        }
+                                                    })),
+                                            )
+                                        })
+                                        .child(
+                                            lensed("diff-word-wrap", 28.)
+                                                .id("diff-wrap")
+                                                .role(gpui::Role::Button)
+                                                .aria_label("Word wrap")
+                                                .aria_toggled(if self.wrap {
+                                                    gpui::Toggled::True
+                                                } else {
+                                                    gpui::Toggled::False
+                                                })
+                                                .tab_index(0)
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.toggle_wrap(cx);
+                                                    cx.notify();
+                                                }))
+                                                .on_key_down(cx.listener(
+                                                    |this, event: &KeyDownEvent, _, cx| {
+                                                        if matches!(
+                                                            event.keystroke.key.as_str(),
+                                                            "enter" | "space"
+                                                        ) {
+                                                            this.toggle_wrap(cx);
+                                                            cx.stop_propagation();
+                                                            cx.notify();
+                                                        }
+                                                    },
+                                                )),
+                                        )
+                                        .child(
+                                            tool(if self.all_expanded() {
+                                                "diff-collapse-all"
+                                            } else {
+                                                "diff-expand-all"
+                                            })
+                                            .id("diff-expand-all")
+                                            .role(gpui::Role::Button)
+                                            .aria_label(if self.all_expanded() {
+                                                "Collapse all diffs"
+                                            } else {
+                                                "Expand all diffs"
+                                            })
+                                            .tab_index(0)
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toggle_all_files(cx)
+                                            }))
+                                            .on_key_down(cx.listener(
+                                                |this, event: &KeyDownEvent, _, cx| {
+                                                    if matches!(
+                                                        event.keystroke.key.as_str(),
+                                                        "enter" | "space"
+                                                    ) {
+                                                        this.toggle_all_files(cx);
+                                                        cx.stop_propagation();
+                                                    }
+                                                },
+                                            )),
+                                        )
+                                        .child(self.layout_button(t, cx)),
                                 )
-                                .child(self.layout_button(t, cx)),
-                        )
-                    })
+                            }),
+                    )
+                    // `Pane controls`: a 32 px square button in a capsule with no end padding.
                     .child(
-                        lensed("diff-show-files")
-                            .id("diff-show-files")
-                            .role(gpui::Role::Button)
-                            .aria_label(if self.show_tree {
-                                "Hide files"
-                            } else {
-                                "Show files"
-                            })
-                            .aria_toggled(if self.show_tree {
-                                gpui::Toggled::True
-                            } else {
-                                gpui::Toggled::False
-                            })
-                            .focusable()
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_file_tree(cx);
-                            }))
-                            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                        capsule(t, clamped).pr_0().child(
+                            lensed("diff-show-files", 32.)
+                                .id("diff-show-files")
+                                .role(gpui::Role::Button)
+                                .aria_label(if self.show_tree {
+                                    "Hide files"
+                                } else {
+                                    "Show files"
+                                })
+                                .aria_toggled(if self.show_tree {
+                                    gpui::Toggled::True
+                                } else {
+                                    gpui::Toggled::False
+                                })
+                                .focusable()
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_file_tree(cx);
-                                    cx.stop_propagation();
-                                }
-                            })),
+                                }))
+                                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                                    if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                        this.toggle_file_tree(cx);
+                                        cx.stop_propagation();
+                                    }
+                                })),
+                        ),
                     ),
             )
     }
@@ -3948,7 +3973,7 @@ fn file_header(
                     },
                 )
                 .child(
-                    small("diff-open-in")
+                    small("diff-open-in-pane")
                         .id(("diff-open-tab", i))
                         .role(gpui::Role::Button)
                         .aria_label("Open in")
