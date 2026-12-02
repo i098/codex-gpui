@@ -159,6 +159,18 @@ fn unsupported_sound_write_never_claims_success() -> Result<()> {
 fn sound_modes_round_trip_in_an_owned_native_preferences_domain() -> Result<()> {
     let home = tempfile::tempdir()?;
     fs::create_dir_all(home.path().join("Library/Preferences"))?;
+    // cfprefsd keys an absolute-path domain by its file name, so runs on one runner share state (#1650).
+    let domain = home
+        .path()
+        .canonicalize()?
+        .join("Library/Preferences/com.openai.sky.CUAService");
+    let reset = || {
+        std::process::Command::new("/usr/bin/defaults")
+            .arg("delete")
+            .arg(&domain)
+            .output()
+    };
+    reset()?;
     let settings = service(home.path());
     assert_eq!(settings.get_sound_mode()?, None);
     for mode in [
@@ -169,5 +181,6 @@ fn sound_modes_round_trip_in_an_owned_native_preferences_domain() -> Result<()> 
         assert_eq!(settings.set_sound_mode(mode)?, mode);
         assert_eq!(settings.get_sound_mode()?, Some(mode));
     }
+    reset()?;
     Ok(())
 }
