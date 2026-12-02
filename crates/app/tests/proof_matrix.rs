@@ -134,7 +134,7 @@ fn capture_cell() -> Result<()> {
         }
         ("settings", "configuration") => {
             fx.keys("cmd-,")?;
-            fx.click(fx.at("settings", "Configuration")?)?;
+            fx.click(fx.settings_nav("Configuration")?)?;
             ensure!(fx.route() == Route::Settings);
             "settings"
         }

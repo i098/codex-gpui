@@ -40,8 +40,10 @@ pub use chatgpt::{ChatGptChat, ModeChanged};
 pub use mode::{DEFAULT_MODE, MODES};
 pub use priority::{ActivityOpened, ArchiveActivity};
 
+mod archived;
 pub mod projects;
 pub mod sections;
+pub use archived::UnarchiveThread;
 mod sort;
 pub use sort::{ChatOptions, ChatOrderChanged, ChatSort, NewSectionRequested, Organize};
 
@@ -380,6 +382,8 @@ pub struct HomeSidebar {
     pub chat_options: ChatOptions,
     /// The open `Chat sidebar options` menu.
     options_menu: Option<sort::OptionsMenu>,
+    /// `Show` ▸ `Archived chats`: Recents lists the archived chats while set.
+    archived: Option<archived::ArchivedRecents>,
     /// Thread id to the `cwd` it runs in: a project lists the chats in its root.
     cwds: HashMap<String, SharedString>,
     /// Projects whose `Show more` was clicked: they list every loaded chat.
@@ -539,6 +543,7 @@ impl HomeSidebar {
             native_menu_snapshot: None,
             chat_options: ChatOptions::default(),
             options_menu: None,
+            archived: None,
             cwds: thread_cwds(threads),
             projects_shown_all: HashSet::new(),
         }
@@ -1604,7 +1609,9 @@ impl Render for HomeSidebar {
         let contents = if self.activity_clock.is_some() {
             self.activity_list(window, cx)
         } else {
-            let recents = self.recents_list(window, cx);
+            let recents = self
+                .archived_list(window, cx)
+                .unwrap_or_else(|| self.recents_list(window, cx));
             let pinned =
                 (!self.pinned.is_empty()).then(|| self.rows(ThreadGroup::Pinned, window, cx));
             let section = |i: usize,
@@ -1710,7 +1717,13 @@ impl Render for HomeSidebar {
                 ListState::Ready => self.project_rows(window, cx),
             };
             let projects = section(0, "Projects".into(), project_rows, window, cx);
-            let recents = section(1, "Recents".into(), recents, window, cx);
+            // 26.1120 heads the chats section `Archived` while it lists the archived chats.
+            let heading = if self.archived.is_some() {
+                "Archived"
+            } else {
+                "Recents"
+            };
+            let recents = section(1, heading.into(), recents, window, cx);
             let pinned = pinned.map(|rows| section(2, "Pinned".into(), rows, window, cx));
             let cloud = (!self.cloud_tasks.is_empty()).then(|| {
                 let rows = self.cloud_rows(window, cx);
@@ -3298,7 +3311,7 @@ const COMMANDS: &[Command] = &[
         "App",
         Some("sidebar-cmd-manage-scheduled-tasks"),
         "Manage scheduled tasks",
-        "Create or manage scheduled tasks from the current page",
+        "Open the list of scheduled tasks",
         "",
         false,
     ),
@@ -4557,7 +4570,12 @@ impl Render for CommandMenu {
         // `.search-command-menu-dialog` sizing: the list's max height plus the input and tabs.
         let height = (0.9 * h - 64.).clamp(120., 440.) + 64.;
         let width = 768f32.min(0.92 * w);
-        let top = ((h - height) / 2.).max(16.);
+        // `top: max(16px, (100vh - max-height) * --command-menu-space-above)`: `4 / 9` for the
+        // `.unified-search-dialog`, the default `.5` for the standalone spotlight.
+        let above = if self.standalone { 0.5 } else { 4. / 9. };
+        // The dialog's `translateZ(0)` layer lands on a device pixel.
+        let scale = window.scale_factor();
+        let top = (((h - height) * above).max(16.) * scale).round() / scale;
         // The input spans the dialog less its border (`margin-inline: -4px`) and `px-4`.
         let input = (!self.recent_cycle).then(|| self.query_input(width - 34., window, cx));
         let has_input = input.is_some();
@@ -5318,19 +5336,17 @@ mod tests {
 
     #[test]
     fn math_query_matches_like_the_original() {
-        // refs/sidebar: `math` keeps the subtract chat and `Manage scheduled tasks` only.
+        // 26.1120 refs/sidebar: `math` keeps the subtract chat only; `Manage scheduled tasks`
+        // and its new description (`Open the list of scheduled tasks`) do not match.
         let pattern = MatchPattern::new("math");
-        assert!(
-            pattern.score(
-                "Manage scheduled tasks Create or manage scheduled tasks from the current page"
-            ) > 0
-        );
+        assert_eq!(pattern.score("Manage scheduled tasks"), 0);
+        assert_eq!(pattern.score("Open the list of scheduled tasks"), 0);
         assert_eq!(
             pattern.score("Clear all unreads Mark all chats and scheduled task updates as read"),
             0
         );
         assert_eq!(pattern.score("Computer history "), 0);
-        // refs/sidebar (26.1029): the title has no `d7` match and stays plain; the description
+        // 26.1029 description: the title has no `d7` match and stays plain; the description
         // line starts 8 chars before `ma`, the snippet 8 before the first `math`.
         let lit = |line: &str, marks: &[bool]| -> Vec<String> {
             let mut runs: Vec<String> = Vec::new();

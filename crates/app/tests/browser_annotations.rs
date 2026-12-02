@@ -1,7 +1,7 @@
 #[path = "common/mod.rs"]
 mod common;
 
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail, ensure};
 use common::{Fx, SUBTRACT};
 use serde_json::json;
 use ui::composer::DiffCommentsChanged;
@@ -157,6 +157,62 @@ fn annotation_mode_toolbar_sends_discards_and_exits() -> Result<()> {
     );
     ensure!(mode(&fx) == (false, 0), "{:?}", mode(&fx));
     ensure!(pending_texts(&fx) == ["Keep this check"]);
+    Ok(())
+}
+
+/// The user's next prompt sent with Enter carries the pending browser annotations after
+/// the diff comments, with the typed request under `## My request:`, and clears both.
+#[test]
+fn annotations_ride_with_the_next_typed_turn() -> Result<()> {
+    let mut fx = Fx::captured("dark", (1280., 832.), common::script(None, |_| {})?)?;
+    fx.keys("cmd-2")?;
+    fx.wait_thread(SUBTRACT)?;
+    fx.keys("cmd-t")?;
+    fx.type_text("example.com/docs")?;
+    fx.keys("enter")?;
+    fx.keys("cmd-shift-.")?;
+    let diff = comment(json!({
+        "content": [{"content_type": "text", "text": "Keep this check"}],
+        "position": {"path": "src/a.rs", "side": "right", "line": 3}
+    }));
+    set_comments(&mut fx, vec![browser_comment("Make Save bold"), diff]);
+    ensure!(mode(&fx) == (true, 1), "{:?}", mode(&fx));
+
+    fx.focus_composer()?;
+    fx.type_text("Apply these")?;
+    fx.keys("enter")?;
+    fx.wait("typed annotation turn", |fx| {
+        fx.sent()
+            .is_ok_and(|sent| sent.iter().any(|request| request["method"] == "turn/start"))
+    })?;
+    let requests = fx.sent()?;
+    let text = requests
+        .iter()
+        .find(|request| request["method"] == "turn/start")
+        .and_then(|request| request["params"]["input"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|input| input["text"].as_str())
+        .collect::<String>();
+    let diff_at = text.find("# Diff comments:\n");
+    let browser_at = text.find("\n# Browser comments:\n");
+    let request_at = text.find("\n## My request:\n");
+    let (Some(diff_at), Some(browser_at), Some(request_at)) = (diff_at, browser_at, request_at)
+    else {
+        bail!("The typed turn lost a section: {text}");
+    };
+    let (diff, browser) = (&text[diff_at..browser_at], &text[browser_at..request_at]);
+    ensure!(
+        diff_at == 0
+            && diff.contains("Keep this check")
+            && !diff.contains("Make Save bold")
+            && browser.contains("Make Save bold")
+            && !browser.contains("Keep this check")
+            && text.ends_with("\n## My request:\nApply these"),
+        "The typed turn lost its annotations: {text}"
+    );
+    ensure!(mode(&fx).1 == 0, "{:?}", mode(&fx));
+    ensure!(pending_texts(&fx).is_empty());
     Ok(())
 }
 

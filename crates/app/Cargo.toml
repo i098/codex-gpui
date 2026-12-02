@@ -42,7 +42,7 @@ portable-pty = "0.9"
 rrule = { path = "../../vendor/rrule", features = ["exrule"] }
 regex = "1"
 ringbuf = "0.6"
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

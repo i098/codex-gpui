@@ -209,8 +209,8 @@ pub struct GoToChat(pub usize);
 #[action(namespace = app, no_json)]
 pub struct GoToRecentChat(pub usize);
 
-/// The original collapses the sidebar at widths of 720 px or less.
-const SIDEBAR_BREAKPOINT: Pixels = px(720.);
+/// `(min-width: 768px)` (`KRt`, docs/inventory.md): below it the original hides the sidebar.
+const SIDEBAR_BREAKPOINT: Pixels = px(768.);
 
 /// Fixed platform bindings and app-level commands; configurable bindings are installed by the keymap module.
 pub fn init(cx: &mut App) {
@@ -533,6 +533,8 @@ pub struct Root {
     next_side_chat: usize,
     /// In-app browser tabs, each a [`SidePanel::Browser`] tab, with their keys.
     browser_tabs: Vec<(usize, Entity<BrowserTab>)>,
+    /// Tracks which annotation-gate read is newest for each open tab.
+    annotation_gates: Entity<browser_site_annotation::AnnotationGates>,
     browser_tool_pending: Option<Value>,
     /// The [`SidePanel::Browser`] key of the next browser tab.
     next_browser_tab: usize,
@@ -566,8 +568,8 @@ pub struct Root {
     /// `tabs`); kept across threads like the original's panel.
     tabs: Vec<SidePanel>,
     /// Closed side tabs, the last closed last, for `Reopen closed tab` (`⌘⇧T`); a browser
-    /// tab keeps its page's address.
-    closed_tabs: Vec<(SidePanel, Option<url::Url>)>,
+    /// tab keeps its page's address, a file tab its viewer.
+    closed_tabs: Vec<(SidePanel, Option<url::Url>, Option<Entity<FileView>>)>,
     side: Option<SidePanel>,
     workspace_layout: WorkspaceLayout,
     /// The route's own shell.
@@ -683,6 +685,8 @@ pub struct Root {
     automation_threads: HashSet<String>,
     automation_card_results: HashMap<(String, String), Value>,
     queue_load: Option<Task<()>>,
+    /// The routed thread whose queue the route last listed: a side panel change keeps it.
+    queue_listed: Option<String>,
     queue_pending: bool,
     fork_pending: bool,
     deleted_queued: Vec<DeletedQueuedMessage>,
@@ -795,6 +799,10 @@ impl Root {
             this.state.save();
         })
         .detach();
+        cx.observe_global::<host_settings::Settings>(|this, cx| {
+            browser_site_annotation::sync_open_tabs(this, cx);
+        })
+        .detach();
         features::install_shortcuts(cx);
         let this = cx.weak_entity();
         usage::install(this.clone(), cx);
@@ -864,8 +872,14 @@ impl Root {
             cx.subscribe_in(composer, window, |this, composer, command: &ui::composer::SlashCommand, window, cx| {
                 match command {
                     ui::composer::SlashCommand::Fast => {
-                        // `/fast` toggles, as the CLI's; off removes `service_tier`.
-                        let tier = json!(composer.read(cx).service_tier());
+                        // `/fast` toggles the saved tier, as the CLI's; off removes `service_tier`.
+                        // A refused write saves nothing, so the next asks for priority again (s021).
+                        let tier = if this.config["service_tier"] == "priority" {
+                            Value::Null
+                        } else {
+                            json!("priority")
+                        };
+                        composer.update(cx, |c, cx| c.set_speed(usize::from(!tier.is_null()), cx));
                         this.write_config("config/batchWrite", json!({
                             "edits": [{"keyPath": "service_tier", "value": tier.clone(), "mergeStrategy": "upsert"}],
                             "filePath": null, "expectedVersion": null, "reloadUserConfig": true,
@@ -1124,6 +1138,7 @@ impl Root {
             side_chats: Vec::new(),
             next_side_chat: 1,
             browser_tabs: Vec::new(),
+            annotation_gates: cx.new(|_| Default::default()),
             browser_tool_pending: None,
             next_browser_tab: 1,
             archived: HashSet::new(),
@@ -1240,6 +1255,7 @@ impl Root {
             automation_threads: HashSet::new(),
             automation_card_results: HashMap::new(),
             queue_load: None,
+            queue_listed: None,
             queue_pending: false,
             fork_pending: false,
             deleted_queued: Vec::new(),
@@ -4107,12 +4123,19 @@ impl Root {
                     .browser_tab(key)
                     .and_then(|tab| tab.read(cx).url().cloned());
                 if open {
-                    self.closed_tabs.push((side, url));
+                    self.closed_tabs.push((side, url, None));
                 }
                 // Dropping the tab removes its page from the window.
+                if let Some(tab) = self.browser_tab(key).cloned() {
+                    self.forget_annotation_gates(&tab, cx);
+                }
                 self.browser_tabs.retain(|(k, _)| *k != key);
             }
-            _ if open => self.closed_tabs.push((side, None)),
+            SidePanel::File(key) | SidePanel::Artifact(key) if open => {
+                let file = self.file(key).cloned();
+                self.closed_tabs.push((side, None, file));
+            }
+            _ if open => self.closed_tabs.push((side, None, None)),
             _ => {}
         }
         let Some(ix) = self.tabs.iter().position(|t| *t == side) else {
@@ -4175,13 +4198,16 @@ impl Root {
     /// `Reopen closed tab` (`⌘⇧T`): the last closed tab whose content the thread still has
     /// (a browser tab reloads its address), selected.
     fn reopen_closed_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        while let Some((side, url)) = self.closed_tabs.pop() {
+        while let Some((side, url, file)) = self.closed_tabs.pop() {
             if self.tabs.contains(&side) {
                 continue;
             }
             if let SidePanel::Browser(_) = side {
                 self.open_browser_tab(url, window, cx);
                 return;
+            }
+            if let (SidePanel::File(key) | SidePanel::Artifact(key), Some(file)) = (side, file) {
+                self.files.push((key, file));
             }
             self.set_side(side, window, cx);
             if self.tabs.contains(&side) {
@@ -4217,6 +4243,7 @@ impl Root {
                     if matches!(event, BrowserEvent::Navigated { .. }) {
                         browsing_history::record(tab, cx);
                         browser_site_annotation::sync_blocked(tab, cx);
+                        this.refresh_annotation_gates(tab, cx);
                     } else {
                         browsing_history::retitle(tab, cx);
                     }
@@ -4243,33 +4270,7 @@ impl Root {
             this.add_browser_annotation(&tab, &event.0, cx);
         })
         .detach();
-        let host = self.host.clone();
-        #[cfg(target_os = "macos")]
-        let bridge = self.bridge.clone();
-        let gate = cx.background_spawn(async move {
-            let Some(identity) = host.identity() else {
-                return (false, None);
-            };
-            let gates = usage::statsig(host.as_ref(), &identity);
-            let multi_select = chatgpt::Gate::BrowserAnnotationMultiSelect.enabled(&gates);
-            #[cfg(target_os = "macos")]
-            let permission = browser_site_annotation::availability(&bridge, &gates).await;
-            #[cfg(not(target_os = "macos"))]
-            let permission = None;
-            (multi_select, permission)
-        });
-        let weak = tab.downgrade();
-        cx.spawn(async move |_, cx| {
-            let (multi_select, permission) = gate.await;
-            if let Some(tab) = weak.upgrade() {
-                cx.update(|cx| browser_site_annotation::sync_blocked(&tab, cx));
-                tab.update(cx, |tab, _| {
-                    tab.set_annotation_multi_select(multi_select);
-                    tab.set_site_annotation_api(permission);
-                });
-            }
-        })
-        .detach();
+        self.refresh_annotation_gates(&tab, cx);
         let pending = self.pending_browser_annotations(cx);
         tab.update(cx, |tab, cx| tab.set_pending_annotations(pending, cx));
         self.browser_tabs.push((key, tab.clone()));
@@ -5017,15 +5018,15 @@ impl Root {
                     Ok(_) => {
                         cx.set_global(AppServer(this.bridge.clone()));
                         this.login = Some(this.new_login(window, cx));
+                        let host = this.host.clone();
+                        cx.background_spawn(async move { host.invalidate_identity() })
+                            .detach();
                         this.set_account(None, cx);
                         hotkey::policy::clear(cx);
                         this.invalidate_oauth(cx);
                         this.onboarding_load = None;
                         this.onboarding_context = None;
                         this.onboarding_page = None;
-                        let host = this.host.clone();
-                        cx.background_spawn(async move { host.invalidate_identity() })
-                            .detach();
                         this.command_menu = None;
                         this.dialog = None;
                         this.diff_confirmation = None;
@@ -5730,12 +5731,15 @@ impl Root {
         .detach();
         self.diff = Some(diff);
         self.files.clear();
+        // Closed file tabs belong to the previous thread's files.
+        self.closed_tabs
+            .retain(|(side, ..)| !matches!(side, SidePanel::File(_) | SidePanel::Artifact(_)));
         #[cfg(target_os = "macos")]
         {
             self.artifact_sessions.clear();
             let keep = |side| !matches!(side, SidePanel::McpApp(_) | SidePanel::ArtifactSession(_));
             self.tabs.retain(|side| keep(*side));
-            self.closed_tabs.retain(|(side, _)| keep(*side));
+            self.closed_tabs.retain(|(side, ..)| keep(*side));
         }
         self.plan = None;
         self.new_tab = None;
@@ -7292,7 +7296,8 @@ impl Root {
         log_err(task, cx);
     }
 
-    /// The toast's Undo: `thread/unarchive` puts the row back where it was.
+    /// `thread/unarchive` puts the row back where it was (the toast's Undo) or at the top
+    /// (the sidebar's archived view).
     fn unarchive(
         &mut self,
         id: String,
@@ -7300,7 +7305,7 @@ impl Root {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let bridge = self.bridge.clone();
+        let (bridge, asked) = (self.bridge.clone(), id.clone());
         let task = cx.spawn_in(window, async move |this, cx| -> Result<()> {
             let done = bridge
                 .request::<_, Value>("thread/unarchive", json!({ "threadId": id }))
@@ -7310,6 +7315,8 @@ impl Root {
                     .as_ref()
                     .ok()
                     .and_then(|r| serde_json::from_value::<Thread>(r["thread"].clone()).ok());
+                this.sidebar
+                    .update(cx, |s, cx| s.unarchived(&asked, thread.is_some(), cx));
                 match thread {
                     Some(thread) => {
                         this.forget_archive_edit(&thread.id);
@@ -8164,6 +8171,7 @@ impl Root {
         ] {
             composer.update(cx, |composer, _| composer.set_memories_available(memories));
         }
+        browser_site_annotation::sync_open_tabs(self, cx);
     }
 
     /// After a completed turn that ended in a plan: the `Implement this plan?` request, which the
@@ -8809,7 +8817,7 @@ impl Root {
         cx.notify();
     }
 
-    /// Profile menu `Add account` / `Sign in with ChatGPT`: the app-server holds one account, so
+    /// Profile menu `Sign in with ChatGPT`: the app-server holds one account, so
     /// a new sign-in replaces the current one; until it finishes, `Cancel` keeps the current one.
     pub fn switch_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.login.is_some() || self.logout_pending {
@@ -8866,6 +8874,11 @@ impl Root {
             });
         }
         self.load_destinations(cx);
+        if account.is_some_and(|account| account.account.is_some()) {
+            browser_site_annotation::sign_in_open_tabs(self, cx);
+        } else {
+            browser_site_annotation::reset_open_tabs(self, cx);
+        }
     }
 
     fn read_account(&self, window: Option<&Window>, cx: &mut Context<Self>) {
@@ -9591,6 +9604,7 @@ fn commit_repository(
             .collect(),
         has_commits: status["hasCommits"].as_bool().unwrap_or(false),
         ahead: status["commitsAhead"].as_u64().unwrap_or_default() as usize,
+        has_remote: status["remote"].is_string(),
         staged: selection("staged"),
         all: selection("all"),
         include_unstaged,
@@ -10374,6 +10388,27 @@ mod computer_use_tests {
         assert_eq!(
             computer_use_overrides(&json!({"mcp_servers": {"lcu": {"enabled": true}}})),
             None
+        );
+    }
+}
+
+#[cfg(test)]
+mod commit_repository_tests {
+    use super::*;
+
+    #[test]
+    fn branch_row_needs_a_remote() {
+        let mut status = json!({"staged": {}, "remote": null});
+        assert!(
+            !commit_repository(&status, true, String::new())
+                .unwrap()
+                .has_remote
+        );
+        status["remote"] = "origin".into();
+        assert!(
+            commit_repository(&status, true, String::new())
+                .unwrap()
+                .has_remote
         );
     }
 }

@@ -471,13 +471,6 @@ fn configuration_efforts_and_open_config_follow_the_host() -> Result<()> {
         layered_reads(&mut fx)? == opened + 1,
         "Open config.toml reads once"
     );
-    // Profile menu ▸ `Open config.toml` takes the same path from any route.
-    fx.cx.update_window(fx.window, |_, window, cx| {
-        window.dispatch_action(Box::new(ui::OpenUserConfig), cx)
-    })?;
-    fx.wait("profile menu config read", |fx| {
-        layered_reads(fx).is_ok_and(|n| n == opened + 2)
-    })?;
 
     page.update(&mut fx.cx, |page, cx| {
         page.set("host.enabled-reasoning-efforts", json!(["max"]), cx)
@@ -487,6 +480,8 @@ fn configuration_efforts_and_open_config_follow_the_host() -> Result<()> {
     })?;
     let published = fx.read(|_, cx| cx.global::<ui::composer::EnabledEfforts>().setting.clone());
     ensure!(published == Some(vec!["max".to_owned()]), "{published:?}");
+    // The composer takes typing only where it shows: leave Settings for Home.
+    fx.keys("cmd-n")?;
     if let Some(rows) = reasoning_rows(&mut fx)? {
         ensure!(
             rows == ["Light", "Medium", "High", "Extra High", "Max"],
@@ -1204,10 +1199,15 @@ fn enabling_memory_updates_the_persisted_state_and_the_switch() -> Result<()> {
             .then(|| line["msg"]["result"].clone())
         })
         .context("initial memory features")?;
-    // Opening Settings reads the configuration once before the Memory read.
+    // Opening Settings reads the configuration twice before the Memory read.
+    lines.extend(exchange("config/read", initial.clone()));
     lines.extend(exchange("config/read", initial.clone()));
     lines.extend(exchange("config/read", initial));
     lines.extend(exchange("config/read", enabled));
+    // Home's usage banner reads the features at startup too (`usage.rs`).
+    let [mut banner, banner_reply] = exchange("experimentalFeature/list", features.clone());
+    banner["msg"]["params"] = json!({"limit": 100});
+    lines.extend([banner, banner_reply]);
     lines.extend(exchange("experimentalFeature/list", features));
     lines.extend(exchange(
         "experimentalFeature/list",

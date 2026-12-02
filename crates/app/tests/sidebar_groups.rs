@@ -1,7 +1,7 @@
 //! PAGE-6: the Recents header's `Chat sidebar options` menu (`refs/chat-options*`): sort by
 //! `Last updated` or `Manual order`, organize `By project` or `In one list`, `Show` ▸
-//! `Project chats`. PAGE-4: the `Cloud` group lists the account's current cloud tasks and opens
-//! one at `/remote/:taskId`.
+//! `Project chats` or `Archived chats`. PAGE-4: the `Cloud` group lists the account's current
+//! cloud tasks and opens one at `/remote/:taskId`.
 
 mod common;
 
@@ -110,6 +110,57 @@ fn one_list_hides_projects_and_show_projects_toggles() -> Result<()> {
     ensure!(
         fx.cx.debug_bounds(fx.window, "projects-header")?.is_none(),
         "In one list still shows the Projects section"
+    );
+    Ok(())
+}
+
+#[test]
+fn show_archived_chats_lists_them_and_unarchive_removes_the_row() -> Result<()> {
+    let mut archived = recorded_thread(SUBTRACT)?;
+    archived["id"] = "archived-1".into();
+    archived["turns"] = serde_json::json!([]);
+    let list = serde_json::json!({ "data": [archived.clone()], "nextCursor": null });
+    let mut lines = script(None, |_| {})?;
+    // Each time the view turns on, it lists the archived chats again. Exact params: the
+    // startup `thread/list {}` would otherwise take a params-less recorded list.
+    for _ in 0..2 {
+        let [mut request, response] = exchange("thread/list", list.clone());
+        request["msg"]["params"] = serde_json::json!({
+            "archived": true, "cursor": null, "limit": 50, "modelProviders": null,
+            "sortKey": "updated_at", "sourceKinds": [], "useStateDbOnly": true,
+        });
+        lines.extend([request, response]);
+    }
+    lines.extend(exchange(
+        "thread/unarchive",
+        serde_json::json!({ "thread": archived }),
+    ));
+    let mut fx = Fx::open("dark", (1280., 832.), lines)?;
+    fx.wait("three chats", |fx| ids(fx).len() == 3)?;
+    let row = |fx: &mut Fx| fx.cx.debug_bounds(fx.window, "archived-row-archived-1");
+    // `Show` ▸ `Archived chats` is the second item while organized by project.
+    open_with(&mut fx, &["down", "down", "down", "right", "down", "enter"])?;
+    fx.wait("archived row", |fx| row(fx).is_ok_and(|r| r.is_some()))?;
+    // `Sort by` is hidden, so `Show` is now the second row; `Archived chats` turns it off.
+    open_with(&mut fx, &["down", "down", "right", "down", "enter"])?;
+    let options = fx.read(|root, cx| root.sidebar().read(cx).chat_options.clone());
+    ensure!(options.sort == ChatSort::UpdatedAt, "{options:?}");
+    ensure!(row(&mut fx)?.is_none(), "Archived chats did not turn off");
+    open_with(&mut fx, &["down", "down", "down", "right", "down", "enter"])?;
+    fx.wait("archived row", |fx| row(fx).is_ok_and(|r| r.is_some()))?;
+    let row_at = row(&mut fx)?.context("archived row")?.center();
+    fx.hover((row_at.x.into(), row_at.y.into()))?;
+    let button = fx
+        .cx
+        .debug_bounds(fx.window, "unarchive-archived-1")?
+        .context("Unarchive button")?
+        .center();
+    fx.click((button.x.into(), button.y.into()))?;
+    fx.wait("row unarchived", |fx| row(fx).is_ok_and(|r| r.is_none()))?;
+    ensure!(
+        ids(&fx).contains(&"archived-1".to_owned()),
+        "{:?}",
+        ids(&fx)
     );
     Ok(())
 }
