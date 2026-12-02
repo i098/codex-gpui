@@ -46,8 +46,6 @@ actions!(
         SeeResets,
         /// Subagents banner: `Try now` enables `features.multi_agent`.
         TryMultiAgent,
-        /// Fast mode banner: `Enable now` sets the Fast (`priority`) service tier.
-        EnableFastMode,
         ClearProject,
         SetupWindowsSandboxElevated,
         SetupWindowsSandboxUnelevated
@@ -59,7 +57,6 @@ actions!(
 pub enum HomeBanner {
     RateLimitReset,
     Subagents,
-    FastMode,
 }
 
 /// A banner's dismiss `×`: remember it so the banner stays hidden.
@@ -319,14 +316,6 @@ impl HomeMain {
                 "Try now",
                 "Dismiss subagent banner",
             ),
-            // The original's body is a personalized time-saved estimate from the desktop's
-            // rollout metrics, which app-server does not expose; the title and CTA stand alone.
-            Some(HomeBanner::FastMode) => (
-                "Enable Fast mode",
-                "",
-                "Enable now",
-                "Dismiss Fast mode banner",
-            ),
             None => (
                 "Try ChatGPT Voice",
                 "Orchestrate tasks, connect tools, and explore code",
@@ -353,9 +342,7 @@ impl HomeMain {
                     .flex_1()
                     .min_w_0()
                     .child(text(title, 14., 20., 500., t.text))
-                    .when(!body.is_empty(), |copy| {
-                        copy.child(text(body, 13., 18., 400., t.text_tertiary))
-                    }),
+                    .child(text(body, 13., 18., 400., t.text_tertiary)),
             )
             .child(
                 focus::ring(
@@ -380,9 +367,6 @@ impl HomeMain {
                     }
                     Some(HomeBanner::Subagents) => {
                         window.dispatch_action(Box::new(TryMultiAgent), cx)
-                    }
-                    Some(HomeBanner::FastMode) => {
-                        window.dispatch_action(Box::new(EnableFastMode), cx)
                     }
                     None => window.dispatch_action(Box::new(crate::StartVoiceChat), cx),
                 }),
@@ -618,7 +602,11 @@ fn chip(
     cx: &App,
 ) -> Stateful<Div> {
     focus::shadow_ring(
-        div().id((id, 0_usize)).relative().flex_none(),
+        div()
+            .id((id, 0_usize))
+            .debug_selector(move || id.into())
+            .relative()
+            .flex_none(),
         focus,
         Theme::RADIUS_FULL,
         px(2.),
@@ -1491,20 +1479,6 @@ fn utility_bar(
                                 .gap(px(8.))
                                 .overflow_x_scroll()
                                 .track_scroll(&scroll)
-                                .when(location.remote_host.is_none(), |d| {
-                                    d.child(project_chip(
-                                        owner,
-                                        project,
-                                        project_menu,
-                                        compact,
-                                        t.text_tertiary,
-                                        "Select a project to run your chat in",
-                                        Some("⌥⇧⌘O"),
-                                        t,
-                                        &project_focus,
-                                        cx,
-                                    ))
-                                })
                                 .child({
                                     let toggle = {
                                         let owner = owner.clone();
@@ -1536,7 +1510,7 @@ fn utility_bar(
                                         cx,
                                     )
                                     .role(gpui::Role::Button)
-                                    .aria_label("Work in")
+                                    .aria_label("Location")
                                     // Ghost `[data-state=open]` fill, as on the composer's menus.
                                     .when(location.open, |d| d.bg(t.ghost_hover).rounded_full())
                                     .on_mouse_down(MouseButton::Left, |_, _, cx| {
@@ -1626,6 +1600,20 @@ fn utility_bar(
                                         .size_full()
                                     })
                                     .children(location_menu)
+                                })
+                                .when(location.remote_host.is_none(), |d| {
+                                    d.child(project_chip(
+                                        owner,
+                                        project,
+                                        project_menu,
+                                        compact,
+                                        t.text_tertiary,
+                                        "Select a project to run your chat in",
+                                        Some("⌥⇧⌘O"),
+                                        t,
+                                        &project_focus,
+                                        cx,
+                                    ))
                                 })
                                 .children(branch_chip)
                                 .children(environment_chip)
