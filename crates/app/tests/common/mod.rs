@@ -677,6 +677,20 @@ impl Fx {
         Ok(())
     }
 
+    /// Center of a Settings nav row in 26.1120's capture (`refs/settings` is still 26.1029).
+    pub fn settings_nav(&self, label: &str) -> Result<(f32, f32)> {
+        let top = match label {
+            "Appearance" => 374.,
+            "Notifications" => 405.,
+            "Configuration" => 467.,
+            "Keyboard shortcuts" => 560.,
+            "Import" => 640.,
+            "Device storage" => 702.,
+            _ => anyhow::bail!("no 26.1120 settings nav row {label:?}"),
+        };
+        Ok((196., top + 15.))
+    }
+
     /// Center of the original's element: a node with this `aria-label`, else the first text
     /// starting with `key`, in refs/<screen>/dark@1280x832.spec.json.
     pub fn at(&self, screen: &str, key: &str) -> Result<(f32, f32)> {

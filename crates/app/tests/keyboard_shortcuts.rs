@@ -298,7 +298,7 @@ mod native {
             settings,
         )?;
         fx.keys("cmd-,")?;
-        fx.click(fx.at("settings", "Keyboard shortcuts")?)?;
+        fx.click(fx.settings_nav("Keyboard shortcuts")?)?;
         capture(&mut fx, "list")?;
         fx.click((1090.7, 278.3))?;
         capture(&mut fx, "number-menu-default")?;
@@ -334,7 +334,7 @@ mod native {
         fx.keys("cmd-shift-y")?;
         ensure!(fx.route() == Route::Home);
         fx.keys("cmd-,")?;
-        fx.click(fx.at("settings", "Keyboard shortcuts")?)?;
+        fx.click(fx.settings_nav("Keyboard shortcuts")?)?;
         change(&mut fx, Change::Reset);
         fx.click((550., 203.))?;
         fx.type_text("chat")?;
@@ -356,7 +356,7 @@ mod native {
         panic_hook();
         let mut fx = Fx::new()?;
         fx.keys("cmd-,")?;
-        fx.click(fx.at("settings", "Keyboard shortcuts")?)?;
+        fx.click(fx.settings_nav("Keyboard shortcuts")?)?;
         fx.click((550., 203.))?;
         fx.type_text("Dictation shortcut")?;
         capture(&mut fx, "dictation-search")?;
@@ -408,7 +408,7 @@ mod native {
             },
         );
         fx.keys("cmd-,")?;
-        fx.click(fx.at("settings", "Keyboard shortcuts")?)?;
+        fx.click(fx.settings_nav("Keyboard shortcuts")?)?;
         fx.click((1100., 278.))?;
         capture(&mut fx, "number-menu")?;
         fx.click((1100., 341.))?;

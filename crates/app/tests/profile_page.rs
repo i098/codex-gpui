@@ -1,5 +1,5 @@
-//! Settings ▸ `Profile` (the original's `appRoute: "/profile"`) through the real `Root`: the
-//! nav row opens the native `/profile` page, which reads `GET /profiles/me/page`.
+//! The native `/profile` page (the original's `appRoute: "/profile"`) through the real
+//! `Root`: opened from Settings, it reads `GET /profiles/me/page`, and Back returns there.
 #[path = "common/mod.rs"]
 mod common;
 
@@ -38,15 +38,17 @@ fn load(fx: &Fx) -> Option<Load> {
 }
 
 #[test]
-fn settings_profile_opens_the_profile_page() -> Result<()> {
+fn profile_opens_from_settings_and_goes_back() -> Result<()> {
     let mut fx = Fx::new()?;
     let host = Arc::new(host()?);
     fx.root
         .update(&mut fx.cx, |root, cx| root.set_host(host, cx));
     fx.keys("cmd-,")?;
     fx.capture_evidence("CGX_PROFILE_EVIDENCE", "settings")?;
-    let profile = fx.at("settings", "Profile")?;
-    fx.click(profile)?;
+    // 26.1120 has no Settings ▸ Profile row; the command menu's `Profile` dispatches this.
+    fx.cx.update_window(fx.window, |_, window, cx| {
+        window.dispatch_action(Box::new(ui::screens::profile::OpenProfile), cx)
+    })?;
     ensure!(fx.route() == Route::Profile, "route {:?}", fx.route());
     fx.wait("profile page", |fx| {
         matches!(load(fx), Some(Load::Ready(_)))

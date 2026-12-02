@@ -11,6 +11,9 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - Settings ▸ Cloud computer: view and delete the cloud browser's saved cookies by site or host, clear all of them, and delete its passkeys. Open it with `codex://settings/cloud-computer`; the settings list still hides it, as in the original (#1053).
 - The thread header has a Share button between the chat actions and the summary button, as in Codex 26.1120. It shares the open chat, the same as Share in the chat actions menu (#1661).
 
+### Changed
+- Settings follows Codex 26.1120: the nav groups are Account, App, Data & Privacy and Integrations, the General page is one flat list with a subtitle, and switches are black and white (#1638).
+
 ### Fixed
 - Start WebRTC voice chat with the realtime protocol that AVAS requires (#875, #908).
 - The macOS browser's link context menu no longer lists Back, Forward and Reload, as in the original. Those items show only off a link (#833).

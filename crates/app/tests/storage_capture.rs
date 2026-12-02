@@ -37,7 +37,7 @@ fn capture_storage() -> Result<()> {
     fx.wait("Import policy", |fx| {
         fx.read(|_, cx| ui::screens::settings::imports::visible(cx))
     })?;
-    let storage = fx.at("settings", "Storage")?;
+    let storage = fx.settings_nav("Device storage")?;
     fx.click(storage)?;
     for _ in 0..100 {
         fx.advance(Duration::from_millis(20))?;
