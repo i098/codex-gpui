@@ -181,7 +181,6 @@ fn main() {
         }
         return;
     }
-    common::FAST_BANNER_SEEN.store(true, std::sync::atomic::Ordering::Relaxed);
     // Exact flow names not to run; a name that matches no flow is a stale list.
     let exclude = std::env::var("FLOWS_EXCLUDE").unwrap_or_default();
     let exclude: Vec<&str> = exclude

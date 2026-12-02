@@ -129,11 +129,6 @@ pub const SIDEBAR_PANEL: [f32; 4] = [52., 44., 288., 784.];
 
 // --- Harness ---
 
-/// Set by targets that compare screens with the original's recording: its account got
-/// `beacon_ui_response: null` (refs/interactions/host.json), so it showed no Fast mode banner.
-pub static FAST_BANNER_SEEN: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
 /// Returns in-memory host settings with the original baseline's recorded announcement history.
 /// Fails if the oracle has no history array. Fresh recordings must supply their own initial history.
 pub fn recorded_host_settings() -> Result<app::host_settings::Settings> {
@@ -144,9 +139,6 @@ pub fn recorded_host_settings() -> Result<app::host_settings::Settings> {
     let mut settings = app::host_settings::Settings::default();
     settings.write("seen-model-upgrade-list", history)?;
     settings.write("primary-number-shortcut-target", json!("sidebar"))?;
-    if FAST_BANNER_SEEN.load(Ordering::Relaxed) {
-        settings.write("has-seen-fast-mode-home-banner", json!(true))?;
-    }
     Ok(settings)
 }
 
@@ -456,14 +448,6 @@ impl Fx {
             ensure!(started.elapsed() < TIMEOUT, "timed out waiting for {what}");
             thread::sleep(Duration::from_millis(5));
         }
-    }
-
-    /// Runs the app until Home's account banner loaded: it shifts the layout, so a click aimed
-    /// before it arrives lands on the wrong element.
-    pub fn banner_loaded(&mut self) -> Result<()> {
-        self.wait("home banner", |fx| {
-            fx.read(|root, cx| root.home().read(cx).banner.is_some())
-        })
     }
 
     /// The route shows thread `id`, read with `thread/read`.
