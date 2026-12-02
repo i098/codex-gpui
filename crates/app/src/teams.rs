@@ -1,6 +1,6 @@
 //! Drives `Settings → Teams` over the ChatGPT backend like the original's workspace team
-//! queries: `GET|POST /accounts/{account_id}/teams`, `PATCH …/teams/{team_id}`, and a team's
-//! `GET …/members` and `GET …/activities`.
+//! queries: `GET|POST /accounts/{account_id}/teams`, `PATCH|DELETE …/teams/{team_id}`, and a
+//! team's `GET|PATCH|DELETE …/members` and `GET …/activities`.
 
 use crate::{
     Root,
@@ -23,6 +23,8 @@ const ACTIVITY_PAGE: usize = 20;
 const PAGE: usize = 100;
 /// The original's Statsig gate for workspace teams (`z8`).
 const TEAMS_GATE: &str = "853110088";
+/// The original's Statsig gate for Transfer ownership in a member's menu.
+const TRANSFER_GATE: &str = "629368629";
 
 pub fn install(root: WeakEntity<Root>, cx: &mut App) {
     cx.set_global(State {
@@ -118,6 +120,51 @@ fn save_error(status: u64) -> &'static str {
     }
 }
 
+/// The original's membership error text by HTTP status (`fn`); 409 depends on the change.
+fn member_error(status: u64, transfer: bool) -> &'static str {
+    match status {
+        403 => "You don't have permission to make this membership change",
+        404 => "The team or person could not be found",
+        409 if transfer => "Couldn’t transfer ownership. Please try again.",
+        409 => "The team owner can’t be removed",
+        422 => "Check the member details",
+        _ => "Unable to update team membership",
+    }
+}
+
+/// The original's delete error text (`delete.forbidden`, `delete.error`).
+fn delete_error(status: u64) -> &'static str {
+    match status {
+        403 => "You don't have permission to delete this team",
+        _ => "Unable to delete this team",
+    }
+}
+
+/// The request for a membership change on `team`, as the original's `s_i` and `o_i` send it.
+fn change(
+    identity: &Identity,
+    team: &str,
+    action: &Action,
+) -> Option<(&'static str, String, Option<Value>)> {
+    Some(match action {
+        Action::Remove { member } => {
+            let query = url::form_urlencoded::Serializer::new(String::new())
+                .append_pair("principal_type", "user")
+                .append_pair("principal_id", member)
+                .finish();
+            let url = format!("{}?{query}", path(identity, &[team, "members"]));
+            ("DELETE", url, None)
+        }
+        Action::Transfer { member } => (
+            "PATCH",
+            path(identity, &[team, "members"]),
+            Some(json!({"principal_type": "user", "principal_id": member, "role": "owner"})),
+        ),
+        Action::Delete => ("DELETE", path(identity, &[team]), None),
+        _ => return None,
+    })
+}
+
 /// The body of a save: the name, and the description when it has one.
 fn fields(name: &str, description: &str, editing: bool) -> Value {
     if description.is_empty() && !editing {
@@ -197,35 +244,11 @@ impl Root {
                         ..Default::default()
                     })
                 });
-                let team = id.clone();
-                let members = cx.background_spawn(async move {
-                    let identity = host.identity().context("Teams require a ChatGPT account")?;
-                    pages(
-                        host.as_ref(),
-                        &identity,
-                        &[team.as_str(), "members"],
-                        Member::from_value,
-                    )
-                });
-                cx.spawn({
-                    let id = id.clone();
-                    async move |_, cx| {
-                        let result = members.await;
-                        cx.update(|cx| {
-                            update_detail(&id, cx, |detail| {
-                                detail.members = match result {
-                                    Ok(members) => Load::Ready(members),
-                                    Err(error) => {
-                                        eprintln!("team members: {error:#}");
-                                        Load::Failed(error.to_string())
-                                    }
-                                }
-                            })
-                        });
-                    }
-                })
-                .detach();
+                self.team_members(id.clone(), cx);
                 self.team_activities(id, None, cx);
+            }
+            Action::Remove { .. } | Action::Transfer { .. } | Action::Delete => {
+                self.change_membership(action, cx);
             }
             Action::MoreActivity => {
                 let Some((id, Some(cursor))) = cx
@@ -241,6 +264,112 @@ impl Root {
                 self.team_activities(id, Some(cursor), cx);
             }
         }
+    }
+
+    /// Reads the open team's members, the signed-in user and the transfer gate.
+    fn team_members(&mut self, id: String, cx: &mut Context<Self>) {
+        let host = self.host.clone();
+        let task = cx.background_spawn({
+            let id = id.clone();
+            async move {
+                let identity = host.identity().context("Teams require a ChatGPT account")?;
+                let members = pages(
+                    host.as_ref(),
+                    &identity,
+                    &[id.as_str(), "members"],
+                    Member::from_value,
+                )?;
+                let transfer = usage::statsig(host.as_ref(), &identity)["feature_gates"]
+                    [TRANSFER_GATE]["value"]
+                    == true;
+                anyhow::Ok((members, identity.user_id, transfer))
+            }
+        });
+        cx.spawn(async move |_, cx| {
+            let result = task.await;
+            cx.update(|cx| {
+                update_detail(&id, cx, |detail| match result {
+                    Ok((members, me, transfer)) => {
+                        detail.members = Load::Ready(members);
+                        detail.me = Some(me);
+                        detail.can_transfer = transfer;
+                    }
+                    Err(error) => {
+                        eprintln!("team members: {error:#}");
+                        detail.members = Load::Failed(error.to_string());
+                    }
+                })
+            });
+        })
+        .detach();
+    }
+
+    /// Sends a Remove, Transfer or Delete for the open team. Leaving (removing yourself) and
+    /// deleting exit the team page; any other change rereads the members and the log.
+    fn change_membership(&mut self, action: Action, cx: &mut Context<Self>) {
+        let Some((id, me)) = cx
+            .global::<State>()
+            .detail
+            .as_ref()
+            .filter(|d| !d.pending)
+            .map(|d| (d.team_id.clone(), d.me.clone()))
+        else {
+            return;
+        };
+        update_detail(&id, cx, |detail| {
+            detail.pending = true;
+            detail.error = None;
+        });
+        let exits = match &action {
+            Action::Remove { member } => me.as_ref() == Some(member),
+            _ => matches!(action, Action::Delete),
+        };
+        let host = self.host.clone();
+        let task = cx.background_spawn({
+            let id = id.clone();
+            async move {
+                let identity = host.identity().context("Teams require a ChatGPT account")?;
+                let (method, url, body) =
+                    change(&identity, &id, &action).context("not a membership change")?;
+                let (status, _) = usage::send(host.as_ref(), &identity, method, &url, body)?;
+                anyhow::Ok(match (status, &action) {
+                    (200..300, _) => None,
+                    (status, Action::Delete) => Some(delete_error(status)),
+                    (status, action) => Some(member_error(
+                        status,
+                        matches!(action, Action::Transfer { .. }),
+                    )),
+                })
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let error = task.await.unwrap_or_else(|error| {
+                eprintln!("team membership: {error:#}");
+                Some(member_error(0, false))
+            });
+            this.update(cx, |root, cx| {
+                update_detail(&id, cx, |detail| {
+                    detail.pending = false;
+                    detail.error = error.map(str::to_owned);
+                    detail.exited = error.is_none() && exits;
+                });
+                if error.is_some() {
+                    return;
+                }
+                if exits {
+                    root.teams_action(Action::Refresh, cx);
+                } else {
+                    update_detail(&id, cx, |detail| {
+                        detail.activity = Load::Loading;
+                        detail.cursor = None;
+                    });
+                    root.team_members(id.clone(), cx);
+                    root.team_activities(id, None, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Reads an activity page and appends it to the open team's log.
@@ -416,5 +545,36 @@ mod tests {
             fields("A", "", true),
             json!({"name": "A", "description": ""})
         );
+    }
+
+    #[test]
+    fn membership_changes_follow_the_original_requests() -> Result<()> {
+        let identity = Identity {
+            account_id: "ws".into(),
+            user_id: "u".into(),
+            device_id: "d".into(),
+        };
+        let remove = Action::Remove {
+            member: "user-a b".into(),
+        };
+        let (method, url, body) = change(&identity, "t1", &remove).context("remove")?;
+        ensure!(method == "DELETE" && body.is_none());
+        ensure!(url == "/accounts/ws/teams/t1/members?principal_type=user&principal_id=user-a+b");
+        let transfer = Action::Transfer {
+            member: "user-a".into(),
+        };
+        let (method, url, body) = change(&identity, "t1", &transfer).context("transfer")?;
+        ensure!(method == "PATCH" && url == "/accounts/ws/teams/t1/members");
+        ensure!(
+            body == Some(
+                json!({"principal_type": "user", "principal_id": "user-a", "role": "owner"})
+            )
+        );
+        ensure!(
+            change(&identity, "t1", &Action::Delete)
+                == Some(("DELETE", "/accounts/ws/teams/t1".into(), None))
+        );
+        ensure!(change(&identity, "t1", &Action::Refresh).is_none());
+        Ok(())
     }
 }
