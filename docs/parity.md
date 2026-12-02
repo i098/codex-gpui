@@ -7,8 +7,10 @@ Pixel parity of the native Codex Desktop in Rust with the original Codex app, ch
 The references come from the original renderer itself.
 `tools/route1` serves the extracted renderer with a stub Electron main process.
 `chrome-headless-shell` on the Mac renders it at 2x, with the Mac's fonts.
-The captures are in `refs/<screen>/<theme>@<W>x<H>.png`, with a `spec.json` that holds the DOM boxes, styles and text boxes.
-There are 36 references: 9 screens, dark and light, 1280x832 and 1440x900.
+The captures of Codex 26.1120 are in `refs/<screen>/<theme>@<W>x<H>.png`, with a `spec.json` that holds the DOM boxes, styles and text boxes.
+`tools/route1/app/linux/capture-all.sh` takes them from the original app on Linux.
+The harness, the gate and the tests still read the 26.1029 set in `refs-26.1029/` (36 references: 9 screens, dark and light, 1280x832 and 1440x900).
+A fix for a 26.1120 gap moves the readers of its screen to `refs/`.
 
 The harness renders the same states with GPUI on the Mac and compares exact RGBA values:
 

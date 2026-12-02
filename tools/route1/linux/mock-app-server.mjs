@@ -94,9 +94,22 @@ function pick(method, params) {
 }
 
 // MOCK_REAL_TMP=1: on a Mac /tmp is a link to /private/tmp, and the desktop's git worker reports the real path;
-// the fixtures' project path (/tmp/cgx-mac/proj) must name the same directory.
-const REAL_TMP = process.env.MOCK_REAL_TMP ? (text) => text.replace(/(?<![\w/])\/tmp\/cgx-mac/g, "/private/tmp/cgx-mac") : (text) => text;
+// the fixtures' project path (/tmp/cgx-mac/proj) must name the same directory. MOCK_LINUX_TMP=1 is the reverse
+// for Linux, where the fixtures' Mac paths (/private/tmp/cgx-mac) do not exist.
+const REAL_TMP = process.env.MOCK_REAL_TMP ? (text) => text.replace(/(?<![\w/])\/tmp\/cgx-mac/g, "/private/tmp/cgx-mac")
+  : process.env.MOCK_LINUX_TMP ? (text) => text.replaceAll("/private/tmp/cgx-mac", "/tmp/cgx-mac") : (text) => text;
 const out = (m) => process.stdout.write(`${REAL_TMP(JSON.stringify(m))}\n`);
+// MOCK_INJECT=<file>: each JSON line appended to <file> goes to the desktop as a server message (approval requests,
+// bridge steps); since 26.1120 the desktop no longer takes app-server traffic from window messages.
+if (process.env.MOCK_INJECT) {
+  fs.writeFileSync(process.env.MOCK_INJECT, "");
+  let seen = 0;
+  fs.watchFile(process.env.MOCK_INJECT, { interval: 200 }, () => {
+    const lines = fs.readFileSync(process.env.MOCK_INJECT, "utf8").split("\n").filter(Boolean);
+    for (const l of lines.slice(seen)) out(JSON.parse(l));
+    seen = lines.length;
+  });
+}
 createInterface({ input: process.stdin }).on("line", (line) => {
   let m;
   try {

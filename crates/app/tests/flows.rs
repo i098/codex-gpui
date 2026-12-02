@@ -299,7 +299,7 @@ fn rail_thread_family() -> Result<String> {
                 ensure!(fx.read(|r, _| matches!(r.route(), Route::Thread(id) if id == SUBTRACT)));
                 ensure!(side(&fx) == panel);
                 let reference = image::open(format!(
-                    "{ROOT}/refs/{screen}/{theme}@{}x{}.png",
+                    "{ROOT}/refs-26.1029/{screen}/{theme}@{}x{}.png",
                     size.0, size.1
                 ))?
                 .into_rgba8();

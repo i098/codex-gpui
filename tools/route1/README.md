@@ -49,6 +49,22 @@ It serializes captures only, not builds.
 Linux state discovery still supports `linux/start.sh`; set `R1_ORACLE` to an owned oracle copy first.
 Set `R1_OUT` to an owned capture directory before importing `linux/lib.mjs`.
 
+## Capturing the original app on Linux (26.1120)
+
+`app/linux/` runs the macOS `app.asar` in stock Linux Electron, headless, on the same mock app-server
+and backend stub as below:
+
+```sh
+R=/path/to/scratch tools/route1/app/linux/setup.sh ChatGPT-darwin-arm64-26.1120.50957.zip
+R=/path/to/scratch tools/route1/app/linux/capture-all.sh /path/to/refs-out
+```
+
+`setup.sh` fetches the Electron and Codex CLI releases, rebuilds `better-sqlite3` and `node-pty` for
+Linux, and patches the bundle (`owl-shim.js` for the Owl shell APIs, a `darwin` platform, and
+`media-fix.js` for the Mac hover media). Since 26.1120 the renderer ignores app-server messages from
+window events, so `capture.mjs` writes them to `R1_INJECT` and the mock sends them (`MOCK_INJECT`).
+`plugins` shows the page's load failure: the public catalog is a backend read with no recording.
+
 ## Capturing the original app (26.1029), no login
 
 The 26.1029 renderer cannot run in a plain browser: it reads `appServices.appServerManagers`, a live

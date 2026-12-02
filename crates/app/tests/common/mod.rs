@@ -676,9 +676,9 @@ impl Fx {
     }
 
     /// Center of the original's element: a node with this `aria-label`, else the first text
-    /// starting with `key`, in refs/<screen>/dark@1280x832.spec.json.
+    /// starting with `key`, in refs-26.1029/<screen>/dark@1280x832.spec.json.
     pub fn at(&self, screen: &str, key: &str) -> Result<(f32, f32)> {
-        let path = format!("{ROOT}/refs/{screen}/dark@1280x832.spec.json");
+        let path = format!("{ROOT}/refs-26.1029/{screen}/dark@1280x832.spec.json");
         let spec: Value = serde_json::from_slice(&fs::read(&path).context(path.clone())?)?;
         let rect = spec["nodes"]
             .as_array()
@@ -698,13 +698,13 @@ impl Fx {
         Ok((r[0] + r[2] / 2., r[1] + r[3] / 2.))
     }
 
-    /// Diffs the window against `refs/<screen>/<theme>@<W>x<H>.png`. Dark compares in the
-    /// original's neutrals ([`parity::reference_dark`]), then restores the shipped theme.
+    /// Diffs the window against `refs-26.1029/<screen>/<theme>@<W>x<H>.png`. Dark compares in
+    /// the original's neutrals ([`parity::reference_dark`]), then restores the shipped theme.
     pub fn parity(&mut self, screen: &str) -> Result<String> {
         // The Explore dot follows the original's seen-destination state, which no recording
         // holds: draw it when the reference has the dot (`absolute -end-0.5 -top-0.5`).
         let path = format!(
-            "{ROOT}/refs/{screen}/{}@{}x{}.spec.json",
+            "{ROOT}/refs-26.1029/{screen}/{}@{}x{}.spec.json",
             self.theme, self.size.0, self.size.1
         );
         let spec: Value = serde_json::from_slice(&fs::read(&path).context(path.clone())?)?;
@@ -862,7 +862,7 @@ pub fn assert_hover(fx: &mut Fx, at: (f32, f32), rect: [f32; 4], min: usize) -> 
 /// Compares a captured image with the original reference and fails on a strict pixel mismatch.
 pub fn parity_image(screen: &str, theme: &str, port: &RgbaImage) -> Result<String> {
     let out = target_tmpdir().join("flows-parity");
-    let refs = PathBuf::from(format!("{ROOT}/refs"));
+    let refs = PathBuf::from(format!("{ROOT}/refs-26.1029"));
     let m = parity::diff_ref(&refs, &out, screen, theme, port)?;
     let note = format!(
         "[{screen} {} {}x{}: outside={} text={:.3}% {}]",
