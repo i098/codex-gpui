@@ -1,7 +1,7 @@
-//! The Recents header's `Chat sidebar options` menu (`refs/chat-options*`): `Organize sidebar`
-//! (`By project`, `In one list`), `Sort chats by` (`Last updated`, `Manual order`), `Show` ▸
-//! `Projects`, and `New section`. The app persists [`ChatOptions`] and sorts again on
-//! [`ChatOrderChanged`].
+//! The Recents header's `Chat sidebar options` menu (`refs/chat-options*`), as in 26.1120:
+//! `Organize sidebar` ▸ (`By project`, `In one list`), `Sort by` ▸ (`Last updated`,
+//! `Manual order`), `Show` ▸ `Project chats`, and `New section`. The app persists
+//! [`ChatOptions`] and sorts again on [`ChatOrderChanged`].
 use super::*;
 use crate::composer::popover;
 
@@ -55,14 +55,14 @@ impl EventEmitter<ChatOrderChanged> for HomeSidebar {}
 impl EventEmitter<NewSectionRequested> for HomeSidebar {}
 
 const ROW: f32 = 28.5714;
-const WIDTH: f32 = 220.;
+const WIDTH: f32 = 180.;
 const SUB_WIDTH: f32 = 180.;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Entry {
     Organize,
     Sort,
-    Projects,
+    Show,
     NewSection,
 }
 
@@ -73,8 +73,12 @@ impl Entry {
                 ("By project", Some("sidebar-organize-project")),
                 ("In one list", Some("sidebar-organize-list")),
             ],
-            Entry::Sort => &[("Last updated", None), ("Manual order", None)],
-            Entry::Projects | Entry::NewSection => &[],
+            Entry::Sort => &[
+                ("Last updated", Some("sidebar-sort-updated")),
+                ("Manual order", Some("sidebar-sort-manual")),
+            ],
+            Entry::Show => &[("Project chats", None)],
+            Entry::NewSection => &[],
         }
     }
 }
@@ -111,8 +115,8 @@ impl HomeSidebar {
         self.threads.iter().map(|(id, ..)| id.as_str())
     }
 
-    /// Whether Recents lists `id`: without `Show` ▸ `Projects`, a project's chats show only
-    /// under their project.
+    /// Whether Recents lists `id`: without `Show` ▸ `Project chats`, a project's chats show
+    /// only under their project.
     pub(super) fn in_recents(&self, id: &str) -> bool {
         let cwd = self.cwds.get(id);
         // ChatGPT mode's chats are threads of folders under `Documents/ChatGPT`; Codex mode lists
@@ -132,11 +136,11 @@ impl HomeSidebar {
                     .any(|p| p.root.as_ref().is_some_and(|root| cwd == Some(root))))
     }
 
-    /// The rows top to bottom; `Show` ▸ `Projects` only while organized by project.
+    /// The rows top to bottom; `Show` ▸ `Project chats` only while organized by project.
     fn entries(&self) -> Vec<Entry> {
         let mut rows = vec![Entry::Organize, Entry::Sort];
         if self.chat_options.organize == Organize::Project {
-            rows.push(Entry::Projects);
+            rows.push(Entry::Show);
         }
         rows.push(Entry::NewSection);
         rows
@@ -148,7 +152,8 @@ impl HomeSidebar {
                 self.chat_options.organize == [Organize::Project, Organize::List][index]
             }
             Entry::Sort => self.chat_options.sort == [ChatSort::UpdatedAt, ChatSort::Manual][index],
-            Entry::Projects | Entry::NewSection => false,
+            Entry::Show => self.chat_options.show_projects,
+            Entry::NewSection => false,
         }
     }
 
@@ -163,16 +168,11 @@ impl HomeSidebar {
 
     fn pick_entry(&mut self, entry: Entry, window: &mut Window, cx: &mut Context<Self>) {
         match entry {
-            Entry::Organize | Entry::Sort => {
+            Entry::Organize | Entry::Sort | Entry::Show => {
                 if let Some(menu) = &mut self.options_menu {
                     menu.sub = Some((entry, None));
                 }
                 cx.notify();
-            }
-            Entry::Projects => {
-                self.chat_options.show_projects ^= true;
-                self.close_options(window, cx);
-                cx.emit(ChatOrderChanged);
             }
             Entry::NewSection => {
                 self.close_options(window, cx);
@@ -199,7 +199,8 @@ impl HomeSidebar {
                 }
                 self.chat_options.sort = sort;
             }
-            Entry::Projects | Entry::NewSection => return,
+            Entry::Show => self.chat_options.show_projects ^= true,
+            Entry::NewSection => return,
         }
         self.close_options(window, cx);
         cx.emit(ChatOrderChanged);
@@ -247,7 +248,7 @@ impl HomeSidebar {
         cx.notify();
     }
 
-    /// The `...` and `New chat` buttons at the right of the `Recents` header, shown on hover
+    /// The sliders and `New chat` buttons at the right of the `Recents` header, shown on hover
     /// or while the menu is open.
     pub(super) fn chat_options_button(
         &self,
@@ -303,11 +304,10 @@ impl HomeSidebar {
                 button(
                     "chat-options",
                     "Chat sidebar options",
-                    "diff-more",
-                    // The open trigger (`data-state=open`) is the text at 85 % (217 of 255;
-                    // `assets/icons/px` holds its fitted pixels).
+                    "sidebar-options",
+                    // The open trigger (`data-state=open`) is the text at 80 % in 26.1120.
                     if self.options_menu.is_some() {
-                        cx.theme().text.opacity(217. / 255.)
+                        cx.theme().text.opacity(0.8)
                     } else {
                         cx.theme().text_tertiary
                     },
@@ -354,7 +354,8 @@ impl HomeSidebar {
     }
 }
 
-/// One `px-2 py-[5px]` row: leading icon, label, then the chevron or the check.
+/// One `px-2 py-[5px]` row: leading icon, label, then the chevron or the check. 26.1120 draws
+/// the icon and label in the text color at 80 %.
 fn options_row(
     t: &Theme,
     id: SharedString,
@@ -383,12 +384,12 @@ fn options_row(
                 ..Default::default()
             }))
         })
-        .children(lead.map(|name| icon(name, 16., t.text)))
+        .children(lead.map(|name| icon(name, 16., t.text.opacity(0.8))))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .child(text(label, 13., 18.5714, 430., t.text)),
+                .child(text(label, 13., 18.5714, 430., t.text.opacity(0.8))),
         )
         .children(trail.map(|(name, color)| icon(name, 16., color)))
 }
@@ -434,31 +435,18 @@ impl HomeSidebar {
                     t,
                     "chat-options-sort".into(),
                     Some("sidebar-sort"),
-                    "Sort chats by",
+                    "Sort by",
                     chevron,
                     highlighted,
                 ),
-                Entry::Projects => {
-                    rows.push(separator().into_any_element());
-                    rows.push(
-                        div()
-                            .px(px(8.))
-                            .py(px(5.))
-                            .child(text("Show", 13., 16., 430., t.text_tertiary))
-                            .into_any_element(),
-                    );
-                    top += px(9. + 26.);
-                    options_row(
-                        t,
-                        "chat-options-projects".into(),
-                        None,
-                        "Projects",
-                        self.chat_options
-                            .show_projects
-                            .then_some(("menu-check", t.text)),
-                        highlighted,
-                    )
-                }
+                Entry::Show => options_row(
+                    t,
+                    "chat-options-show".into(),
+                    Some("sidebar-show"),
+                    "Show",
+                    chevron,
+                    highlighted,
+                ),
                 Entry::NewSection => {
                     rows.push(separator().into_any_element());
                     top += px(9.);
@@ -512,7 +500,7 @@ impl HomeSidebar {
                         lead,
                         label,
                         self.sub_checked(entry, index)
-                            .then_some(("menu-check", t.text)),
+                            .then_some(("menu-check-small", t.text.opacity(0.8))),
                         active == Some(index),
                     )
                     .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
@@ -526,11 +514,11 @@ impl HomeSidebar {
                         cx.stop_propagation();
                     }))
                 });
-            // `alignOffset -4`: its first row lines up with the trigger row, on the device px.
-            // `anchored` lands on whole px; the half px goes in a margin.
-            let y = ((menu.at.bottom() + px(2.) + sub_top - px(4.)) * 2.).round() / 2.;
+            // The submenu's box top lines up with its trigger row, 4 px over the menu's right
+            // edge, on the device px. `anchored` lands on whole px; the half px goes in a margin.
+            let y = ((menu.at.bottom() + px(4.) + sub_top) * 2.).round() / 2.;
             anchored()
-                .position(point(menu.at.left() + px(1. + WIDTH + 5.), y.floor()))
+                .position(point(menu.at.left() + px(WIDTH - 4.), y.floor()))
                 .child(
                     popover(t, SUB_WIDTH, |d| d.p(px(4.)).children(rows))
                         .mt(y - y.floor() - px(12.))
@@ -549,7 +537,7 @@ impl HomeSidebar {
                         )
                         .child(
                             anchored()
-                                .position(menu.at.bottom_left() + point(px(1.), px(2.)))
+                                .position(menu.at.bottom_left() + point(px(0.), px(4.)))
                                 .child(main.on_mouse_down(MouseButton::Left, |_, _, cx| {
                                     cx.stop_propagation()
                                 })),

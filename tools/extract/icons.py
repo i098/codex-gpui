@@ -41,6 +41,12 @@ NAMES = {
     "86c54dea26": "sidebar-sort",
     "95ef661454": "sidebar-organize-project",
     "d818a5d859": "sidebar-organize-list",
+    # 26.1120: the sliders trigger, `Show`, the `Sort by` rows' icons, the 16 px check
+    "c9ac6ba79f": "sidebar-options",
+    "6569a854e3": "sidebar-show",
+    "509836e10c": "sidebar-sort-updated",
+    "5b00d8df34": "sidebar-sort-manual",
+    "667e9c34aa": "menu-check-small",
     # Side panel file tab
     "6bc7af0319": "side-tab-file",
     # Home

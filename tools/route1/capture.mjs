@@ -169,7 +169,8 @@ const STATES = {
     await d.hover(`document.querySelector('[data-app-action-sidebar-section-heading=Recents] [class*="group/nav-section-title"]')`, "Recents title");
     await d.sleep(300);
     await d.click(byText("Chat sidebar options"));
-    await d.waitFor(`document.querySelector("[role=menu]")?.innerText.includes("Sort chats by")`, "chat options menu");
+    // 26.1029 says `Sort chats by`, 26.1120 `Sort by`; both end with `New section`.
+    await d.waitFor(`document.querySelector("[role=menu]")?.innerText.includes("New section")`, "chat options menu");
   },
   // By keys: the pointer then rests on the titlebar without closing the submenu.
   "chat-options-organize": async (d) => {
