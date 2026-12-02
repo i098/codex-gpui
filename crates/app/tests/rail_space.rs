@@ -5,7 +5,7 @@ mod common;
 use anyhow::{Result, bail, ensure};
 use app::Route;
 use app::host::{Host, ReplayHost, Request};
-use common::{BACK, Fx, RAIL_SPACE};
+use common::{Fx, RAIL_SPACE};
 use serde_json::{Value, json};
 use std::sync::{
     Arc,
@@ -108,7 +108,7 @@ fn rail_space_lists_spaces_from_every_page() -> Result<()> {
         "no-match state keeps an empty list"
     );
 
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     ensure!(fx.route() == Route::Home, "Back: {:?}", fx.route());
     Ok(())
 }

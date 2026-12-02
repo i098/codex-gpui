@@ -112,11 +112,10 @@ pub fn replay_adapter(recording: &Path) -> Result<Vec<Value>> {
     Ok(requests)
 }
 
-/// Titlebar and rail buttons (inventory §2.2, §3): 28 px titlebar buttons at y 8, 36 px rail
-/// buttons at x 8.
-pub const BACK: (f32, f32) = (102., 22.);
-pub const FORWARD: (f32, f32) = (136., 22.);
-pub const TOGGLE_SIDEBAR: (f32, f32) = (170., 22.);
+/// Titlebar and rail buttons (inventory §2.2, §3): the 32 px sidebar toggle at x 88 y 7, 36 px
+/// rail buttons at x 8. Back and Forward move with the sidebar: click them with
+/// [`Fx::click_id`].
+pub const TOGGLE_SIDEBAR: (f32, f32) = (104., 23.);
 pub const RAIL_HOME: (f32, f32) = (26., 70.);
 pub const RAIL_SPACE: (f32, f32) = (26., 114.);
 pub const RAIL_SCHEDULED: (f32, f32) = (26., 158.);
@@ -531,6 +530,16 @@ impl Fx {
 
     pub fn click(&mut self, at: (f32, f32)) -> Result<()> {
         self.press(at, MouseButton::Left)
+    }
+
+    /// Clicks the center of the element whose debug selector is `id`.
+    pub fn click_id(&mut self, id: &str) -> Result<()> {
+        let center = self
+            .cx
+            .debug_bounds(self.window, id)?
+            .with_context(|| format!("no {id} element"))?
+            .center();
+        self.click((center.x.into(), center.y.into()))
     }
 
     pub fn right_click(&mut self, at: (f32, f32)) -> Result<()> {

@@ -2152,6 +2152,7 @@ impl Shell {
                     .child(glyph.opacity(0.4))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             }
+            .debug_selector(move || id.into())
             .absolute()
             .top(px(9.))
         };

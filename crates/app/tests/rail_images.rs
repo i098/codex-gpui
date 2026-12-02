@@ -6,7 +6,7 @@ mod common;
 use anyhow::{Result, ensure};
 use app::Route;
 use app::host::ReplayHost;
-use common::{BACK, Fx};
+use common::Fx;
 use std::sync::Arc;
 use ui::screens::images::Load;
 
@@ -42,7 +42,7 @@ fn rail_images() -> Result<()> {
             .unwrap_or_default()
     });
     ensure!(names == "walking-route.svg", "names {names:?}");
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     ensure!(fx.route() == Route::Home, "Back: {:?}", fx.route());
     Ok(())
 }
