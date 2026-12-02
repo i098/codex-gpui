@@ -2110,6 +2110,9 @@ mod tests {
                 &mut || serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap(),
                 &mut |line| writeln!(output, "{line}").unwrap(),
             );
+            // The connection stays up until the client drops it: a server that returns closes the
+            // pipe, and under load that close raced the last output and the cap (#1633).
+            lines.for_each(drop);
         });
         Arc::new(bridge)
     }
