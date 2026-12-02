@@ -78,8 +78,6 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<MobileSetupPage>) {
         shell.selected_rail = None;
         shell.chat_chrome = false;
         shell.new_tab = false;
-        // The page's own `bg-token-main-surface-primary` under `<main>`'s rounded clip.
-        shell.main_backgrounds = 1;
         shell
     });
     (shell, page)
@@ -975,8 +973,7 @@ impl Render for MobileSetupPage {
             .size_full()
             .relative()
             .flex()
-            // `bg-token-main-surface-primary`; the shell paints its corners
-            // (`Shell::main_backgrounds`).
+            // `bg-token-main-surface-primary`.
             .bg(t.surface)
             .child(
                 div().flex_1().min_w_0().flex().child(

@@ -336,46 +336,14 @@ impl Focusable for Page {
 
 pub fn shell(page: Entity<Page>, cx: &mut App) -> Entity<Shell> {
     let sidebar = cx.new(|_| EmptySidebar).into();
-    let shell = cx.new(|_| {
+    cx.new(|_| {
         let mut shell = Shell::new(sidebar, page.clone().into());
         shell.sidebar_open = false;
         shell.selected_rail = None;
         shell.chat_chrome = false;
         shell.new_tab = false;
-        set_corners(&mut shell, false);
         shell
-    });
-    shell.update(cx, |_, cx| {
-        cx.observe(&page, |shell, page, cx| {
-            if set_corners(shell, page.read(cx).selected.is_some()) {
-                cx.notify();
-            }
-        })
-        .detach();
-    });
-    shell
-}
-
-/// Each corner's background boxes and composited layers, fitted to the original captures at
-/// 0 differing px: the empty detail pane composites the right corners, a shown detail paints
-/// two boxes at the top-right and three at the bottom-right. Returns whether it changed.
-fn set_corners(shell: &mut Shell, detail: bool) -> bool {
-    let backgrounds = Some(gpui::Corners {
-        top_left: 0,
-        top_right: if detail { 2 } else { 0 },
-        bottom_right: if detail { 3 } else { 0 },
-        bottom_left: 1,
-    });
-    let composited = gpui::Corners {
-        top_right: !detail,
-        bottom_right: !detail,
-        ..Default::default()
-    };
-    let changed =
-        shell.main_corner_backgrounds != backgrounds || shell.main_composited_corners != composited;
-    shell.main_corner_backgrounds = backgrounds;
-    shell.main_composited_corners = composited;
-    changed
+    })
 }
 
 impl Page {
@@ -453,9 +421,7 @@ impl Page {
         inline_inset: gpui::Pixels,
     ) {
         let mut pane = PaneWidth::new(
-            f64::from(f32::from(
-                viewport.width - crate::RAIL_WIDTH - crate::PAGE_INSET - inline_inset,
-            )),
+            f64::from(f32::from(viewport.width - crate::RAIL_WIDTH - inline_inset)),
             f64::from(f32::from(viewport.height)),
         );
         if let Some(ratio) = self.saved_pane_ratio {
@@ -3006,7 +2972,7 @@ mod tests {
             page.update(cx, |page, cx| {
                 let viewport = gpui::size(px(1280.), px(832.));
                 page.mount_pane_width(viewport, px(0.5));
-                assert_eq!(page.detail_width(), 723.5);
+                assert_eq!(page.detail_width(), 727.5);
                 let selected = Identity {
                     hostname: "github.com".into(),
                     owner: "owner".into(),
@@ -3015,17 +2981,17 @@ mod tests {
                 };
                 page.select(Some(selected), cx);
                 page.mount_pane_width(viewport, px(0.));
-                assert_eq!(page.detail_width(), 724.);
+                assert_eq!(page.detail_width(), 728.);
                 page.mount_pane_width(gpui::size(px(1024.), px(700.)), px(1.));
-                assert_eq!(page.detail_width(), 615.);
+                assert_eq!(page.detail_width(), 619.);
                 page.set_detail_width(500.);
                 let ratio = page.pane_width.as_ref().unwrap().ratio;
                 page.select(None, cx);
                 page.mount_pane_width(viewport, px(0.5));
                 assert_eq!(page.pane_width.as_ref().unwrap().ratio, ratio);
-                page.pane_width.as_mut().unwrap().available_width = 1224.;
+                page.pane_width.as_mut().unwrap().available_width = 1228.;
                 page.reset_detail_width(cx);
-                assert_eq!(page.detail_width(), 723.5);
+                assert_eq!(page.detail_width(), 727.5);
             });
         });
     }
@@ -3051,9 +3017,9 @@ mod tests {
             page.update(cx, |page, cx| {
                 let viewport = gpui::size(px(1280.), px(832.));
                 page.mount_pane_width(viewport, px(0.5));
-                page.pane_width.as_mut().unwrap().available_width = 1224.;
+                page.pane_width.as_mut().unwrap().available_width = 1228.;
                 page.reset_detail_width(cx);
-                let expected_ratio = (723.5 - 320.) / (1224. - 352. - 320.);
+                let expected_ratio = (727.5 - 320.) / (1228. - 352. - 320.);
                 assert_eq!(page.saved_pane_ratio, Some(expected_ratio));
                 page.select(
                     Some(Identity {
@@ -3066,10 +3032,10 @@ mod tests {
                 );
                 page.mount_pane_width(viewport, px(0.));
                 assert_eq!(page.pane_width.as_ref().unwrap().ratio, expected_ratio);
-                assert_eq!(page.detail_width(), 723.5);
-                assert_eq!(page.pane_width.as_ref().unwrap().default_width, 724.);
+                assert_eq!(page.detail_width(), 727.5);
+                assert_eq!(page.pane_width.as_ref().unwrap().default_width, 728.);
                 page.reset_detail_width(cx);
-                assert_eq!(page.detail_width(), 724.);
+                assert_eq!(page.detail_width(), 728.);
             });
         });
     }

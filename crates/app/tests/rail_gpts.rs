@@ -6,7 +6,7 @@ mod common;
 use anyhow::{Result, ensure};
 use app::Route;
 use app::host::ReplayHost;
-use common::{BACK, Fx};
+use common::Fx;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use ui::screens::gpts::{Load, Open, View};
@@ -67,7 +67,7 @@ fn rail_gpts() -> Result<()> {
         matches!(view(fx), Some(View::Gpt(_, Load::Ready(_))))
     })?;
     fx.capture_evidence("CGX_GPTS_EVIDENCE", "gpt-detail")?;
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     ensure!(fx.route() == Route::Gpts(None), "Back: {:?}", fx.route());
     Ok(())
 }

@@ -49,8 +49,8 @@ const fn text(size: f32, line_height: f32) -> TextSize {
 impl Theme {
     /// `--spacing` (Tailwind unit: `p-2` = 2 * SPACING).
     pub const SPACING: Pixels = px(4.);
-    /// `--height-titlebar`
-    pub const TITLEBAR_HEIGHT: Pixels = px(44.);
+    /// `--app-shell-titlebar-height` (26.1120: the rail, sidebar and main surface start here)
+    pub const TITLEBAR_HEIGHT: Pixels = px(46.);
     /// `--codex-sidebar-preferred-width`
     pub const SIDEBAR_WIDTH: Pixels = px(340.);
 

@@ -6,7 +6,7 @@ mod common;
 use anyhow::{Result, ensure};
 use app::Route;
 use app::host::ReplayHost;
-use common::{BACK, Fx};
+use common::Fx;
 use serde_json::Value;
 use std::sync::Arc;
 use ui::screens::profile::{Load, Page};
@@ -59,7 +59,7 @@ fn profile_opens_from_settings_and_goes_back() -> Result<()> {
     };
     ensure!(page.name() == "Demo User", "name {:?}", page.name());
     ensure!(page.summary.is_some() && page.insights.is_some());
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     ensure!(fx.route() == Route::Settings, "Back: {:?}", fx.route());
     Ok(())
 }

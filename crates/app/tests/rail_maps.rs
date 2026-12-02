@@ -6,7 +6,7 @@ mod common;
 use anyhow::{Result, ensure};
 use app::Route;
 use app::host::ReplayHost;
-use common::{BACK, Fx};
+use common::Fx;
 use std::sync::Arc;
 use ui::screens::maps::Load;
 
@@ -48,7 +48,7 @@ fn rail_maps() -> Result<()> {
         titles == "Quiet cafés to work from, Parks for a walk, Dinner tonight",
         "titles {titles:?}"
     );
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     ensure!(fx.route() == Route::Home, "Back: {:?}", fx.route());
     Ok(())
 }

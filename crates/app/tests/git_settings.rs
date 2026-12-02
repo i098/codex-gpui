@@ -119,7 +119,7 @@ fn git_settings_native() -> anyhow::Result<()> {
     assert_eq!(saved["git-pr-instructions"], "Explain the test plan.");
     fx.advance(Duration::from_millis(3500))?;
     capture(&mut fx, &out, "git-instructions", None)?;
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     fx.cx
         .update(|cx| cx.set_global(Settings::load(path.clone()).unwrap()));
     open_settings(&mut fx, "Git")?;

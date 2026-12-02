@@ -121,7 +121,6 @@ pub fn archive_shell(cx: &mut App) -> (gpui::Entity<Shell>, gpui::Entity<Archive
         shell.selected_rail = None;
         shell.chat_chrome = false;
         shell.new_tab = false;
-        shell.main_backgrounds = 1;
         shell
     });
     (shell, main)

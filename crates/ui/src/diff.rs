@@ -2097,7 +2097,7 @@ impl SplitScreen {
     /// Titlebar row over a side panel (`Task tabs`): tabs use slots up to 240 px wide (the
     /// selected one on its surface, the others `text-tertiary`, surface and `×` on hover),
     /// `New tab`, and the `Enter full view` / `Hide tabs` buttons. The caller places it from
-    /// the panel's left edge to the page's end inset (`PAGE_INSET`), 44 px tall.
+    /// the panel's left edge to the window's right edge, titlebar tall.
     fn tab_strip(&self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let slot_width = ((f32::from(panel_width(window, cx)) - 121.).round()
             / self.tabs.len().max(1) as f32)
@@ -2726,7 +2726,7 @@ impl Render for SplitScreen {
                                     if content_left {
                                         strip.w(panel_end - left)
                                     } else {
-                                        strip.right(crate::PAGE_INSET)
+                                        strip.right_0()
                                     }
                                 }),
                         ),
@@ -2935,8 +2935,6 @@ pub fn with_side_tabs(
             || panel
                 .as_ref()
                 .is_some_and(|(view, ..)| view.clone().downcast::<FileView>().is_ok());
-        // A lone thread draws its own px at the surface's right corners.
-        shell.main_clips_right = layout == WorkspaceLayout::Chat;
         shell.set_main(main, cx);
     });
     let (tabs, active) = panel

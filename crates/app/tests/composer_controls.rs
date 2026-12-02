@@ -17,6 +17,10 @@ const CONTROLS: [(&str, &str, Option<&str>); 5] = [
     ("Start new voice chat", "Start new voice chat", None),
 ];
 
+/// shortcut: `refs/home` is still the 26.1029 capture (composer row top 776); 26.1120 puts the
+/// row 4 px lower (top 780), as the window chrome does. Drop this when `refs/home` is retaken.
+const ROW_SHIFT: f32 = 4.;
+
 fn shown(fx: &mut Fx) -> Option<(String, Option<String>, f32, f32)> {
     fx.cx.update(|cx| {
         ui::tooltip::shown(cx).map(|tip| {
@@ -61,7 +65,7 @@ fn tab_reaches_each_footer_control_and_opens_its_tooltip() -> Result<()> {
         );
         let (cx, cy) = fx.at("home", control)?;
         ensure!(
-            (x - cx).abs() <= 40. && bottom <= cy - 14.,
+            (x - cx).abs() <= 40. && bottom <= cy + ROW_SHIFT - 14.,
             "Tab {step}: {control} tooltip at x {x}, bottom {bottom}"
         );
     }

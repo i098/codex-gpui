@@ -754,10 +754,10 @@ fn back_forward_titlebar() -> Result<String> {
     let mut fx = Fx::new()?;
     fx.click(fx.at("home", "Add a subtract")?)?;
     fx.wait_thread(SUBTRACT)?;
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     ensure!(fx.route() == Route::Home, "Back: {:?}", fx.route());
     ensure!(fx.shell(|s| s.can_go_forward && !s.can_go_back));
-    fx.click(FORWARD)?;
+    fx.click_id("forward")?;
     fx.wait_thread(SUBTRACT)?;
     ensure!(fx.shell(|s| s.can_go_back && !s.can_go_forward));
     Ok(String::new())
@@ -791,7 +791,7 @@ fn cmd_comma_opens_settings() -> Result<String> {
 fn settings_back() -> Result<String> {
     let mut fx = Fx::new()?;
     fx.keys("cmd-,")?;
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     ensure!(fx.route() == Route::Home, "Back: {:?}", fx.route());
     ensure!(fx.composer_focused()?);
     Ok(String::new())
@@ -926,7 +926,7 @@ fn rail_scheduled() -> Result<String> {
     fx.click(RAIL_SCHEDULED)?;
     ensure!(fx.route() == Route::Scheduled, "route {:?}", fx.route());
     ensure!(fx.shell(|s| s.selected_rail == Some("scheduled") && s.can_go_back && !s.new_tab));
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     ensure!(fx.route() == Route::Home, "Back: {:?}", fx.route());
     Ok(String::new())
 }
@@ -1185,7 +1185,7 @@ fn profile_menu_mobile() -> Result<String> {
     fx.click(mobile)?;
     ensure!(fx.route() == Route::Mobile, "route {:?}", fx.route());
     ensure!(fx.shell(|s| s.selected_rail.is_none() && !s.sidebar_open && s.can_go_back));
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     ensure!(fx.route() == Route::Home, "Back: {:?}", fx.route());
     Ok(String::new())
 }
