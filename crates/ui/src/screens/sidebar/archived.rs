@@ -183,12 +183,7 @@ fn archived_row(
 ) -> Stateful<Div> {
     let group = SharedString::from(format!("archived-row-{id}"));
     let row_focus = focus::handle(group.clone(), 0, window, cx);
-    let button_focus = focus::handle(
-        SharedString::from(format!("unarchive-{id}")),
-        0,
-        window,
-        cx,
-    );
+    let button_focus = focus::handle(SharedString::from(format!("unarchive-{id}")), 0, window, cx);
     let shown = restoring || row_focus.read(cx).handle.contains_focused(window, cx);
     let t = cx.theme();
     let (open, restore, selector) = (id.to_owned(), id.to_owned(), format!("unarchive-{id}"));

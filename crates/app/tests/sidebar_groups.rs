@@ -121,9 +121,16 @@ fn show_archived_chats_lists_them_and_unarchive_removes_the_row() -> Result<()> 
     archived["turns"] = serde_json::json!([]);
     let list = serde_json::json!({ "data": [archived.clone()], "nextCursor": null });
     let mut lines = script(None, |_| {})?;
-    // Each time the view turns on, it lists the archived chats again.
-    lines.extend(exchange("thread/list", list.clone()));
-    lines.extend(exchange("thread/list", list));
+    // Each time the view turns on, it lists the archived chats again. Exact params: the
+    // startup `thread/list {}` would otherwise take a params-less recorded list.
+    for _ in 0..2 {
+        let [mut request, response] = exchange("thread/list", list.clone());
+        request["msg"]["params"] = serde_json::json!({
+            "archived": true, "cursor": null, "limit": 50, "modelProviders": null,
+            "sortKey": "updated_at", "sourceKinds": [], "useStateDbOnly": true,
+        });
+        lines.extend([request, response]);
+    }
     lines.extend(exchange(
         "thread/unarchive",
         serde_json::json!({ "thread": archived }),
@@ -150,7 +157,11 @@ fn show_archived_chats_lists_them_and_unarchive_removes_the_row() -> Result<()> 
         .center();
     fx.click((button.x.into(), button.y.into()))?;
     fx.wait("row unarchived", |fx| row(fx).is_ok_and(|r| r.is_none()))?;
-    ensure!(ids(&fx).contains(&"archived-1".to_owned()), "{:?}", ids(&fx));
+    ensure!(
+        ids(&fx).contains(&"archived-1".to_owned()),
+        "{:?}",
+        ids(&fx)
+    );
     Ok(())
 }
 

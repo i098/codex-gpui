@@ -40,9 +40,9 @@ pub use chatgpt::{ChatGptChat, ModeChanged};
 pub use mode::{DEFAULT_MODE, MODES};
 pub use priority::{ActivityOpened, ArchiveActivity};
 
+mod archived;
 pub mod projects;
 pub mod sections;
-mod archived;
 pub use archived::UnarchiveThread;
 mod sort;
 pub use sort::{ChatOptions, ChatOrderChanged, ChatSort, NewSectionRequested, Organize};

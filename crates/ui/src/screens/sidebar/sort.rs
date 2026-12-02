@@ -504,43 +504,44 @@ impl HomeSidebar {
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.options_key(event, window, cx)
             }));
-        let sub = menu.sub.map(|(entry, active)| {
-            let rows = entry
-                .sub(self.by_project())
-                .iter()
-                .enumerate()
-                .map(|(index, &(label, lead))| {
-                    options_row(
-                        t,
-                        format!("chat-options-sub-{index}").into(),
-                        lead,
-                        label,
-                        self.sub_checked(entry, index)
-                            .then_some(("menu-check-small", t.text.opacity(0.8))),
-                        active == Some(index),
+        let sub =
+            menu.sub.map(|(entry, active)| {
+                let rows = entry.sub(self.by_project()).iter().enumerate().map(
+                    |(index, &(label, lead))| {
+                        options_row(
+                            t,
+                            format!("chat-options-sub-{index}").into(),
+                            lead,
+                            label,
+                            self.sub_checked(entry, index)
+                                .then_some(("menu-check-small", t.text.opacity(0.8))),
+                            active == Some(index),
+                        )
+                        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                            if *hovered && let Some(menu) = &mut this.options_menu {
+                                menu.sub = Some((entry, Some(index)));
+                                cx.notify();
+                            }
+                        }))
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.pick_sub(entry, index, window, cx);
+                                cx.stop_propagation();
+                            },
+                        ))
+                    },
+                );
+                // The submenu's box top lines up with its trigger row, 4 px over the menu's right
+                // edge, on the device px. `anchored` lands on whole px; the half px goes in a margin.
+                let y = ((menu.at.bottom() + px(4.) + sub_top) * 2.).round() / 2.;
+                anchored()
+                    .position(point(menu.at.left() + px(WIDTH - 4.), y.floor()))
+                    .child(
+                        popover(t, SUB_WIDTH, |d| d.p(px(4.)).children(rows))
+                            .mt(y - y.floor() - px(12.))
+                            .id("chat-options-submenu"),
                     )
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        if *hovered && let Some(menu) = &mut this.options_menu {
-                            menu.sub = Some((entry, Some(index)));
-                            cx.notify();
-                        }
-                    }))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.pick_sub(entry, index, window, cx);
-                        cx.stop_propagation();
-                    }))
-                });
-            // The submenu's box top lines up with its trigger row, 4 px over the menu's right
-            // edge, on the device px. `anchored` lands on whole px; the half px goes in a margin.
-            let y = ((menu.at.bottom() + px(4.) + sub_top) * 2.).round() / 2.;
-            anchored()
-                .position(point(menu.at.left() + px(WIDTH - 4.), y.floor()))
-                .child(
-                    popover(t, SUB_WIDTH, |d| d.p(px(4.)).children(rows))
-                        .mt(y - y.floor() - px(12.))
-                        .id("chat-options-submenu"),
-                )
-        });
+            });
         Some(
             deferred(
                 anchored().position(point(px(0.), px(0.))).child(
