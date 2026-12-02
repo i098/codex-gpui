@@ -533,6 +533,8 @@ pub struct Root {
     next_side_chat: usize,
     /// In-app browser tabs, each a [`SidePanel::Browser`] tab, with their keys.
     browser_tabs: Vec<(usize, Entity<BrowserTab>)>,
+    /// Tracks which annotation-gate read is newest for each open tab.
+    annotation_gates: Entity<browser_site_annotation::AnnotationGates>,
     browser_tool_pending: Option<Value>,
     /// The [`SidePanel::Browser`] key of the next browser tab.
     next_browser_tab: usize,
@@ -795,6 +797,10 @@ impl Root {
         cx.observe_global::<ui::composer::PromptHistory>(|this, cx| {
             this.state.prompt_history = cx.global::<ui::composer::PromptHistory>().0.clone();
             this.state.save();
+        })
+        .detach();
+        cx.observe_global::<host_settings::Settings>(|this, cx| {
+            browser_site_annotation::sync_open_tabs(this, cx);
         })
         .detach();
         features::install_shortcuts(cx);
@@ -1132,6 +1138,7 @@ impl Root {
             side_chats: Vec::new(),
             next_side_chat: 1,
             browser_tabs: Vec::new(),
+            annotation_gates: cx.new(|_| Default::default()),
             browser_tool_pending: None,
             next_browser_tab: 1,
             archived: HashSet::new(),
@@ -4119,6 +4126,9 @@ impl Root {
                     self.closed_tabs.push((side, url, None));
                 }
                 // Dropping the tab removes its page from the window.
+                if let Some(tab) = self.browser_tab(key).cloned() {
+                    self.forget_annotation_gates(&tab, cx);
+                }
                 self.browser_tabs.retain(|(k, _)| *k != key);
             }
             SidePanel::File(key) | SidePanel::Artifact(key) if open => {
@@ -4233,6 +4243,7 @@ impl Root {
                     if matches!(event, BrowserEvent::Navigated { .. }) {
                         browsing_history::record(tab, cx);
                         browser_site_annotation::sync_blocked(tab, cx);
+                        this.refresh_annotation_gates(tab, cx);
                     } else {
                         browsing_history::retitle(tab, cx);
                     }
@@ -4259,33 +4270,7 @@ impl Root {
             this.add_browser_annotation(&tab, &event.0, cx);
         })
         .detach();
-        let host = self.host.clone();
-        #[cfg(target_os = "macos")]
-        let bridge = self.bridge.clone();
-        let gate = cx.background_spawn(async move {
-            let Some(identity) = host.identity() else {
-                return (false, None);
-            };
-            let gates = usage::statsig(host.as_ref(), &identity);
-            let multi_select = chatgpt::Gate::BrowserAnnotationMultiSelect.enabled(&gates);
-            #[cfg(target_os = "macos")]
-            let permission = browser_site_annotation::availability(&bridge, &gates).await;
-            #[cfg(not(target_os = "macos"))]
-            let permission = None;
-            (multi_select, permission)
-        });
-        let weak = tab.downgrade();
-        cx.spawn(async move |_, cx| {
-            let (multi_select, permission) = gate.await;
-            if let Some(tab) = weak.upgrade() {
-                cx.update(|cx| browser_site_annotation::sync_blocked(&tab, cx));
-                tab.update(cx, |tab, _| {
-                    tab.set_annotation_multi_select(multi_select);
-                    tab.set_site_annotation_api(permission);
-                });
-            }
-        })
-        .detach();
+        self.refresh_annotation_gates(&tab, cx);
         let pending = self.pending_browser_annotations(cx);
         tab.update(cx, |tab, cx| tab.set_pending_annotations(pending, cx));
         self.browser_tabs.push((key, tab.clone()));
@@ -5033,15 +5018,15 @@ impl Root {
                     Ok(_) => {
                         cx.set_global(AppServer(this.bridge.clone()));
                         this.login = Some(this.new_login(window, cx));
+                        let host = this.host.clone();
+                        cx.background_spawn(async move { host.invalidate_identity() })
+                            .detach();
                         this.set_account(None, cx);
                         hotkey::policy::clear(cx);
                         this.invalidate_oauth(cx);
                         this.onboarding_load = None;
                         this.onboarding_context = None;
                         this.onboarding_page = None;
-                        let host = this.host.clone();
-                        cx.background_spawn(async move { host.invalidate_identity() })
-                            .detach();
                         this.command_menu = None;
                         this.dialog = None;
                         this.diff_confirmation = None;
@@ -8183,6 +8168,7 @@ impl Root {
         ] {
             composer.update(cx, |composer, _| composer.set_memories_available(memories));
         }
+        browser_site_annotation::sync_open_tabs(self, cx);
     }
 
     /// After a completed turn that ended in a plan: the `Implement this plan?` request, which the
@@ -8885,6 +8871,11 @@ impl Root {
             });
         }
         self.load_destinations(cx);
+        if account.is_some_and(|account| account.account.is_some()) {
+            browser_site_annotation::sign_in_open_tabs(self, cx);
+        } else {
+            browser_site_annotation::reset_open_tabs(self, cx);
+        }
     }
 
     fn read_account(&self, window: Option<&Window>, cx: &mut Context<Self>) {

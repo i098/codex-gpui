@@ -29,7 +29,7 @@ pub(crate) enum Gate {
 }
 
 impl Gate {
-    const fn id(self) -> &'static str {
+    pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::ActivityFeature => "4039078146",
             Self::BrowserAnnotationMultiSelect => "2849306825",

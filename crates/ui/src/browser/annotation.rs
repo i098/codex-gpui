@@ -96,6 +96,10 @@ impl BrowserTab {
         })
     }
 
+    pub fn annotation_multi_select(&self) -> bool {
+        self.annotation.multi_select
+    }
+
     pub fn set_annotation_multi_select(&mut self, enabled: bool) {
         self.annotation.multi_select = enabled;
         self.sync_annotation();
