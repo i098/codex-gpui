@@ -3298,7 +3298,7 @@ const COMMANDS: &[Command] = &[
         "App",
         Some("sidebar-cmd-manage-scheduled-tasks"),
         "Manage scheduled tasks",
-        "Create or manage scheduled tasks from the current page",
+        "Open the list of scheduled tasks",
         "",
         false,
     ),
@@ -4557,7 +4557,12 @@ impl Render for CommandMenu {
         // `.search-command-menu-dialog` sizing: the list's max height plus the input and tabs.
         let height = (0.9 * h - 64.).clamp(120., 440.) + 64.;
         let width = 768f32.min(0.92 * w);
-        let top = ((h - height) / 2.).max(16.);
+        // `top: max(16px, (100vh - max-height) * --command-menu-space-above)`: `4 / 9` for the
+        // `.unified-search-dialog`, the default `.5` for the standalone spotlight.
+        let above = if self.standalone { 0.5 } else { 4. / 9. };
+        // The dialog's `translateZ(0)` layer lands on a device pixel.
+        let scale = window.scale_factor();
+        let top = (((h - height) * above).max(16.) * scale).round() / scale;
         // The input spans the dialog less its border (`margin-inline: -4px`) and `px-4`.
         let input = (!self.recent_cycle).then(|| self.query_input(width - 34., window, cx));
         let has_input = input.is_some();
@@ -5318,19 +5323,17 @@ mod tests {
 
     #[test]
     fn math_query_matches_like_the_original() {
-        // refs/sidebar: `math` keeps the subtract chat and `Manage scheduled tasks` only.
+        // 26.1120 refs/sidebar: `math` keeps the subtract chat only; `Manage scheduled tasks`
+        // and its new description (`Open the list of scheduled tasks`) do not match.
         let pattern = MatchPattern::new("math");
-        assert!(
-            pattern.score(
-                "Manage scheduled tasks Create or manage scheduled tasks from the current page"
-            ) > 0
-        );
+        assert_eq!(pattern.score("Manage scheduled tasks"), 0);
+        assert_eq!(pattern.score("Open the list of scheduled tasks"), 0);
         assert_eq!(
             pattern.score("Clear all unreads Mark all chats and scheduled task updates as read"),
             0
         );
         assert_eq!(pattern.score("Computer history "), 0);
-        // refs/sidebar (26.1029): the title has no `d7` match and stays plain; the description
+        // 26.1029 description: the title has no `d7` match and stays plain; the description
         // line starts 8 chars before `ma`, the snippet 8 before the first `math`.
         let lit = |line: &str, marks: &[bool]| -> Vec<String> {
             let mut runs: Vec<String> = Vec::new();
