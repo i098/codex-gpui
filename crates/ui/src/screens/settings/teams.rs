@@ -1,7 +1,8 @@
 //! Settings ▸ Teams (`settings.teams`): the workspace's teams from the ChatGPT backend
 //! (`/accounts/{account_id}/teams`). List the teams, create one and edit its name and
-//! description, and open a team on its Activity and Members tabs. The app installs [`State`]
-//! and answers its [`Action`]s.
+//! description, and open a team on its Activity and Members tabs, where a member can remove
+//! people, transfer ownership, leave or delete the team. The app installs [`State`] and
+//! answers its [`Action`]s.
 mod activity;
 
 use super::{
@@ -10,7 +11,16 @@ use super::{
     description, settings_row_content,
     worktrees::card,
 };
-use crate::{composer::Composer, screens::computer_use::Load, text};
+use crate::{
+    composer::Composer,
+    confirmation::{Confirmation, Outcome},
+    icon::icon,
+    screens::{
+        computer_use::Load,
+        thread::view::menu::{ContextMenu, Item},
+    },
+    text,
+};
 pub use activity::Activity;
 use gpui::{
     AnyElement, App, AppContext as _, BorrowAppContext as _, Context, Entity, Focusable as _,
@@ -43,10 +53,14 @@ impl Team {
 /// One `GET …/teams/{team_id}/members` item.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Member {
+    pub id: String,
     /// `display_name ?? email ?? principal_id`, as the original's member row.
     pub name: String,
     pub email: Option<String>,
     pub owner: bool,
+    /// A `principal_type: user` member: only people have a member menu.
+    pub user: bool,
+    pub service: bool,
 }
 
 impl Member {
@@ -54,6 +68,7 @@ impl Member {
         let id = item["principal_id"].as_str()?;
         let email = item["email"].as_str().map(str::to_owned);
         Some(Self {
+            id: id.to_owned(),
             name: item["display_name"]
                 .as_str()
                 .or(email.as_deref())
@@ -61,6 +76,8 @@ impl Member {
                 .to_owned(),
             email,
             owner: item["role"] == "owner",
+            user: item["principal_type"].as_str().is_none_or(|t| t == "user"),
+            service: item["is_service_account"] == true,
         })
     }
 }
@@ -70,6 +87,16 @@ impl Member {
 pub struct Detail {
     pub team_id: String,
     pub members: Load<Vec<Member>>,
+    /// The signed-in user's `principal_id`.
+    pub me: Option<String>,
+    /// The original's Transfer ownership gate.
+    pub can_transfer: bool,
+    /// A membership change is in flight.
+    pub pending: bool,
+    /// The last membership change's error.
+    pub error: Option<String>,
+    /// The viewer left or deleted the team: the page returns to the list.
+    pub exited: bool,
     pub activity: Load<Vec<Activity>>,
     /// The next activity page; `None` when the log is complete.
     pub cursor: Option<String>,
@@ -92,6 +119,12 @@ pub enum Action {
     Open { id: String },
     /// `GET …/activities?cursor=` for the open team's next page.
     MoreActivity,
+    /// `DELETE …/members?principal_type=user&principal_id=` on the open team; yourself leaves.
+    Remove { member: String },
+    /// `PATCH …/members` making `member` the open team's owner.
+    Transfer { member: String },
+    /// `DELETE /accounts/{account_id}/teams/{team_id}` for the open team.
+    Delete,
 }
 
 pub type Dispatch = Arc<dyn Fn(Action, &mut App) + Send + Sync>;
@@ -132,6 +165,12 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                         this.form = None;
                     }
                 }
+                // The original's `onTeamExited`: a leave or delete returns to the list.
+                if state.and_then(|s| s.detail.as_ref()).is_some_and(|d| {
+                    d.exited && this.open.as_ref().is_some_and(|team| team.id == d.team_id)
+                }) {
+                    this.open = None;
+                }
                 cx.notify();
             })
             .detach();
@@ -141,6 +180,8 @@ pub fn render(window: &mut Window, cx: &mut App) -> AnyElement {
                 submitted: false,
                 open: None,
                 tab: Tab::Activity,
+                confirmation: None,
+                menu: None,
                 layer: Layer::default(),
             }
         })
@@ -170,6 +211,9 @@ struct Teams {
     /// The team whose detail page shows.
     open: Option<Team>,
     tab: Tab,
+    confirmation: Option<Entity<Confirmation>>,
+    /// A member row's actions menu; its subject is the member's id.
+    menu: Option<ContextMenu>,
     layer: Layer,
 }
 
@@ -380,13 +424,8 @@ impl Teams {
             )
     }
 
-    fn members_view(
-        &self,
-        members: &Load<Vec<Member>>,
-        t: &Theme,
-        cx: &mut Context<Self>,
-    ) -> gpui::Div {
-        let members = match members {
+    fn members_view(&self, detail: &Detail, t: &Theme, cx: &mut Context<Self>) -> gpui::Div {
+        let members = match &detail.members {
             Load::Loading => return div().child(status("Loading members…", false, t)),
             Load::Failed(_) => return self.retry("Unable to load members", t, cx),
             Load::Ready(members) if members.is_empty() => {
@@ -398,10 +437,13 @@ impl Teams {
             1 => "1 member".to_owned(),
             n => format!("{n} members"),
         };
+        let (me, last) = viewer(detail, members);
+        let owner = me.is_some_and(|me| me.owner);
         let rows = members
             .iter()
-            .map(|member| {
-                let owner = member.owner.then(|| {
+            .enumerate()
+            .map(|(index, member)| {
+                let badge = member.owner.then(|| {
                     div()
                         .flex_none()
                         .px(px(6.))
@@ -410,29 +452,261 @@ impl Teams {
                         .border_color(t.border)
                         .child(text("Owner", 12., 16., 500., t.text_secondary))
                 });
+                // `Pr`: a member of the team gets each person's actions menu.
+                let menu = (me.is_some() && member.user).then(|| {
+                    let yourself = me.is_some_and(|me| me.id == member.id);
+                    let transfer = detail.can_transfer && owner && !yourself && !member.service;
+                    let remove = if yourself {
+                        "Leave team"
+                    } else {
+                        "Remove member"
+                    };
+                    let removable = !(member.owner && (!yourself || !last));
+                    let subject = member.id.clone();
+                    let pending = detail.pending;
+                    div()
+                        .id(("teams-member-actions", index))
+                        .debug_selector(move || format!("teams-member-actions-{index}"))
+                        .role(gpui::Role::Button)
+                        .aria_label("Member actions")
+                        .flex_none()
+                        .size(px(28.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(8.))
+                        .when(pending, |d| d.opacity(0.5))
+                        .when(!pending, |d| {
+                            d.cursor_pointer().hover(|s| s.bg(t.ghost_hover))
+                        })
+                        .child(icon("thread-chat-actions", 16., t.text_tertiary))
+                        .on_click(
+                            cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                                if pending {
+                                    return;
+                                }
+                                let mut items = Vec::with_capacity(2);
+                                if transfer {
+                                    items.push(Item::new("transfer", "Transfer ownership", true));
+                                }
+                                items.push(Item::new("remove", remove, removable));
+                                this.menu = Some(ContextMenu::open(
+                                    items,
+                                    subject.clone(),
+                                    event.position(),
+                                    window,
+                                    cx,
+                                ));
+                                cx.notify();
+                            }),
+                        )
+                });
                 div()
                     .flex()
-                    .flex_col()
-                    .gap(px(2.))
+                    .items_center()
+                    .gap(px(12.))
                     .px(px(16.))
                     .py(px(12.))
                     .child(
                         div()
+                            .flex_1()
+                            .min_w_0()
                             .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(text(member.name.clone(), 13., 18.571_428, 500., t.text))
-                            .children(owner),
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .child(text(member.name.clone(), 13., 18.571_428, 500., t.text))
+                                    .children(badge),
+                            )
+                            .children(member.email.as_deref().map(|email| description(email, t))),
                     )
-                    .children(member.email.as_deref().map(|email| description(email, t)))
+                    .children(menu)
             })
             .collect();
+        // The original's `ee`: Delete team for the owner and Leave team under the roster.
+        let buttons = me.map(|me| {
+            let yourself = me.id.clone();
+            let leave_blocked = owner && !last;
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(
+                    action(
+                        "teams-delete",
+                        "Delete team",
+                        Kind::Danger,
+                        !owner || detail.pending,
+                        t,
+                    )
+                    .when(owner && !detail.pending, |b| {
+                        b.cursor_pointer().on_click(
+                            cx.listener(|this, _, window, cx| this.confirm_delete(window, cx)),
+                        )
+                    }),
+                )
+                .child(
+                    action(
+                        "teams-leave",
+                        "Leave team",
+                        Kind::Secondary,
+                        leave_blocked || detail.pending,
+                        t,
+                    )
+                    .when(!leave_blocked && !detail.pending, |b| {
+                        b.cursor_pointer()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.confirm_remove(&yourself, window, cx)
+                            }))
+                    }),
+                )
+        });
         div()
             .flex()
             .flex_col()
             .gap(px(12.))
             .child(status(count, false, t))
+            .children(detail.error.clone().map(|error| status(error, true, t)))
             .child(card(rows, Some(&self.layer), t))
+            .children(buttons)
+    }
+
+    fn activate_menu(
+        &mut self,
+        id: &'static str,
+        member: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match id {
+            "transfer" => {
+                let Some(name) = self.member(&member, cx).map(|m| m.name) else {
+                    return;
+                };
+                self.confirm(
+                    format!("Make {name} the team owner?"),
+                    "You’ll stay in the team as a member. Any shared connections the new owner can’t access will be disabled for the whole team.",
+                    "Transfer ownership",
+                    false,
+                    Action::Transfer { member },
+                    window,
+                    cx,
+                );
+            }
+            "remove" => self.confirm_remove(&member, window, cx),
+            _ => {}
+        }
+    }
+
+    /// The open team's member `id`, from the last members read.
+    fn member(&self, id: &str, cx: &App) -> Option<Member> {
+        let detail = cx.try_global::<State>()?.detail.as_ref()?;
+        let Load::Ready(members) = &detail.members else {
+            return None;
+        };
+        members.iter().find(|m| m.id == id).cloned()
+    }
+
+    /// `Fr`: remove a person, or leave; the team's only person deletes the team instead.
+    fn confirm_remove(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(detail) = cx.try_global::<State>().and_then(|s| s.detail.clone()) else {
+            return;
+        };
+        let Load::Ready(members) = &detail.members else {
+            return;
+        };
+        let Some(member) = members.iter().find(|m| m.id == id) else {
+            return;
+        };
+        let (me, last) = viewer(&detail, members);
+        let yourself = me.is_some_and(|me| me.id == member.id);
+        if last && !me.is_some_and(|me| me.owner) {
+            cx.update_global::<State, _>(|state, _| {
+                if let Some(detail) = &mut state.detail {
+                    detail.error = Some("You don't have permission to delete this team".into());
+                }
+            });
+            return;
+        }
+        let name = &member.name;
+        let (title, description, label, action) = match (last, yourself) {
+            (true, true) => (
+                "Leave team?".to_owned(),
+                "You’re the last member of this team. You can delete the team instead.".to_owned(),
+                "Delete team",
+                Action::Delete,
+            ),
+            (true, false) => (
+                format!("Remove {name}?"),
+                format!("{name} is the last member of this team. You can delete the team instead."),
+                "Delete team",
+                Action::Delete,
+            ),
+            (false, true) => (
+                "Leave team?".to_owned(),
+                "You’ll lose access granted by this team. Access through other memberships is unchanged.".to_owned(),
+                "Leave team",
+                Action::Remove { member: member.id.clone() },
+            ),
+            (false, false) => (
+                format!("Remove {name}?"),
+                "Access granted through other memberships is unchanged".to_owned(),
+                "Remove member",
+                Action::Remove { member: member.id.clone() },
+            ),
+        };
+        self.confirm(title, description, label, true, action, window, cx);
+    }
+
+    /// The team dialogs' `Xt`: delete the open team.
+    fn confirm_delete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(team) = &self.open else { return };
+        let title = format!("Delete {}?", team.name);
+        self.confirm(
+            title,
+            "This team will be permanently deleted",
+            "Delete team",
+            true,
+            Action::Delete,
+            window,
+            cx,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn confirm(
+        &mut self,
+        title: impl Into<SharedString>,
+        description: impl Into<SharedString>,
+        label: &'static str,
+        destructive: bool,
+        action: Action,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let dialog = cx.new(|cx| {
+            let dialog = Confirmation::new(title, description, label, window, cx).settings_style();
+            if destructive {
+                dialog.destructive()
+            } else {
+                dialog
+            }
+        });
+        cx.subscribe(&dialog, move |this, _, outcome, cx| {
+            if *outcome == Outcome::Confirm {
+                dispatch(action.clone(), cx);
+            }
+            this.confirmation = None;
+            cx.notify();
+        })
+        .detach();
+        window.focus(&dialog.focus_handle(cx), cx);
+        self.confirmation = Some(dialog);
+        cx.notify();
     }
 
     fn activity_view(&self, detail: &Detail, t: &Theme, cx: &mut Context<Self>) -> gpui::Div {
@@ -558,7 +832,7 @@ impl Teams {
             .unwrap_or_default();
         let panel = match self.tab {
             Tab::Activity => self.activity_view(&detail, t, cx),
-            Tab::Members => self.members_view(&detail.members, t, cx),
+            Tab::Members => self.members_view(&detail, t, cx),
         };
         div()
             .flex()
@@ -568,6 +842,15 @@ impl Teams {
             .child(self.tabs(t, cx))
             .child(panel)
     }
+}
+
+/// The signed-in member, and whether the team has one person left (`jr`'s `D` and `A`).
+fn viewer<'a>(detail: &Detail, members: &'a [Member]) -> (Option<&'a Member>, bool) {
+    let me = detail
+        .me
+        .as_deref()
+        .and_then(|me| members.iter().find(|m| m.user && m.id == me));
+    (me, members.iter().filter(|m| m.user).count() == 1)
 }
 
 fn local(time: &str) -> Option<chrono::DateTime<chrono::Local>> {
@@ -601,16 +884,30 @@ impl Render for Teams {
                 .into_iter()
                 .collect();
             let content = self.detail_view(&team, &state, &t, cx);
-            return frame(
-                "teams-detail",
-                team.name,
-                intro,
-                content,
-                None,
-                &self.layer,
-                window,
-                &t,
-            );
+            let menu = self.menu.as_ref().map(|menu| {
+                menu.overlay(
+                    "teams-member-menu",
+                    "Member actions",
+                    |this| &mut this.menu,
+                    Self::activate_menu,
+                    window,
+                    cx,
+                )
+            });
+            return div()
+                .size_full()
+                .child(frame(
+                    "teams-detail",
+                    team.name,
+                    intro,
+                    content,
+                    self.confirmation.as_ref(),
+                    &self.layer,
+                    window,
+                    &t,
+                ))
+                .children(menu)
+                .into_any_element();
         }
         let content = match (&state.teams, &self.form) {
             (_, Some(form)) => self.form_view(form, &state, &t, cx),
