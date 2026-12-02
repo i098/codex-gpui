@@ -8814,7 +8814,7 @@ impl Root {
         cx.notify();
     }
 
-    /// Profile menu `Add account` / `Sign in with ChatGPT`: the app-server holds one account, so
+    /// Profile menu `Sign in with ChatGPT`: the app-server holds one account, so
     /// a new sign-in replaces the current one; until it finishes, `Cancel` keeps the current one.
     pub fn switch_account(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.login.is_some() || self.logout_pending {

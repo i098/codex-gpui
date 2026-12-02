@@ -63,14 +63,12 @@ actions!(
         GoForward,
         OpenSettings,
         LogOut,
-        /// Profile menu `Add account` / `Sign in with ChatGPT`: the sign-in screen, cancelable.
+        /// Profile menu `Sign in with ChatGPT`: the sign-in screen, cancelable.
         SwitchAccount,
         ShowKeyboardShortcuts,
         OpenMini,
         /// Rail `Space`: the Spaces list (`/space`).
         OpenSpace,
-        /// Profile menu `Open config.toml`: the window host's user config layer.
-        OpenUserConfig,
         /// Rail `Scheduled`: the Automations page.
         OpenScheduled,
         OpenPullRequests,
@@ -1681,8 +1679,9 @@ impl Shell {
             ))
     }
 
-    /// Profile avatar menu (`codex.profileDropdown`, `refs/profile-menu`): the account header,
-    /// `Usage`, `Show Pet`, `Settings`, the `Help` flyout (`sidebarHelp.*`) and `Log out`.
+    /// Profile avatar menu (`codex.profileDropdown`, 26.1120 `profile-menu`): the account header,
+    /// `Usage`, `Show Pet`, `Personalization`, `Settings`, the `Help` flyout (`sidebarHelp.*`)
+    /// and `Log out`.
     /// shortcut: `Show Pet` keeps its label while Mini is open, a What's new post opens its
     /// changelog page instead of the in-app post dialog, and rows take no arrow keys; add them
     /// with a Mini visibility flag, a post dialog and menu focus handling.
@@ -1714,14 +1713,14 @@ impl Shell {
         let dim = t.text_tertiary;
         let help_open = self.profile_help;
         const MAIN_ROWS: [&str; 9] = [
+            "profile-account",
             "profile-usage",
             "profile-mini",
+            "profile-personalization",
             "profile-settings",
             "profile-help",
             "profile-log-out",
             "profile-switch-account",
-            "profile-personalization",
-            "profile-open-config-toml",
             "profile-upgrade",
         ];
         let row = |id: SharedString,
@@ -1808,46 +1807,39 @@ impl Shell {
                 .px(px(8.))
                 .child(div().h(px(1.)).bg(t.border))
         };
-        let header = div()
-            .py(px(5.))
-            .px(px(8.))
+        let name = p
+            .name
+            .clone()
+            .or_else(|| match &self.account {
+                Some(ProfileAccount::Chatgpt(email)) => email.clone(),
+                Some(ProfileAccount::ApiKey) => Some("Logged in with API key".into()),
+                None => None,
+            })
+            .unwrap_or_default();
+        // No profile picture: the `bg-avatar-red` initial, 18 px around the 16 px icon box.
+        let initial: String = name.chars().take(1).flat_map(char::to_uppercase).collect();
+        let avatar = div()
+            .size(px(16.))
             .flex()
             .items_center()
-            .gap(px(5.))
-            .child(
-                img(Arc::new(Image::from_bytes(
-                    ImageFormat::Png,
-                    AVATAR_PNG.to_vec(),
-                )))
-                .size(px(18.))
-                .rounded_full(),
-            )
+            .justify_center()
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .child(text(
-                        p.name
-                            .clone()
-                            .or_else(|| match &self.account {
-                                Some(ProfileAccount::Chatgpt(email)) => email.clone(),
-                                Some(ProfileAccount::ApiKey) => {
-                                    Some("Logged in with API key".into())
-                                }
-                                None => None,
-                            })
-                            .unwrap_or_default(),
-                        13.,
-                        18.5714,
-                        430.,
-                        t.text,
-                    ))
-                    .children(p.plan.clone().map(|plan| text(plan, 12., 14., 430., dim))),
-            );
+                    .flex_none()
+                    .size(px(18.))
+                    .rounded_full()
+                    .opacity(0.75)
+                    .bg(gpui::hsla(23.7 / 360., 1., 0.549, 1.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(text(initial, 10., 10., 400., gpui::white())),
+            )
+            .into_any_element();
+        let header = row("profile-account".into(), Some(avatar), name, None, None);
         let usage = row(
             "profile-usage".into(),
-            lead("settings-usage"),
+            lead("profile-usage"),
             "Usage".into(),
             p.usage_left.map(|left| {
                 text(format!("{left:.0}% left"), 13., 18.5714, 430., dim).into_any_element()
@@ -1868,30 +1860,21 @@ impl Shell {
             settings_shortcut.and_then(trail),
             Some(send(OpenSettings)),
         );
-        let switch_label = match &self.account {
-            Some(ProfileAccount::Chatgpt(_)) => "Add account",
-            _ => "Sign in with ChatGPT",
-        };
-        let switch = row(
-            "profile-switch-account".into(),
-            None,
-            switch_label.into(),
-            None,
-            Some(send(SwitchAccount)),
-        );
+        let switch = (!matches!(self.account, Some(ProfileAccount::Chatgpt(_)))).then(|| {
+            row(
+                "profile-switch-account".into(),
+                None,
+                "Sign in with ChatGPT".into(),
+                None,
+                Some(send(SwitchAccount)),
+            )
+        });
         let personalization = row(
             "profile-personalization".into(),
-            None,
+            lead("settings-personalization"),
             "Personalization".into(),
             None,
             Some(section("Personalization")),
-        );
-        let config = row(
-            "profile-open-config-toml".into(),
-            None,
-            "Open config.toml".into(),
-            None,
-            Some(send(OpenUserConfig)),
         );
         let upgrade = cx
             .try_global::<screens::settings::usage::State>()
@@ -2047,13 +2030,12 @@ impl Shell {
             .child(composer::popover(t, 230., |d| {
                 d.p(px(5.))
                     .child(header)
-                    .child(switch)
+                    .children(switch)
                     .child(separator())
                     .child(usage)
                     .child(pet)
-                    .child(settings)
                     .child(personalization)
-                    .child(config)
+                    .child(settings)
                     .children(upgrade)
                     .child(separator())
                     .child(help)
