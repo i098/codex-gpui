@@ -602,7 +602,11 @@ fn chip(
     cx: &App,
 ) -> Stateful<Div> {
     focus::shadow_ring(
-        div().id((id, 0_usize)).relative().flex_none(),
+        div()
+            .id((id, 0_usize))
+            .debug_selector(move || id.into())
+            .relative()
+            .flex_none(),
         focus,
         Theme::RADIUS_FULL,
         px(2.),
