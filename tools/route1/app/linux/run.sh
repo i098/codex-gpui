@@ -4,6 +4,8 @@
 # The app gets no network apart from 127.0.0.1. stop.sh ends the processes.
 # Env: R (default /tmp/cgx-route1-linux), PORT CDP port, STUB_PORT, R1_SIZE window content size (1280x832).
 # MOCK_INJECT: each JSON line appended to $R/app/inject.jsonl reaches the app as an app-server message.
+# CODEX_APP_SERVER_WS_URL: moves the durable host off wss://codex-cloud-backend.chatgpt.com/ onto a
+# test-owned loopback WebSocket (e.g. ws://127.0.0.1:PORT/).
 set -eu
 THEME=${1:?usage: run.sh dark|light}
 R=${R:-/tmp/cgx-route1-linux}
