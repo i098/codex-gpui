@@ -49,7 +49,7 @@ It serializes captures only, not builds.
 Linux state discovery still supports `linux/start.sh`; set `R1_ORACLE` to an owned oracle copy first.
 Set `R1_OUT` to an owned capture directory before importing `linux/lib.mjs`.
 
-## Capturing the original app on Linux (26.1120)
+## Capturing the original app on Linux (26.1120 and later)
 
 `app/linux/` runs the macOS `app.asar` in stock Linux Electron, headless, on the same mock app-server
 and backend stub as below:
@@ -64,6 +64,13 @@ Linux, and patches the bundle (`owl-shim.js` for the Owl shell APIs, a `darwin` 
 `media-fix.js` for the Mac hover media). Since 26.1120 the renderer ignores app-server messages from
 window events, so `capture.mjs` writes them to `R1_INJECT` and the mock sends them (`MOCK_INJECT`).
 `plugins` shows the page's load failure: the public catalog is a backend read with no recording.
+
+26.1123 splits the renderer into `Resources/webview.asar`; `setup.sh` extracts it (its paths start at
+`webview/`) beside `app.asar`. The app's durable host dials its compiled-in cloud WebSocket
+(`wss://codex-cloud-backend.chatgpt.com/`), which a fixture replay cannot answer; `setup.sh` redirects
+that constant to `R1_DURABLE_WS` (default `ws://127.0.0.1:47931/`) and `run.sh` starts
+`ws-app-server.mjs` there. The server binds 127.0.0.1 only and serves each connection with the same
+`mock-app-server.mjs` fixture dispatcher as stdio, so the durable connection is fixture data too.
 
 ## Capturing the original app (26.1029), no login
 

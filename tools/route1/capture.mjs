@@ -97,6 +97,16 @@ function driver(p, w, h) {
 // Each state starts on a freshly loaded Home route.
 const STATES = {
   home: async () => {},
+  // A real-account Home with no fixture threads. Skip the account onboarding card if it shows;
+  // it can appear between the reload and the first render, so poll instead of clicking once.
+  "home-empty": async (d) => {
+    for (let i = 0; i < 40; i++) {
+      if (!(await d.evaluate(`document.body.innerText.includes("What type of work do you do")`))) break;
+      await d.evaluate(`(() => { const b = [...document.querySelectorAll("button")].find((e) => (e.innerText || "").trim() === "Skip"); if (b) b.click(); })()`);
+      await sleep(500);
+    }
+    await d.waitFor(`document.querySelector("[contenteditable=true],textarea") && !document.body.innerText.includes("What type of work do you do")`, "real home composer");
+  },
   sidebar: async (d) => {
     await d.click(byText("Search"));
     // The Home composer keeps focus; the search field must have it before typing.
@@ -456,7 +466,12 @@ export async function capture(screen, theme, w, h, outDir = new URL("../../refs/
       for (let i = 0; i < 100 && (await p.evaluate("performance.timeOrigin").catch(() => origin)) === origin; i++) await sleep(100);
     } else await p.send("Page.navigate", { url: `${SERVER}/index.html?theme=${theme}` });
     const d = driver(p, w, h);
-    await d.waitFor(`document.querySelector("nav[aria-label='App navigation']") && document.querySelectorAll("nav [data-thread-title]").length >= 3 && !document.body.innerText.includes("Loading model")`, "home", 90000);
+    // The fixture Home fills Recents; a real account can have none, so home-empty only needs the
+    // composer. A real account may also still show its onboarding card, which the state step skips.
+    const ready = screen === "home-empty"
+      ? `(document.querySelector("[contenteditable=true],textarea")) && !document.body.innerText.includes("What type of work do you do") && !document.body.innerText.includes("Loading model")`
+      : `document.querySelector("nav[aria-label='App navigation']") && document.querySelectorAll("nav [data-thread-title]").length >= 3 && !document.body.innerText.includes("Loading model")`;
+    await d.waitFor(ready, "home", 90000);
     // Main sends the opaque-window message once, when a window starts; the reloaded page asks for it again.
     if (APP) await p.evaluate(`window.dispatchEvent(new MessageEvent("message", { data: { type: "electron-window-opaque-surface-changed", opaqueWindowSurfaceEnabled: true } }))`);
     if (APP && !(await p.evaluate(`document.documentElement.dataset.theme === ${JSON.stringify(theme)}`))) throw new Error(`the app runs another theme than ${theme}`);
@@ -484,6 +499,8 @@ export async function capture(screen, theme, w, h, outDir = new URL("../../refs/
     await sleep(500);
     const shot = await p.send("Page.captureScreenshot", { format: "png" });
     const spec = JSON.parse(await p.evaluate(read("../capture/spec.js")));
+    // Provenance for original-app captures: the bundle version run.sh read from app.asar.
+    if (APP && process.env.R1_APP_VERSION) spec.appVersion = process.env.R1_APP_VERSION;
     for (const { owner, ...t } of await p.evaluate(PSEUDO_TEXTS)) {
       const node = spec.nodes.find((n) => n.tag === owner[0] && n.rect.every((v, i) => v === owner[i + 1]));
       spec.texts.push({ node: node?.id ?? -1, ...t });

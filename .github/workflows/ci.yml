@@ -45,7 +45,22 @@ jobs:
             libfontconfig-dev libfreetype-dev libasound2-dev libxkbcommon-dev \
             libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev \
             libvulkan-dev xvfb
-      - uses: mozilla-actions/sccache-action@v0.0.11
+      # The GitHub release download can drop the connection (HttpError: other side closed, #1699).
+      # Retry it, and tolerate a final failure: the fallback step below builds without the wrapper.
+      - name: Install sccache (best effort)
+        continue-on-error: true
+        run: |
+          command -v sccache >/dev/null && exit 0
+          d="$RUNNER_TEMP/sccache"
+          for i in 1 2 3 4; do
+            curl -fsSL --retry 3 -o "$d.tgz" \
+              https://github.com/mozilla/sccache/releases/download/v0.20.1/sccache-v0.20.1-x86_64-unknown-linux-musl.tar.gz && break
+            [ "$i" = 4 ] && exit 1
+            sleep 10
+          done
+          tar -xzf "$d.tgz" -C "$RUNNER_TEMP"
+          install -m755 "$RUNNER_TEMP/sccache-v0.20.1-x86_64-unknown-linux-musl/sccache" "$d"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       # A runner with a host volume mounted at /sccache keeps one shared compiler cache; sccache
       # evicts the least recently used entries above SCCACHE_CACHE_SIZE (#1691).
       - name: Use the host sccache volume when mounted
@@ -96,7 +111,22 @@ jobs:
             libfontconfig-dev libfreetype-dev libasound2-dev libxkbcommon-dev \
             libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev \
             libvulkan-dev xvfb
-      - uses: mozilla-actions/sccache-action@v0.0.11
+      # The GitHub release download can drop the connection (HttpError: other side closed, #1699).
+      # Retry it, and tolerate a final failure: the fallback step below builds without the wrapper.
+      - name: Install sccache (best effort)
+        continue-on-error: true
+        run: |
+          command -v sccache >/dev/null && exit 0
+          d="$RUNNER_TEMP/sccache"
+          for i in 1 2 3 4; do
+            curl -fsSL --retry 3 -o "$d.tgz" \
+              https://github.com/mozilla/sccache/releases/download/v0.20.1/sccache-v0.20.1-x86_64-unknown-linux-musl.tar.gz && break
+            [ "$i" = 4 ] && exit 1
+            sleep 10
+          done
+          tar -xzf "$d.tgz" -C "$RUNNER_TEMP"
+          install -m755 "$RUNNER_TEMP/sccache-v0.20.1-x86_64-unknown-linux-musl/sccache" "$d"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       # A runner with a host volume mounted at /sccache keeps one shared compiler cache; sccache
       # evicts the least recently used entries above SCCACHE_CACHE_SIZE (#1691).
       - name: Use the host sccache volume when mounted

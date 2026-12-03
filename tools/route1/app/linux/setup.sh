@@ -30,6 +30,14 @@ if [ ! -f "$A/owl-shim.js" ]; then
   rm -rf "$A" "$R/dl/ChatGPT.app"
   unzip -q -o "$ZIP" 'ChatGPT.app/Contents/Resources/app.asar' 'ChatGPT.app/Contents/Resources/app.asar.unpacked/*' -d "$R/dl"
   npx -y @electron/asar extract "$R/dl/ChatGPT.app/Contents/Resources/app.asar" "$A"
+  # Since 26.1123 the renderer ships as Resources/webview.asar; older builds keep webview/ inside app.asar.
+  # Unpacked, early-bootstrap reads <app root>/webview, so the split renderer extracts there.
+  if unzip -Z1 "$ZIP" | grep -qx 'ChatGPT.app/Contents/Resources/webview.asar'; then
+    unzip -q -o "$ZIP" 'ChatGPT.app/Contents/Resources/webview.asar' -d "$R/dl"
+    # The archive's paths start at webview/, so extract into the app root.
+    npx -y @electron/asar extract "$R/dl/ChatGPT.app/Contents/Resources/webview.asar" "$A"
+  fi
+  [ -d "$A/webview" ] || { echo "setup.sh: no renderer webview/ in app.asar or webview.asar" >&2; exit 1; }
   # Native modules: the bundle's are Mac builds. better-sqlite3 still calls V8 APIs that Electron 46 renamed.
   N=$R/natives
   mkdir -p "$N"
@@ -53,6 +61,15 @@ if [ ! -f "$A/owl-shim.js" ]; then
     const src = fs.readFileSync(preload, "utf8").replace(/process\.platform/g, "\"darwin\"");
     fs.writeFileSync(preload, `try { require("electron").webFrame.executeJavaScript(${JSON.stringify(fs.readFileSync(fix, "utf8"))}); } catch (e) { console.error(e); }\n${src}`);
   ' "$here/../../linux/media-fix.js" "$B/preload.js"
+  # The durable host's cloud WebSocket URL is compiled into the bundle; point it at the loopback
+  # fixture server (run.sh starts it), so the durable connection replays fixtures instead of the
+  # cloud. R1_DURABLE_WS overrides the URL, and an empty value keeps the real cloud URL for an
+  # account-backed capture. run.sh's WS_PORT must match the URL.
+  ws=${R1_DURABLE_WS-ws://127.0.0.1:47931/}
+  if [ -n "$ws" ]; then
+    sed -i "s#wss://codex-cloud-backend.chatgpt.com/#$ws#g" "$B"/*.js
+    grep -qF "$ws" "$B"/*.js || { echo "setup.sh: durable WebSocket URL patch missed" >&2; exit 1; }
+  fi
   cp "$here/../../linux/media-fix.js" "$here/owl-shim.js" "$A/"
   jq '.main = "owl-shim.js"' "$A/package.json" >"$A/package.json.new" && mv "$A/package.json.new" "$A/package.json"
 fi

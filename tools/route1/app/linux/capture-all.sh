@@ -8,6 +8,9 @@ OUT=$(realpath -m "${1:?usage: capture-all.sh <out> [theme size \"state ...\"]}"
 shift
 R=${R:-/tmp/cgx-route1-linux}
 PORT=${PORT:-29601}
+# Provenance written into each spec.json: the version of the bundle setup.sh extracted.
+R1_APP_VERSION=$(jq -r .version "$R/asar/package.json" 2>/dev/null || true)
+export R1_APP_VERSION
 here=$(cd "$(dirname "$0")" && pwd)
 MAIN="home sidebar composer settings mobile automations screenshot"
 jobs=()
