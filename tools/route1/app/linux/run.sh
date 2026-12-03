@@ -11,6 +11,8 @@ THEME=${1:?usage: run.sh dark|light}
 R=${R:-/tmp/cgx-route1-linux}
 PORT=${PORT:-29601}
 STUB_PORT=${STUB_PORT:-4791}
+# The durable host's WebSocket, redirected by setup.sh to loopback (ws-app-server.mjs replays fixtures).
+WS_PORT=${WS_PORT:-47931}
 here=$(cd "$(dirname "$0")" && pwd)
 route1=$here/../..
 D=$R/app
@@ -20,6 +22,7 @@ mkdir -p "$R/prof/home" "$R/prof/codex-home" "$R/prof/userdata" "$R/prof/xdg" "$
 cp "$here/codex" "$route1/app/seed.mjs" "$D/"
 ln -s "$route1/../../fixtures" "$D/mock/fixtures"
 cp "$route1/linux/mock-app-server.mjs" "$D/mock/linux/"
+cp "$here/ws-app-server.mjs" "$D/mock/"
 cp "$route1/backend-stub.mjs" "$route1/oracle.json" "$route1/../../refs/interactions/mobile-mfa.json" "$D/mock/"
 [ -f "$R/cert.pem" ] || openssl req -x509 -newkey rsa:2048 -nodes -keyout "$R/key.pem" -out "$R/cert.pem" -days 30 -subj /CN=127.0.0.1 2>/dev/null
 # The fixture threads ran in /tmp/cgx-mac/proj: a git repository whose working tree holds the subtract change.
@@ -35,6 +38,7 @@ printf 'def add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a 
 node "$D/seed.mjs" "$D/mock/oracle.json" "$R/prof/codex-home"
 R1_ORACLE="$D/mock/oracle.json" TLS_KEY="$R/key.pem" TLS_CERT="$R/cert.pem" STUB_LOG="$D/stub.log" \
   setsid node "$D/mock/backend-stub.mjs" "$STUB_PORT" >"$D/stub.out" 2>&1 </dev/null &
+setsid node "$D/mock/ws-app-server.mjs" "$WS_PORT" "$D/codex" >"$D/ws.out" 2>&1 </dev/null &
 sleep 1
 env -i PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" USER="$USER" LOGNAME="$USER" TZ=America/Los_Angeles TMPDIR=/tmp LANG=en_US.UTF-8 \
   HOME="$R/prof/home" XDG_CONFIG_HOME="$R/prof/xdg" CODEX_HOME="$R/prof/codex-home" CODEX_ELECTRON_USER_DATA_PATH="$R/prof/userdata" \
