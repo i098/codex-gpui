@@ -30,6 +30,13 @@ if [ ! -f "$A/owl-shim.js" ]; then
   rm -rf "$A" "$R/dl/ChatGPT.app"
   unzip -q -o "$ZIP" 'ChatGPT.app/Contents/Resources/app.asar' 'ChatGPT.app/Contents/Resources/app.asar.unpacked/*' -d "$R/dl"
   npx -y @electron/asar extract "$R/dl/ChatGPT.app/Contents/Resources/app.asar" "$A"
+  # Since 26.1123 the renderer ships as Resources/webview.asar; older builds keep webview/ inside app.asar.
+  # Unpacked, early-bootstrap reads <app root>/webview, so the split renderer extracts there.
+  if unzip -Z1 "$ZIP" | grep -qx 'ChatGPT.app/Contents/Resources/webview.asar'; then
+    unzip -q -o "$ZIP" 'ChatGPT.app/Contents/Resources/webview.asar' -d "$R/dl"
+    npx -y @electron/asar extract "$R/dl/ChatGPT.app/Contents/Resources/webview.asar" "$A/webview"
+  fi
+  [ -d "$A/webview" ] || { echo "setup.sh: no renderer webview/ in app.asar or webview.asar" >&2; exit 1; }
   # Native modules: the bundle's are Mac builds. better-sqlite3 still calls V8 APIs that Electron 46 renamed.
   N=$R/natives
   mkdir -p "$N"
