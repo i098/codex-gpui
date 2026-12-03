@@ -112,11 +112,10 @@ pub fn replay_adapter(recording: &Path) -> Result<Vec<Value>> {
     Ok(requests)
 }
 
-/// Titlebar and rail buttons (inventory §2.2, §3): 28 px titlebar buttons at y 8, 36 px rail
-/// buttons at x 8.
-pub const BACK: (f32, f32) = (102., 22.);
-pub const FORWARD: (f32, f32) = (136., 22.);
-pub const TOGGLE_SIDEBAR: (f32, f32) = (170., 22.);
+/// Titlebar and rail buttons (inventory §2.2, §3): the 32 px sidebar toggle at x 88 y 7, 36 px
+/// rail buttons at x 8. Back and Forward move with the sidebar: click them with
+/// [`Fx::click_id`].
+pub const TOGGLE_SIDEBAR: (f32, f32) = (104., 23.);
 pub const RAIL_HOME: (f32, f32) = (26., 70.);
 pub const RAIL_SPACE: (f32, f32) = (26., 114.);
 pub const RAIL_SCHEDULED: (f32, f32) = (26., 158.);
@@ -129,11 +128,6 @@ pub const SIDEBAR_PANEL: [f32; 4] = [52., 44., 288., 784.];
 
 // --- Harness ---
 
-/// Set by targets that compare screens with the original's recording: its account got
-/// `beacon_ui_response: null` (refs/interactions/host.json), so it showed no Fast mode banner.
-pub static FAST_BANNER_SEEN: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
 /// Returns in-memory host settings with the original baseline's recorded announcement history.
 /// Fails if the oracle has no history array. Fresh recordings must supply their own initial history.
 pub fn recorded_host_settings() -> Result<app::host_settings::Settings> {
@@ -144,9 +138,6 @@ pub fn recorded_host_settings() -> Result<app::host_settings::Settings> {
     let mut settings = app::host_settings::Settings::default();
     settings.write("seen-model-upgrade-list", history)?;
     settings.write("primary-number-shortcut-target", json!("sidebar"))?;
-    if FAST_BANNER_SEEN.load(Ordering::Relaxed) {
-        settings.write("has-seen-fast-mode-home-banner", json!(true))?;
-    }
     Ok(settings)
 }
 
@@ -458,14 +449,6 @@ impl Fx {
         }
     }
 
-    /// Runs the app until Home's account banner loaded: it shifts the layout, so a click aimed
-    /// before it arrives lands on the wrong element.
-    pub fn banner_loaded(&mut self) -> Result<()> {
-        self.wait("home banner", |fx| {
-            fx.read(|root, cx| root.home().read(cx).banner.is_some())
-        })
-    }
-
     /// The route shows thread `id`, read with `thread/read`.
     pub fn wait_thread(&mut self, id: &str) -> Result<()> {
         self.wait(&format!("thread {id}"), |fx| {
@@ -531,6 +514,16 @@ impl Fx {
 
     pub fn click(&mut self, at: (f32, f32)) -> Result<()> {
         self.press(at, MouseButton::Left)
+    }
+
+    /// Clicks the center of the element whose debug selector is `id`.
+    pub fn click_id(&mut self, id: &str) -> Result<()> {
+        let center = self
+            .cx
+            .debug_bounds(self.window, id)?
+            .with_context(|| format!("no {id} element"))?
+            .center();
+        self.click((center.x.into(), center.y.into()))
     }
 
     pub fn right_click(&mut self, at: (f32, f32)) -> Result<()> {
@@ -692,9 +685,9 @@ impl Fx {
     }
 
     /// Center of the original's element: a node with this `aria-label`, else the first text
-    /// starting with `key`, in refs/<screen>/dark@1280x832.spec.json.
+    /// starting with `key`, in refs-26.1029/<screen>/dark@1280x832.spec.json.
     pub fn at(&self, screen: &str, key: &str) -> Result<(f32, f32)> {
-        let path = format!("{ROOT}/refs/{screen}/dark@1280x832.spec.json");
+        let path = format!("{ROOT}/refs-26.1029/{screen}/dark@1280x832.spec.json");
         let spec: Value = serde_json::from_slice(&fs::read(&path).context(path.clone())?)?;
         let rect = spec["nodes"]
             .as_array()
@@ -714,13 +707,13 @@ impl Fx {
         Ok((r[0] + r[2] / 2., r[1] + r[3] / 2.))
     }
 
-    /// Diffs the window against `refs/<screen>/<theme>@<W>x<H>.png`. Dark compares in the
-    /// original's neutrals ([`parity::reference_dark`]), then restores the shipped theme.
+    /// Diffs the window against `refs-26.1029/<screen>/<theme>@<W>x<H>.png`. Dark compares in
+    /// the original's neutrals ([`parity::reference_dark`]), then restores the shipped theme.
     pub fn parity(&mut self, screen: &str) -> Result<String> {
         // The Explore dot follows the original's seen-destination state, which no recording
         // holds: draw it when the reference has the dot (`absolute -end-0.5 -top-0.5`).
         let path = format!(
-            "{ROOT}/refs/{screen}/{}@{}x{}.spec.json",
+            "{ROOT}/refs-26.1029/{screen}/{}@{}x{}.spec.json",
             self.theme, self.size.0, self.size.1
         );
         let spec: Value = serde_json::from_slice(&fs::read(&path).context(path.clone())?)?;
@@ -878,7 +871,7 @@ pub fn assert_hover(fx: &mut Fx, at: (f32, f32), rect: [f32; 4], min: usize) -> 
 /// Compares a captured image with the original reference and fails on a strict pixel mismatch.
 pub fn parity_image(screen: &str, theme: &str, port: &RgbaImage) -> Result<String> {
     let out = target_tmpdir().join("flows-parity");
-    let refs = PathBuf::from(format!("{ROOT}/refs"));
+    let refs = PathBuf::from(format!("{ROOT}/refs-26.1029"));
     let m = parity::diff_ref(&refs, &out, screen, theme, port)?;
     let note = format!(
         "[{screen} {} {}x{}: outside={} text={:.3}% {}]",

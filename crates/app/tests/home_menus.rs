@@ -75,8 +75,8 @@ fn location_menu(app: &Fx) -> bool {
 #[test]
 fn work_in_menu_toggles_and_dismisses() -> Result<()> {
     let mut app = Fx::new()?;
-    app.banner_loaded()?;
-    let chip = app.at("home", "This computer")?;
+    // The chips move with the Home banner, so they are found by selector.
+    let chip = common::profile_row(&mut app, "work-in")?;
 
     app.click(chip)?;
     assert!(location_menu(&app));
@@ -104,7 +104,6 @@ fn project(app: &Fx) -> Option<String> {
 #[test]
 fn choose_project_menu_searches_picks_and_clears() -> Result<()> {
     let mut app = Fx::new()?;
-    app.banner_loaded()?;
     let composer = app.read(|root, cx| root.home().read(cx).composer.clone());
     app.cx.update(|cx| {
         composer.update(cx, |composer, _| {
@@ -114,7 +113,7 @@ fn choose_project_menu_searches_picks_and_clears() -> Result<()> {
             ])
         })
     });
-    let chip = app.at("home", "Choose project")?;
+    let chip = common::profile_row(&mut app, "work-home-project-control")?;
 
     app.click(chip)?;
     assert!(project_menu(&app));
@@ -148,7 +147,6 @@ fn choose_project_menu_searches_picks_and_clears() -> Result<()> {
 #[test]
 fn work_home_choose_project_opens_the_project_menu() -> Result<()> {
     let mut app = Fx::new()?;
-    app.banner_loaded()?;
     let composer = app.read(|root, cx| root.home().read(cx).composer.clone());
     app.cx.update(|cx| {
         composer.update(cx, |composer, _| {

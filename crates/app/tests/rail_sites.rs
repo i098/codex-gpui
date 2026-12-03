@@ -7,7 +7,7 @@ mod common;
 use anyhow::{Result, ensure};
 use app::Route;
 use app::host::ReplayHost;
-use common::{BACK, Fx};
+use common::Fx;
 use std::sync::Arc;
 use ui::screens::sites::{Detail, Load, Site};
 
@@ -52,7 +52,7 @@ fn rail_sites() -> Result<()> {
             .unwrap_or_default()
     });
     ensure!(titles == "Launch page, Team handbook", "titles {titles:?}");
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     ensure!(fx.route() == Route::Home, "Back: {:?}", fx.route());
     Ok(())
 }
@@ -84,7 +84,7 @@ fn site_row_opens_details() -> Result<()> {
     fx.capture_evidence("CGX_SITES_SHOTS", "site-detail")?;
     fx.click(SITES_BACK)?;
     ensure!(fx.route() == Route::Sites, "Sites: {:?}", fx.route());
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     ensure!(
         fx.route() == Route::Site(LAUNCH.into()),
         "Back: {:?}",

@@ -5,7 +5,7 @@ use app::{
     Route,
     host::{Host, ReplayHost, Request, json_body},
 };
-use common::{BACK, Fx};
+use common::Fx;
 use gpui::Focusable as _;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -102,7 +102,7 @@ fn rail_code_review_opens_the_page_and_back_returns_home() -> Result<()> {
     assert_eq!(fx.route(), Route::PullRequests(None));
     assert!(fx.read(|root, _| root.pull_requests_page().is_some()));
     assert!(fx.shell(|s| s.selected_rail.is_none() && s.can_go_back));
-    fx.click(BACK)?;
+    fx.click_id("back")?;
     assert_eq!(fx.route(), Route::Home);
     Ok(())
 }
@@ -411,7 +411,7 @@ fn replay_pane_states(reset_state: Option<&str>) -> Result<()> {
     fx.advance(Duration::from_millis(250))?;
     wait_for_open_queries(&mut fx, &page)?;
     assert!(
-        (fx.read(|_, cx| page.read(cx).detail_width()) - 723.86584).abs() < 0.0001,
+        (fx.read(|_, cx| page.read(cx).detail_width()) - 727.86676).abs() < 0.0001,
         "The initial ratio must retain the preceding Home inset",
     );
     if capture_pane(&mut fx, "open-all", reset_state)? {
@@ -477,7 +477,7 @@ fn replay_pane_states(reset_state: Option<&str>) -> Result<()> {
     })?;
     assert_eq!(
         fx.read(|_, cx| page.read(cx).detail_width()),
-        724.,
+        728.,
         "A fresh detail mount must reach its width before reset",
     );
     if capture_pane(&mut fx, "merged-detail", reset_state)? {
@@ -541,21 +541,21 @@ fn replay_pane_states(reset_state: Option<&str>) -> Result<()> {
         );
         capture(&mut fx, "detail-restored")?;
     }
-    let divider = 1276. - fx.read(|_, cx| page.read(cx).detail_width());
+    let divider = 1280. - fx.read(|_, cx| page.read(cx).detail_width());
     fx.drag((divider, 300.), (divider + 50., 300.), 4)?;
-    assert!((fx.read(|_, cx| page.read(cx).detail_width()) - 674.).abs() < 0.001);
+    assert!((fx.read(|_, cx| page.read(cx).detail_width()) - 678.).abs() < 0.001);
     capture(&mut fx, "detail-dragged")?;
     reset_pane(&mut fx)?;
-    assert_eq!(fx.read(|_, cx| page.read(cx).detail_width()), 724.);
+    assert_eq!(fx.read(|_, cx| page.read(cx).detail_width()), 728.);
     capture(&mut fx, "detail-reset-after-drag")?;
     fx.resize(1440., 832.)?;
     fx.advance(Duration::ZERO)?;
     fx.advance(Duration::ZERO)?;
-    let expected = 320. + (724. - 320.) / (1224. - 672.) * (1384. - 672.);
+    let expected = 320. + (728. - 320.) / (1228. - 672.) * (1388. - 672.);
     assert!((fx.read(|_, cx| page.read(cx).detail_width()) - expected).abs() < 0.001);
     capture(&mut fx, "detail-resized")?;
     page.update(&mut fx.cx, |page, cx| page.reset_detail_width(cx));
-    assert_eq!(fx.read(|_, cx| page.read(cx).detail_width()), 724.);
+    assert_eq!(fx.read(|_, cx| page.read(cx).detail_width()), 728.);
     capture(&mut fx, "detail-resized-reset")?;
     host.switched.store(true, Ordering::SeqCst);
     page.update(&mut fx.cx, |_, cx| cx.emit(Event::Retry));
@@ -643,7 +643,7 @@ fn pane_mount_reads_the_preceding_shell_after_resize_and_sidebar_changes() -> Re
             let viewport = (size.0 + 100. * (visit + 1) as f32, size.1 - 40.);
             fx.resize(viewport.0, viewport.1)?;
             fx.advance(Duration::ZERO)?;
-            let available = f64::from(viewport.0 - 56.);
+            let available = f64::from(viewport.0 - 52.);
             let initial_available = available - inset;
             let default = (f64::from(viewport.1) * 1.6)
                 .min(initial_available - 500.)
@@ -748,17 +748,17 @@ fn capture_pane(fx: &mut Fx, state: &str, reset_state: Option<&str>) -> Result<b
     }
     let width = fx.read(|root, cx| root.pull_requests_page().unwrap().read(cx).detail_width());
     let expected_initial = if state == "merged-detail" {
-        724.
+        728.
     } else {
-        723.86584
+        727.86676
     };
     assert!((width - expected_initial).abs() < 0.0001);
     capture(fx, &format!("{state}-before-reset"))?;
     reset_pane(fx)?;
     let expected = if state == "merged-detail" {
-        724.
+        728.
     } else {
-        723.5
+        727.5
     };
     assert_eq!(
         fx.read(|root, cx| root.pull_requests_page().unwrap().read(cx).detail_width()),

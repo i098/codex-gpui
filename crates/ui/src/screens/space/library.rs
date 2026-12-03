@@ -421,7 +421,12 @@ impl SpacePage {
         let tabs: Vec<_> = Tab::ALL
             .into_iter()
             .map(|tab| {
-                let current = !library.trash && library.path.is_empty() && library.tab == tab;
+                let current = !library.trash
+                    && if library.path.is_empty() {
+                        library.tab == tab
+                    } else {
+                        tab == Tab::Folders
+                    };
                 let tab_button = button(
                     format!("library-tab-{}", tab.label()),
                     tab.label(),
@@ -521,9 +526,10 @@ impl SpacePage {
                     ));
             }
             Items::Ready(nodes) if nodes.is_empty() => {
-                return message(if library.trash {
+                let empty_folder = !library.trash && !library.path.is_empty();
+                let line = message(if library.trash {
                     "No files found"
-                } else if !library.path.is_empty() {
+                } else if empty_folder {
                     "This folder is empty."
                 } else {
                     match library.tab {
@@ -532,6 +538,9 @@ impl SpacePage {
                         Tab::Favorites => "No favorites yet",
                     }
                 });
+                return div()
+                    .pl(px(if empty_folder { 12. } else { 0. }))
+                    .child(line);
             }
             Items::Ready(nodes) => nodes,
         };

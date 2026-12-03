@@ -680,7 +680,6 @@ pub fn shell(page: Entity<Page>, cx: &mut App) -> Entity<Shell> {
         shell.sidebar_open = false;
         shell.chat_chrome = false;
         shell.new_tab = false;
-        shell.main_backgrounds = 1;
         shell
     })
 }

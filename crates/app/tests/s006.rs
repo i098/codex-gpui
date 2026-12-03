@@ -230,7 +230,7 @@ fn failed_resend_preserves_both_drafts() -> Result<()> {
 
 fn edit_target(step: &Value) -> Result<(f32, f32)> {
     let spec: Value = serde_json::from_slice(&std::fs::read(format!(
-        "{ROOT}/refs/thread/dark@1280x832.spec.json"
+        "{ROOT}/refs-26.1029/thread/dark@1280x832.spec.json"
     ))?)?;
     let rect = &spec["nodes"]
         .as_array()

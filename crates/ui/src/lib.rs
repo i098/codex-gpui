@@ -6,11 +6,11 @@
 //! titlebar, then main content. `refs/interactions/f1c.json` records both directions.
 
 use gpui::{
-    Action, AnyElement, AnyView, App, AppContext as _, Bounds, ClickEvent, ContentMask, Context,
-    Corners, CursorStyle, DispatchPhase, Div, ElementId, FontWeight, Hsla, Image, ImageFormat,
+    Action, AnyElement, AnyView, App, AppContext as _, Bounds, ClickEvent, Context, Corners,
+    CursorStyle, DispatchPhase, Div, ElementId, FontWeight, Hsla, Image, ImageFormat,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement, Pixels, Point, Render, RenderImage, Rgba, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Svg, Window, actions, canvas, div, fill, img, point,
+    StatefulInteractiveElement, Styled, Svg, Window, actions, canvas, div, img, point,
     prelude::FluentBuilder as _, px, size, svg,
 };
 use std::cell::RefCell;
@@ -160,9 +160,8 @@ actions!(
 
 /// `--app-shell-navigation-rail-width`
 pub const RAIL_WIDTH: Pixels = px(52.);
-/// `--app-shell-page-inline-end-inset`, also the layout's bottom padding.
-const PAGE_INSET: Pixels = px(4.);
-/// `--border-width-hairline` of `_MainContentLeftBorder`.
+/// `--border-width-hairline` of `_MainContentLeftBorder`: transparent since 26.1120, but its
+/// width still offsets the main content.
 const MAIN_HAIRLINE: Pixels = px(0.5);
 
 /// An authored length `v` in Blink's LayoutUnits (1/64 device px, truncated) at scale `s`.
@@ -171,12 +170,11 @@ fn layout_unit(v: Pixels, s: f32) -> Pixels {
 }
 
 /// `_MainContentSurface`'s box in `root` at `left`, unsnapped: Blink resolves its insets in
-/// LayoutUnits.
+/// LayoutUnits. It runs to the window's right and bottom edges.
 fn main_box(root: Bounds<Pixels>, left: Pixels, s: f32) -> Bounds<Pixels> {
-    let inset = layout_unit(PAGE_INSET, s);
     Bounds::from_corners(
         root.origin + point(layout_unit(left, s), layout_unit(Theme::TITLEBAR_HEIGHT, s)),
-        root.bottom_right() - point(inset, inset),
+        root.bottom_right(),
     )
 }
 
@@ -393,31 +391,13 @@ pub struct Shell {
     /// Titlebar `New tab` button (chat routes; Settings and Automations hide it).
     pub new_tab: bool,
     pub header_actions: Option<AnyView>,
-    /// Opaque background boxes the page paints under the main surface's clip that reach its
-    /// rounded corners (Settings' `electron:bg-surface`): each blends the clip's anti-aliased
-    /// edge once more. With any, the shell paints those corners itself, over what the main
-    /// panel's content painted there.
-    pub main_backgrounds: u8,
-    /// Per-corner `main_backgrounds`, when the boxes differ by corner (Code Review).
-    pub main_corner_backgrounds: Option<Corners<u8>>,
-    /// The main surface is a composited layer (thread routes): Chromium clips each layer in
-    /// it, so its rounded corners show its own fill and then the content (the thread's top fade
-    /// or composer band, or the side panel) at the clip's coverage.
+    /// The main surface is a composited layer (thread routes).
     pub main_composited: bool,
-    /// Corners where only the content is a composited layer (Code Review's empty detail
-    /// pane): the page's raster draws the rounded F, then viz draws the content through the
-    /// clip's coverage, as at `main_composited`'s corners.
-    pub main_composited_corners: Corners<bool>,
-    /// With `main_composited`: the main surface itself (fill and hairline) is one more
-    /// composited layer (Chromium's layer tree of refs/diff), not part of the page's; the shell
-    /// draws its right corners' px of partial clip coverage.
+    /// With `main_composited`: the main surface's fill is one more composited layer
+    /// (Chromium's layer tree of refs/diff), not part of the page's.
     pub main_layer: bool,
     /// The opaque accelerated scroller that can occlude the page frame.
     pub main_opaque_scroll: Option<gpui::ScrollHandle>,
-    /// With `main_composited`: the main view draws its top-right corner's px of partial clip
-    /// coverage itself, after the shell (a lone thread: `shapes::paint_clipped_tile`), and its
-    /// bottom-right one beside a docked bottom panel; else the shell rasters that one.
-    pub main_clips_right: bool,
     /// A chat needs attention (unread): the rail's Home item carries the unread dot.
     pub attention: bool,
     /// Unseen, unpinned MCP destinations; `None` while their source is unavailable.
@@ -530,13 +510,9 @@ impl Shell {
             chat_chrome: true,
             new_tab: true,
             header_actions: None,
-            main_backgrounds: 0,
-            main_corner_backgrounds: None,
             main_composited: false,
-            main_composited_corners: Corners::default(),
             main_layer: false,
             main_opaque_scroll: None,
-            main_clips_right: false,
             attention: false,
             unread_destinations: None,
             security_available: false,
@@ -589,7 +565,7 @@ impl Shell {
         } else {
             px(0.)
         };
-        (window.viewport_size().width - left - PAGE_INSET - border).max(px(0.))
+        (window.viewport_size().width - left - border).max(px(0.))
     }
 
     pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
@@ -659,9 +635,15 @@ pub fn blit(top: Hsla, bottom: Hsla) -> Hsla {
     .into()
 }
 
-/// Window color behind the rail and titlebar: `_PageSurfaceLayout` over the body.
+/// Window color behind the rail, sidebar and titlebar: `_PageSurfaceLayout`'s color and its
+/// `bg-surface/50` gradient over `under`.
+fn window_color(t: &Theme, under: Hsla) -> Hsla {
+    over(t.surface.opacity(0.5), over(t.page_surface_layout, under))
+}
+
+/// [`window_color`] over the opaque body.
 pub fn layout_color(t: &Theme) -> Hsla {
-    over(t.page_surface_layout, t.background_surface_under)
+    window_color(t, t.background_surface_under)
 }
 
 /// The body under the page: none over the window's vibrancy (the original's focused macOS
@@ -740,7 +722,6 @@ pub fn rounded_clip(
         radius,
         corner,
         child: child.into_any_element(),
-        unsnapped: None,
     }
 }
 
@@ -748,9 +729,6 @@ pub struct RoundedClip {
     radius: Pixels,
     corner: shapes::Corner,
     child: AnyElement,
-    /// A `clip-path: inset(.. round radius)` box at its unsnapped geometry, in place of the
-    /// child's bounds (`shapes::with_unsnapped_clip`): nested layers raster without it.
-    unsnapped: Option<Bounds<Pixels>>,
 }
 
 impl gpui::Element for RoundedClip {
@@ -799,11 +777,9 @@ impl gpui::Element for RoundedClip {
     ) {
         let child = &mut self.child;
         let radius = Corners::all(self.radius);
-        let paint = |window: &mut Window| child.paint(window, cx);
-        match self.unsnapped {
-            Some(clip) => shapes::with_unsnapped_clip(clip, radius, window, paint),
-            None => shapes::with_rounded_clip(radius, self.corner, bounds, true, window, paint),
-        }
+        shapes::with_rounded_clip(radius, self.corner, bounds, true, window, |window| {
+            child.paint(window, cx)
+        });
     }
 }
 
@@ -1079,8 +1055,8 @@ pub fn home_sidebar_header(
     // Chromium squashes the search button's `_ButtonInner` and the rows below into one
     // transparent overlap layer, from the rows' left edge and the button's top; the mode
     // switch's wordmark and chevron go into another, from the wordmark's left edge.
-    let overlap = point(RAIL_WIDTH + px(8.), Theme::TITLEBAR_HEIGHT + px(12.));
-    let mode_switch = point(RAIL_WIDTH + px(16.), Theme::TITLEBAR_HEIGHT + px(10.));
+    let overlap = point(RAIL_WIDTH + px(8.), Theme::TITLEBAR_HEIGHT + px(9.));
+    let mode_switch = point(RAIL_WIDTH + px(16.), Theme::TITLEBAR_HEIGHT + px(7.));
     let row = |id: &'static str, leading: AnyElement, label: &'static str| {
         let hover_bg = t.list_hover;
         div()
@@ -1114,11 +1090,11 @@ pub fn home_sidebar_header(
         .flex_col()
         .child(
             div()
-                .h(px(52.))
+                .h(Theme::TITLEBAR_HEIGHT)
                 .flex()
                 .items_center()
                 .pl(px(10.))
-                .pr(px(12.))
+                .pr(px(8.))
                 .child(
                     div()
                         .id("mode-switch")
@@ -1223,7 +1199,7 @@ pub fn home_sidebar_header(
                         Some("⌥⌘U"),
                         Side::Bottom,
                     ))
-                    .child(div().w(px(6.)))
+                    .child(div().w(px(8.)))
                 })
                 .child(tooltip(
                     icon_button(
@@ -1303,7 +1279,7 @@ impl Shell {
         // layer's transparent tiles, which `vertical-scroll-fade-mask` fades over the top 16 px
         // (the scroll timeline is inactive, so `--top-fade` is 1rem) before the compositor
         // blends the layer onto the page.
-        let list = point(px(6.), Theme::TITLEBAR_HEIGHT + px(6.));
+        let list = point(px(6.), Theme::TITLEBAR_HEIGHT + px(3.));
         let fill = move |color: Hsla| {
             in_layer(
                 shapes::Decoration {
@@ -1320,7 +1296,7 @@ impl Shell {
         // The avatar composites over the rail, or over the profile button's hover fill.
         // ponytail: the hover fill's end color, not its 150 ms fade; pass the fade's color if
         // the avatar's corners ever show during it.
-        let under = over(t.page_surface_layout, body_color(t, window));
+        let under = window_color(t, body_color(t, window));
         let avatar_under = if self.avatar_hovered {
             over(hover_bg, under)
         } else {
@@ -1393,14 +1369,14 @@ impl Shell {
             .absolute()
             .left_0()
             .top(Theme::TITLEBAR_HEIGHT)
-            .bottom(PAGE_INSET)
+            .bottom_0()
             .w(RAIL_WIDTH)
             // `#app-shell-sidebar` (`[contain:layout_paint]`) starts at the rail's origin.
             .snap_origin()
             .flex()
             .flex_col()
             .items_center()
-            .pt(px(8.))
+            .pt(px(5.))
             .pb(px(4.))
             .child(
                 // `-m-0.5 p-0.5`: the list keeps 2 px for its items' focus rings. Blink
@@ -2046,17 +2022,10 @@ impl Shell {
             .children(flyout)
     }
 
-    /// `.sidebar-navigation`: its left corners come from `clip-path: inset(... round 12px)`.
-    /// It is a composited cc layer: its tile holds the translucent background and the content
-    /// is blitted onto it before the layer is composited (`.layer()`).
+    /// `.sidebar-navigation`, transparent over the window color since 26.1120. It is a
+    /// composited cc layer (`.layer()`).
     /// While the toggle springs, the content fades with `progress` and slides from -16 px.
-    fn sidebar_panel(&self, t: &Theme, progress: f32) -> Div {
-        let r = Theme::RADIUS_XL_BASE;
-        // Square: the `clip-path` rounds the corners at its fractional edges.
-        let background = shapes::Decoration {
-            fill: Some(t.sidebar_background),
-            ..Default::default()
-        };
+    fn sidebar_panel(&self, progress: f32) -> Div {
         div()
             .tab_group()
             .tab_index(1)
@@ -2071,45 +2040,6 @@ impl Shell {
             .overflow_hidden()
             .layer()
             .child(
-                canvas(
-                    |_, _, _| {},
-                    move |bounds, (), window, cx| {
-                        // The `clip-path` box keeps a zoomed edge's fraction, in
-                        // `#app-shell-sidebar`'s space: its left is the content-sized rail
-                        // (`px-2` around 36 px items, each in LayoutUnits), its bottom an inset
-                        // in LayoutUnits. Blink rounds that paint-containment box's LayoutUnit
-                        // top to device px and drops the fraction, so the whole box moves with it.
-                        let s = window.scale_factor();
-                        let left = layout_unit(px(8.), s) * 2. + layout_unit(px(36.), s);
-                        let top = layout_unit(Theme::TITLEBAR_HEIGHT, s);
-                        let shift = px((f32::from(top) * s).round() / s) - top;
-                        let bottom =
-                            window.viewport_size().height - layout_unit(PAGE_INSET, s) + shift;
-                        let clip = Bounds::from_corners(
-                            point(left, top + shift),
-                            point(bounds.right() + r, bottom),
-                        );
-                        // Blink clips to `#app-shell-sidebar`'s paint-containment box (snapped,
-                        // anti-aliased) before the `clip-path`: Skia rasters the rounded clip
-                        // within that clip, which changes the arc's last rows above the box's
-                        // bottom edge. The fill rasters in that box's composited layer (layer 46
-                        // at (0, 97) at 110%), so neither the box nor a tile edge cuts the arc's
-                        // left: at 90% the panel's snapped left (94) is right of the clip's.
-                        let shell = Bounds::from_corners(
-                            point(px(0.), bounds.top()),
-                            bounds.bottom_right(),
-                        );
-                        shapes::with_unsnapped_clip(shell, Corners::default(), window, |window| {
-                            shapes::with_unsnapped_clip(clip, Corners::all(r), window, |window| {
-                                shapes::paint(&background, Some(shell.origin), bounds, window, cx);
-                            });
-                        });
-                    },
-                )
-                .absolute()
-                .size_full(),
-            )
-            .child(
                 div()
                     .size_full()
                     .flex()
@@ -2121,26 +2051,21 @@ impl Shell {
             )
     }
 
-    /// `_MainContentSurface`'s content box. Its fill and `_MainContentLeftBorder` hairline
-    /// (`background-clip: padding-box`) paint with the page in `render`: with the sidebar open
-    /// the left edge is square and the right corners are rounded by its `clip-path`; with it
-    /// closed it is a plain 12 px rounded box. `left` is its edge, `open` its shape.
-    #[allow(clippy::too_many_arguments)]
+    /// `_MainContentSurface`'s content box, square since 26.1120: its fill paints with the page
+    /// in `render`. `left` is its edge; open, the content starts past the hairline.
     fn main_panel(
         &self,
         left: Pixels,
         open: bool,
         focus: &gpui::FocusHandle,
-        window: &Window,
         theme: &Theme,
         hairline_width: Pixels,
         cx: &Context<Self>,
     ) -> Div {
-        let r = Theme::RADIUS_XL_BASE;
         let shell = cx.entity().downgrade();
         let measured = canvas(
             move |bounds, window, cx| {
-                let outer_width = window.viewport_size().width - PAGE_INSET - left;
+                let outer_width = window.viewport_size().width - left;
                 shell
                     .update(cx, |shell, _| {
                         shell.main_content_inline_inset =
@@ -2167,8 +2092,8 @@ impl Shell {
             .track_focus(focus)
             .absolute()
             .top(Theme::TITLEBAR_HEIGHT)
-            .right(PAGE_INSET)
-            .bottom(PAGE_INSET)
+            .right_0()
+            .bottom_0()
             .overflow_hidden()
             .child(if let Some(bottom) = &self.bottom {
                 div()
@@ -2191,38 +2116,7 @@ impl Shell {
                 main
             })
             .child(measured);
-        if self.main_composited {
-            return panel.left(if open { left + hairline_width } else { left });
-        }
-        // The `clip-path` box (its left corners under the open sidebar), unsnapped as for the
-        // fill in `render`: Skia rasters main's draws under that anti-aliased clip, but not its
-        // composited layers. The panel lays out at `left` as in Blink; the clip reaches r under
-        // the sidebar at paint time.
-        let (outset, inset) = if open {
-            (r, hairline_width)
-        } else {
-            (px(0.), px(0.))
-        };
-        let root = Bounds::new(Point::default(), window.viewport_size());
-        let main = main_box(root, left, window.scale_factor());
-        let clip =
-            Bounds::from_corners(point(main.left() - outset, main.top()), main.bottom_right());
-        div()
-            .absolute()
-            .left(left)
-            .top(Theme::TITLEBAR_HEIGHT)
-            .right(PAGE_INSET)
-            .bottom(PAGE_INSET)
-            .child(RoundedClip {
-                radius: r,
-                corner: shapes::Corner::Round,
-                unsnapped: Some(clip),
-                child: div()
-                    .size_full()
-                    .relative()
-                    .child(panel.left(inset).top_0().right_0().bottom_0())
-                    .into_any_element(),
-            })
+        panel.left(if open { left + hairline_width } else { left })
     }
 
     fn titlebar(&self, t: &Theme, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -2260,12 +2154,19 @@ impl Shell {
                     .child(glyph.opacity(0.4))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             }
+            .debug_selector(move || id.into())
             .absolute()
-            .top(px(8.))
+            .top(px(9.))
         };
-        let back = icon::icon("arrow-left", 16., t.text_tertiary);
-        // Forward is the Back glyph mirrored (`-scale-x-100`).
-        let forward = icon::icon("arrow-left", 16., t.text_tertiary).flip_x();
+        // Open, Back and Forward end the sidebar's top row; closed, they follow its toggle.
+        let history_left = if self.sidebar_open {
+            self.sidebar_width - px(72.)
+        } else {
+            nav_left + px(36.)
+        };
+        // 26.1120's chevrons; Back's path is not chevron-right's mirror.
+        let back = icon::icon("chevron-left-back", 16., t.text_tertiary);
+        let forward = icon::icon("chevron-right", 16., t.text_tertiary);
         let back = nav("back", back, self.can_go_back);
         let forward = nav("forward", forward, self.can_go_forward);
         let sidebar_focus = focus::handle("toggle-sidebar", 0, window, cx);
@@ -2277,8 +2178,7 @@ impl Shell {
             .absolute()
             .top_0()
             .left_0()
-            // The header stops at the page's end inset (`inset-x-0` of the 1276 px layout).
-            .right(PAGE_INSET)
+            .right_0()
             .h(Theme::TITLEBAR_HEIGHT)
             .on_mouse_down(MouseButton::Left, |e, window, _| {
                 if e.click_count == 2 {
@@ -2288,14 +2188,14 @@ impl Shell {
                 }
             })
             .child(tooltip(
-                back.left(nav_left).on_click(dispatch::<GoBack>),
+                back.left(history_left).on_click(dispatch::<GoBack>),
                 "Back",
                 Some("⌘["),
                 Side::Bottom,
             ))
             .child(tooltip(
                 forward
-                    .left(nav_left + px(34.))
+                    .left(history_left + px(36.))
                     .on_click(dispatch::<GoForward>),
                 "Forward",
                 Some("⌘]"),
@@ -2326,9 +2226,10 @@ impl Shell {
                     } else {
                         "Show sidebar"
                     })
+                    .size(px(32.))
                     .absolute()
-                    .left(nav_left + px(68.))
-                    .top(px(8.))
+                    .left(nav_left)
+                    .top(px(7.))
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                         sidebar_focus.read(cx).handle.clone().focus(window, cx);
                         cx.stop_propagation();
@@ -2356,8 +2257,8 @@ impl Shell {
                         .role(gpui::Role::Button)
                         .aria_label("New chat")
                         .absolute()
-                        .left(nav_left + px(102.))
-                        .top(px(8.))
+                        .left(nav_left + px(108.))
+                        .top(px(9.))
                         .on_click(dispatch::<NewChat>),
                         "New chat",
                         Some("⌘N"),
@@ -2369,9 +2270,9 @@ impl Shell {
                 d.child(
                     focus::ring(div().id("new-tab"), &new_tab_focus, px(8.), px(2.), cx)
                         .absolute()
-                        .top(px(8.))
+                        .top(px(7.))
                         .right(px(8.))
-                        .size(px(28.))
+                        .size(px(32.))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -2400,8 +2301,8 @@ impl Shell {
                 bar.child(
                     div()
                         .absolute()
-                        .top(px(8.))
-                        .right(px(44.))
+                        .top(px(9.))
+                        .right(px(52.))
                         .h(px(28.))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(actions),
@@ -2466,36 +2367,36 @@ impl Render for Shell {
             }
         });
         // Chromium paints the page (everything over the body background) into one composited
-        // layer: its tile holds `_PageSurfaceLayout`'s translucent color, the page surface's
-        // drop shadow (`--shadow-card`) and 0.5 px ring (`--elevation-stroke-subtle`) blend onto
-        // that translucent pixel with the blits Skia picks for them (not `.layer()`'s
-        // transparent-tile blits), and the compositor blends the tile onto the body.
-        let layout = shapes::Decoration {
-            fill: Some(t.page_surface_layout),
+        // layer: its tile holds `_PageSurfaceLayout`'s translucent color and `bg-surface/50`
+        // gradient, the surface behind the main panel (`rounded-s-xl-base bg-surface`, full
+        // height from the sidebar's edge) and the main panel's square fill; the compositor
+        // blends the tile onto the body.
+        let layout =
+            [t.page_surface_layout, t.surface.opacity(0.5)].map(|fill| shapes::Decoration {
+                fill: Some(fill),
+                ..Default::default()
+            });
+        let r = Theme::RADIUS_XL_BASE;
+        let left_corners = Corners {
+            top_left: r,
+            bottom_left: r,
             ..Default::default()
         };
         let surface = shapes::Decoration {
-            radius: Corners::all(Theme::RADIUS_XL_BASE),
-            shadows: vec![
-                shapes::Shadow {
-                    color: t.page_surface_stroke,
-                    offset: point(px(0.), px(0.)),
-                    blur: px(0.),
-                    spread: px(0.5),
-                    inset: false,
-                },
-                shapes::Shadow {
-                    color: t.shadow_card,
-                    offset: point(px(0.), px(4.)),
-                    blur: px(16.),
-                    spread: px(0.),
-                    inset: false,
-                },
-            ],
+            radius: left_corners,
+            fill: Some(t.surface),
             ..Default::default()
         };
-        // `_MainContentSurface` paints into the same layer: its fill and hairline blend onto
-        // the layer's translucent pixels too.
+        // The surface's 0.5 px ring (`--color-border`) shows over the main panel's fill.
+        let ring = shapes::Decoration {
+            radius: left_corners,
+            border: Some((MAIN_HAIRLINE, t.border)),
+            ..Default::default()
+        };
+        let main_fill = shapes::Decoration {
+            fill: Some(t.surface),
+            ..Default::default()
+        };
         let now = cx.background_executor().now();
         if let Some((started, _)) = self.sidebar_motion
             && now.saturating_duration_since(started) < motion::RELAXED
@@ -2504,257 +2405,48 @@ impl Render for Shell {
         }
         let progress = self.sidebar_progress(now);
         // The original keeps the page-sidebar shape (`data-app-shell-page-sidebar`) above 0.1
-        // of progress; its hairline fades out over 0.2 to 0.05 while closing.
+        // of progress.
         let docked = self.layout_progress(now);
         let open = docked > 0.1;
         let main_left = RAIL_WIDTH + (self.sidebar_width - RAIL_WIDTH) * docked;
         let scale = window.scale_factor();
         let hairline_width = px((f32::from(MAIN_HAIRLINE) * scale).floor().max(1.) / scale);
-        let hairline_alpha = if self.sidebar_open && !self.overlay {
-            1.
-        } else {
-            ((docked - 0.05) / 0.15).clamp(0., 1.)
-        };
-        let composited = self.main_composited;
-        let main_layer = composited && self.main_layer;
-        let clip_twice = main_layer && screens::diff::panel::panel_clamped(window, cx);
-        let clips_right = composited && self.main_clips_right;
-        let n = self.main_backgrounds;
-        let backgrounds = self.main_corner_backgrounds.unwrap_or(Corners {
-            top_left: n,
-            top_right: n,
-            bottom_right: n,
-            bottom_left: n,
-        });
-        let viz_corners = self.main_composited_corners;
-        let viz_any = viz_corners != Corners::default();
-        let fills = if composited {
-            1
-        } else {
-            let b = &backgrounds;
-            1 + b
-                .top_left
-                .max(b.top_right)
-                .max(b.bottom_right)
-                .max(b.bottom_left)
-        };
-        let r = Theme::RADIUS_XL_BASE;
-        // The corners a composited main surface's compositor clip rounds.
-        let radius = if open {
-            Corners {
-                top_right: r,
-                bottom_right: r,
-                ..Default::default()
-            }
-        } else {
-            Corners::all(r)
-        };
-        // Square (`border-radius: 0`): its `clip-path`, or for a composited main surface the
-        // compositor, rounds the corners.
-        let main_fill = shapes::Decoration {
-            fill: Some(t.surface),
-            ..Default::default()
-        };
-        let hairline = shapes::Decoration {
-            fill: Some(t.sidebar_divider.opacity(hairline_alpha)),
-            ..Default::default()
-        };
+        let main_layer = self.main_composited && self.main_layer;
         let under = body_color(&t, window);
-        let surface_px = {
-            let c = gpui::Rgba::from(t.surface);
-            [c.r, c.g, c.b, 1.].map(|v| (v * 255.).round() as u8)
-        };
         #[cfg(target_os = "macos")]
         let opaque_scroll = self.main_opaque_scroll.clone();
-        // The page frame over the root `bounds`.
-        let frame = move |bounds: Bounds<Pixels>,
-                          fills: u8,
-                          square: bool,
-                          window: &mut Window,
-                          cx: &mut App| {
-            // The compositor rounds a composited (`square`) main surface; otherwise the clip does.
-            // Under an open sidebar the clip's left corners lie under it, so they stay square.
-            let clip_radius = if square { Corners::default() } else { radius };
-            // Blink resolves the insets in LayoutUnits: a zoomed clip edge keeps that fraction.
-            let s = window.scale_factor();
-            let (top, inset) = (
-                layout_unit(Theme::TITLEBAR_HEIGHT, s),
-                layout_unit(PAGE_INSET, s),
-            );
-            let page_surface = Bounds::from_corners(
-                bounds.origin + point(layout_unit(RAIL_WIDTH, s), top),
-                bounds.bottom_right() - point(inset, inset),
-            );
-            let mut main = main_box(bounds, main_left, s);
-            // Its `clip-path` box (`inset(0 0 0 -r)` under an open sidebar) keeps the fraction
-            // of a zoomed edge.
-            let clip_left = if open { main.left() - r } else { main.left() };
-            let clip = Bounds::from_corners(point(clip_left, main.top()), main.bottom_right());
-            let line = open.then(|| {
-                let line = Bounds::new(main.origin, size(hairline_width, main.size.height));
-                main.origin.x += hairline_width;
-                main.size.width -= hairline_width;
-                line
-            });
-            // `clip-path: inset(0 -r 0 0 round r)` rounds every corner at its fractional edges.
-            let main_surface = |window: &mut Window, cx: &mut App| {
-                shapes::with_unsnapped_clip(clip, clip_radius, window, |window| {
-                    if let Some(line) = line {
-                        shapes::paint(&hairline, None, line, window, cx);
+        let page = canvas(
+            |_, _, _| {},
+            move |bounds, (), window, cx| {
+                let mut main = main_box(bounds, main_left, window.scale_factor());
+                let surface_box =
+                    Bounds::from_corners(point(main.left(), bounds.top()), bounds.bottom_right());
+                if open {
+                    main.origin.x += hairline_width;
+                    main.size.width -= hairline_width;
+                }
+                window.with_skia_layer(255, |window| {
+                    for layer in &layout {
+                        shapes::paint(layer, None, bounds, window, cx);
                     }
-                    for _ in 0..fills {
+                    shapes::paint(&surface, None, surface_box, window, cx);
+                    #[cfg(target_os = "macos")]
+                    if main_layer
+                        && let Some(scroll) = &opaque_scroll
+                        && scroll.max_offset().y > px(0.)
+                    {
+                        shapes::paint_page_occlusion(bounds, scroll.bounds(), under, window, cx);
+                    }
+                    if !main_layer {
                         shapes::paint(&main_fill, None, main, window, cx);
                     }
                 });
-            };
-            window.with_skia_layer(255, |window| {
-                shapes::paint(&layout, None, bounds, window, cx);
-                shapes::paint(&surface, None, page_surface, window, cx);
-                #[cfg(target_os = "macos")]
-                if main_layer
-                    && let Some(scroll) = &opaque_scroll
-                    && scroll.max_offset().y > px(0.)
-                {
-                    shapes::paint_page_occlusion(bounds, scroll.bounds(), under, window, cx);
-                }
-                if !main_layer {
-                    main_surface(window, cx);
-                }
-            });
-            // Its own layer: the hairline blends onto transparent, then onto the page.
-            if main_layer {
-                window.with_skia_layer(255, |window| main_surface(window, cx));
-            }
-            main
-        };
-        let page = canvas(|_, _, _| {}, {
-            let frame = frame.clone();
-            move |bounds, (), window, cx| {
-                frame(bounds, fills, composited, window, cx);
-            }
-        })
-        .absolute()
-        .size_full();
-        // `_MainContentSurface` clips its content with a rounded `clip-path`.
-        let docked = self.bottom.is_some();
-        let corners = canvas(
-            |_, _, _| {},
-            move |bounds, (), window, cx| {
-                let s = window.scale_factor();
-                let dev = |v: Pixels| f32::from(v) * s;
-                let rd = dev(r).round();
-                let (left, top) = (dev(main_left), dev(Theme::TITLEBAR_HEIGHT));
-                let right = dev(bounds.size.width - PAGE_INSET);
-                let bottom = dev(bounds.size.height - PAGE_INSET);
-                // Each corner: its point, which way the main panel lies, its background boxes
-                // and whether viz draws its content.
-                let (b, viz) = (&backgrounds, &viz_corners);
-                let mut corners = vec![
-                    (right, top, -1., 1., b.top_right, viz.top_right),
-                    (right, bottom, -1., -1., b.bottom_right, viz.bottom_right),
-                ];
-                if !open {
-                    corners.extend([
-                        (left, top, 1., 1., b.top_left, viz.top_left),
-                        (left, bottom, 1., -1., b.bottom_left, viz.bottom_left),
-                    ]);
-                }
-                let mut main = bounds;
-                for (x, y, dx, dy, backgrounds, viz) in corners {
-                    // A lone thread's composer band (26.1029) ends 16 px short of the right
-                    // edge: its bottom-right corner clips only the main fill, as on Home.
-                    let band_free = clips_right && !docked && !main_layer && dx < 0. && dy < 0.;
-                    if (composited || viz) && !band_free {
-                        // viz draws each layer of the clipped surface through the clip's
-                        // coverage `m`, partial px with `SkBlendARGB32`: its own fill F onto the
-                        // page, then the content C (painted over the square F). In a layer of
-                        // the page with the rounded F (the frame), C is drawn that way onto it.
-                        // At `main_clips_right` and `main_layer` the layer's pixel stays: the
-                        // view (or the shell, below) draws the content onto it. A docked bottom
-                        // panel holds the bottom-right corner instead of the view: C is drawn here.
-                        let x0 = if dx < 0. { x - rd } else { x };
-                        let y0 = if dy > 0. { y } else { y - rd };
-                        let square = Bounds::new(
-                            point(px(x0 / s), px(y0 / s)),
-                            size(px(rd / s), px(rd / s)),
-                        );
-                        let mask = ContentMask {
-                            bounds: square + bounds.origin,
-                        };
-                        window.with_content_mask(Some(mask), |window| {
-                            window.with_skia_layer(255, |window| {
-                                let fill = shapes::Decoration {
-                                    fill: Some(under),
-                                    ..Default::default()
-                                };
-                                shapes::paint(&fill, None, bounds, window, cx);
-                                main = frame(bounds, u8::from(!main_layer), false, window, cx);
-                                // A lone thread draws its right corners, and its top-left one
-                                // when the sidebar is closed (`ThreadView::clip_top_left`).
-                                let own = clips_right || main_layer;
-                                let own = Corners {
-                                    top_right: own,
-                                    bottom_right: main_layer,
-                                    ..Default::default()
-                                };
-                                shapes::paint_rounded_clip(radius, own, main, window, cx);
-                            })
-                        });
-                        continue;
-                    }
-                    // Each opaque box under a raster clip blends its edge once: the frame is
-                    // painted again over each rounded corner's device px that the arc does not
-                    // fully cover, row by row; the content inside the arc stays.
-                    // ponytail: the arc's edge px take the main fill as the content.
-                    for i in 0..rd as u32 {
-                        let i = i as f32;
-                        let w = rd - (rd * rd - (rd - i).powi(2)).sqrt().floor();
-                        let x0 = if dx < 0. { x - w } else { x };
-                        let y0 = if dy > 0. { y + i } else { y - i - 1. };
-                        let row =
-                            Bounds::new(point(px(x0 / s), px(y0 / s)), size(px(w / s), px(1. / s)));
-                        let mask = ContentMask {
-                            bounds: row + bounds.origin,
-                        };
-                        window.with_content_mask(Some(mask), |window| {
-                            window.paint_quad(fill(bounds, under));
-                            frame(bounds, 1 + backgrounds, false, window, cx);
-                        });
-                    }
-                }
                 if main_layer {
-                    // cc's frame (`disabled-by-default-viz.quads`) clips the surface's fill F
-                    // and the side panel's (F too) in a render surface. With a clamped panel
-                    // (`panel_clamped`) it is the clip's own: F reaches it at `m` (onto
-                    // transparent), and it is drawn onto the page at `m` again. Else it is an
-                    // ancestor's: F is drawn into it twice at `m`, and it is composited onto
-                    // the page.
-                    // ponytail: takes the panel's px at the corners as F.
-                    let right = Corners {
-                        top_right: radius.top_right,
-                        bottom_right: radius.bottom_right,
-                        ..Default::default()
-                    };
-                    if clip_twice {
-                        let once = |_, _, m: u8| {
-                            surface_px.map(|c| ((u32::from(c) * (u32::from(m) + 1)) >> 8) as u8)
-                        };
-                        shapes::paint_clipped_tile(&once, false, right, main, window, cx);
-                    } else {
-                        window.with_skia_layer(255, |window| {
-                            for _ in 0..2 {
-                                shapes::paint_clipped_tile(
-                                    &|_, _, _| surface_px,
-                                    false,
-                                    right,
-                                    main,
-                                    window,
-                                    cx,
-                                );
-                            }
-                        });
-                    }
+                    window.with_skia_layer(255, |window| {
+                        shapes::paint(&main_fill, None, main, window, cx)
+                    });
                 }
+                shapes::paint(&ring, None, surface_box, window, cx);
             },
         )
         .absolute()
@@ -2764,7 +2456,7 @@ impl Render for Shell {
                 .absolute()
                 .left_0()
                 .top(Theme::TITLEBAR_HEIGHT)
-                .bottom(PAGE_INSET)
+                .bottom_0()
                 // Docked, the main surface covers the panel past its left edge while it moves.
                 .w(if self.overlay {
                     self.sidebar_width
@@ -2773,7 +2465,7 @@ impl Render for Shell {
                 })
                 .overflow_hidden()
                 .snap_origin()
-                .child(self.sidebar_panel(&t, progress));
+                .child(self.sidebar_panel(progress));
             // An overlay floats over the main surface, so it casts a shadow.
             if self.overlay {
                 panel.shadow_lg()
@@ -2798,8 +2490,7 @@ impl Render for Shell {
             // `#app-shell-sidebar`, around the rail too, is `[contain:layout_paint]`: its
             // content drops a fractional (zoomed) top.
             .children(sidebar_below)
-            .child(self.main_panel(main_left, open, &main_focus, window, &t, hairline_width, cx))
-            .when(composited || fills > 1 || viz_any, |d| d.child(corners))
+            .child(self.main_panel(main_left, open, &main_focus, &t, hairline_width, cx))
             .children(sidebar_above)
             .when(self.sidebar_open, |d| {
                 d.child(
@@ -2808,8 +2499,8 @@ impl Render for Shell {
                         .role(gpui::Role::Splitter)
                         .absolute()
                         .left(self.sidebar_width - px(8.))
-                        .top(Theme::TITLEBAR_HEIGHT)
-                        .bottom(PAGE_INSET)
+                        .top_0()
+                        .bottom_0()
                         .w(px(16.))
                         .cursor(CursorStyle::ResizeLeftRight)
                         .on_mouse_down(
