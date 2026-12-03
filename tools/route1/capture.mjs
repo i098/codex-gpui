@@ -484,6 +484,8 @@ export async function capture(screen, theme, w, h, outDir = new URL("../../refs/
     await sleep(500);
     const shot = await p.send("Page.captureScreenshot", { format: "png" });
     const spec = JSON.parse(await p.evaluate(read("../capture/spec.js")));
+    // Provenance for original-app captures: the bundle version run.sh read from app.asar.
+    if (APP && process.env.R1_APP_VERSION) spec.appVersion = process.env.R1_APP_VERSION;
     for (const { owner, ...t } of await p.evaluate(PSEUDO_TEXTS)) {
       const node = spec.nodes.find((n) => n.tag === owner[0] && n.rect.every((v, i) => v === owner[i + 1]));
       spec.texts.push({ node: node?.id ?? -1, ...t });
