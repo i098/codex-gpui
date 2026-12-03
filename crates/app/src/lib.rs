@@ -7296,7 +7296,8 @@ impl Root {
         log_err(task, cx);
     }
 
-    /// The toast's Undo: `thread/unarchive` puts the row back where it was.
+    /// `thread/unarchive` puts the row back where it was (the toast's Undo) or at the top
+    /// (the sidebar's archived view).
     fn unarchive(
         &mut self,
         id: String,
@@ -7304,7 +7305,7 @@ impl Root {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let bridge = self.bridge.clone();
+        let (bridge, asked) = (self.bridge.clone(), id.clone());
         let task = cx.spawn_in(window, async move |this, cx| -> Result<()> {
             let done = bridge
                 .request::<_, Value>("thread/unarchive", json!({ "threadId": id }))
@@ -7314,6 +7315,8 @@ impl Root {
                     .as_ref()
                     .ok()
                     .and_then(|r| serde_json::from_value::<Thread>(r["thread"].clone()).ok());
+                this.sidebar
+                    .update(cx, |s, cx| s.unarchived(&asked, thread.is_some(), cx));
                 match thread {
                     Some(thread) => {
                         this.forget_archive_edit(&thread.id);

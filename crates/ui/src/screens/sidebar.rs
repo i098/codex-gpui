@@ -40,8 +40,10 @@ pub use chatgpt::{ChatGptChat, ModeChanged};
 pub use mode::{DEFAULT_MODE, MODES};
 pub use priority::{ActivityOpened, ArchiveActivity};
 
+mod archived;
 pub mod projects;
 pub mod sections;
+pub use archived::UnarchiveThread;
 mod sort;
 pub use sort::{ChatOptions, ChatOrderChanged, ChatSort, NewSectionRequested, Organize};
 
@@ -379,6 +381,8 @@ pub struct HomeSidebar {
     pub chat_options: ChatOptions,
     /// The open `Chat sidebar options` menu.
     options_menu: Option<sort::OptionsMenu>,
+    /// `Show` ▸ `Archived chats`: Recents lists the archived chats while set.
+    archived: Option<archived::ArchivedRecents>,
     /// Thread id to the `cwd` it runs in: a project lists the chats in its root.
     cwds: HashMap<String, SharedString>,
     /// Projects whose `Show more` was clicked: they list every loaded chat.
@@ -538,6 +542,7 @@ impl HomeSidebar {
             native_menu_snapshot: None,
             chat_options: ChatOptions::default(),
             options_menu: None,
+            archived: None,
             cwds: thread_cwds(threads),
             projects_shown_all: HashSet::new(),
         }
@@ -1603,7 +1608,9 @@ impl Render for HomeSidebar {
         let contents = if self.activity_clock.is_some() {
             self.activity_list(window, cx)
         } else {
-            let recents = self.recents_list(window, cx);
+            let recents = self
+                .archived_list(window, cx)
+                .unwrap_or_else(|| self.recents_list(window, cx));
             let pinned =
                 (!self.pinned.is_empty()).then(|| self.rows(ThreadGroup::Pinned, window, cx));
             let section = |i: usize,
@@ -1709,7 +1716,13 @@ impl Render for HomeSidebar {
                 ListState::Ready => self.project_rows(window, cx),
             };
             let projects = section(0, "Projects".into(), project_rows, window, cx);
-            let recents = section(1, "Recents".into(), recents, window, cx);
+            // 26.1120 heads the chats section `Archived` while it lists the archived chats.
+            let heading = if self.archived.is_some() {
+                "Archived"
+            } else {
+                "Recents"
+            };
+            let recents = section(1, heading.into(), recents, window, cx);
             let pinned = pinned.map(|rows| section(2, "Pinned".into(), rows, window, cx));
             let cloud = (!self.cloud_tasks.is_empty()).then(|| {
                 let rows = self.cloud_rows(window, cx);

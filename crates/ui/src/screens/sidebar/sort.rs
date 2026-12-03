@@ -1,7 +1,7 @@
 //! The Recents header's `Chat sidebar options` menu (`refs/chat-options*`), as in 26.1120:
 //! `Organize sidebar` ▸ (`By project`, `In one list`), `Sort by` ▸ (`Last updated`,
-//! `Manual order`), `Show` ▸ `Project chats`, and `New section`. The app persists
-//! [`ChatOptions`] and sorts again on [`ChatOrderChanged`].
+//! `Manual order`), `Show` ▸ (`Project chats`, `Archived chats`), and `New section`. The app
+//! persists [`ChatOptions`] and sorts again on [`ChatOrderChanged`].
 use super::*;
 use crate::composer::popover;
 
@@ -67,7 +67,8 @@ enum Entry {
 }
 
 impl Entry {
-    fn sub(self) -> &'static [(&'static str, Option<&'static str>)] {
+    /// The submenu rows; `Show` offers `Project chats` only while organized by project.
+    fn sub(self, by_project: bool) -> &'static [(&'static str, Option<&'static str>)] {
         match self {
             Entry::Organize => &[
                 ("By project", Some("sidebar-organize-project")),
@@ -77,7 +78,8 @@ impl Entry {
                 ("Last updated", Some("sidebar-sort-updated")),
                 ("Manual order", Some("sidebar-sort-manual")),
             ],
-            Entry::Show => &[("Project chats", None)],
+            Entry::Show if by_project => &[("Project chats", None), ("Archived chats", None)],
+            Entry::Show => &[("Archived chats", None)],
             Entry::NewSection => &[],
         }
     }
@@ -136,13 +138,18 @@ impl HomeSidebar {
                     .any(|p| p.root.as_ref().is_some_and(|root| cwd == Some(root))))
     }
 
-    /// The rows top to bottom; `Show` ▸ `Project chats` only while organized by project.
+    /// `Show` ▸ `Project chats` is offered only while organized by project.
+    fn by_project(&self) -> bool {
+        self.chat_options.organize == Organize::Project
+    }
+
+    /// 26.1120 hides `Sort by` while Recents lists the archived chats.
     fn entries(&self) -> Vec<Entry> {
-        let mut rows = vec![Entry::Organize, Entry::Sort];
-        if self.chat_options.organize == Organize::Project {
-            rows.push(Entry::Show);
+        let mut rows = vec![Entry::Organize];
+        if self.archived.is_none() {
+            rows.push(Entry::Sort);
         }
-        rows.push(Entry::NewSection);
+        rows.extend([Entry::Show, Entry::NewSection]);
         rows
     }
 
@@ -152,7 +159,10 @@ impl HomeSidebar {
                 self.chat_options.organize == [Organize::Project, Organize::List][index]
             }
             Entry::Sort => self.chat_options.sort == [ChatSort::UpdatedAt, ChatSort::Manual][index],
-            Entry::Show => self.chat_options.show_projects,
+            Entry::Show => match entry.sub(self.by_project())[index].0 {
+                "Project chats" => self.chat_options.show_projects,
+                _ => self.archived.is_some(),
+            },
             Entry::NewSection => false,
         }
     }
@@ -199,6 +209,11 @@ impl HomeSidebar {
                 }
                 self.chat_options.sort = sort;
             }
+            Entry::Show if entry.sub(self.by_project())[index].0 == "Archived chats" => {
+                self.close_options(window, cx);
+                self.toggle_archived(cx);
+                return;
+            }
             Entry::Show => self.chat_options.show_projects ^= true,
             Entry::NewSection => return,
         }
@@ -208,7 +223,7 @@ impl HomeSidebar {
 
     /// Arrows move and open or close the submenu, Enter and Space pick, Escape closes.
     fn options_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let entries = self.entries();
+        let (entries, by_project) = (self.entries(), self.by_project());
         let Some(menu) = &mut self.options_menu else {
             return;
         };
@@ -221,7 +236,8 @@ impl HomeSidebar {
         match (event.keystroke.key.as_str(), menu.sub) {
             ("escape", _) => self.close_options(window, cx),
             (key @ ("down" | "up"), Some((entry, active))) => {
-                menu.sub = Some((entry, Some(step(active, entry.sub().len(), key == "down"))));
+                let n = entry.sub(by_project).len();
+                menu.sub = Some((entry, Some(step(active, n, key == "down"))));
             }
             (key @ ("down" | "up"), None) => {
                 menu.active = Some(step(menu.active, entries.len(), key == "down"));
@@ -229,7 +245,7 @@ impl HomeSidebar {
             ("left", Some(_)) => menu.sub = None,
             ("right", None) => {
                 if let Some(entry) = menu.active.map(|i| entries[i])
-                    && !entry.sub().is_empty()
+                    && entry != Entry::NewSection
                 {
                     menu.sub = Some((entry, Some(0)));
                 }
@@ -468,7 +484,7 @@ impl HomeSidebar {
                 row.on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                     if *hovered && let Some(menu) = &mut this.options_menu {
                         menu.active = Some(index);
-                        menu.sub = (!entry.sub().is_empty()).then_some((entry, None));
+                        menu.sub = (entry != Entry::NewSection).then_some((entry, None));
                         cx.notify();
                     }
                 }))
@@ -488,43 +504,44 @@ impl HomeSidebar {
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.options_key(event, window, cx)
             }));
-        let sub = menu.sub.map(|(entry, active)| {
-            let rows = entry
-                .sub()
-                .iter()
-                .enumerate()
-                .map(|(index, &(label, lead))| {
-                    options_row(
-                        t,
-                        format!("chat-options-sub-{index}").into(),
-                        lead,
-                        label,
-                        self.sub_checked(entry, index)
-                            .then_some(("menu-check-small", t.text.opacity(0.8))),
-                        active == Some(index),
+        let sub =
+            menu.sub.map(|(entry, active)| {
+                let rows = entry.sub(self.by_project()).iter().enumerate().map(
+                    |(index, &(label, lead))| {
+                        options_row(
+                            t,
+                            format!("chat-options-sub-{index}").into(),
+                            lead,
+                            label,
+                            self.sub_checked(entry, index)
+                                .then_some(("menu-check-small", t.text.opacity(0.8))),
+                            active == Some(index),
+                        )
+                        .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                            if *hovered && let Some(menu) = &mut this.options_menu {
+                                menu.sub = Some((entry, Some(index)));
+                                cx.notify();
+                            }
+                        }))
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.pick_sub(entry, index, window, cx);
+                                cx.stop_propagation();
+                            },
+                        ))
+                    },
+                );
+                // The submenu's box top lines up with its trigger row, 4 px over the menu's right
+                // edge, on the device px. `anchored` lands on whole px; the half px goes in a margin.
+                let y = ((menu.at.bottom() + px(4.) + sub_top) * 2.).round() / 2.;
+                anchored()
+                    .position(point(menu.at.left() + px(WIDTH - 4.), y.floor()))
+                    .child(
+                        popover(t, SUB_WIDTH, |d| d.p(px(4.)).children(rows))
+                            .mt(y - y.floor() - px(12.))
+                            .id("chat-options-submenu"),
                     )
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        if *hovered && let Some(menu) = &mut this.options_menu {
-                            menu.sub = Some((entry, Some(index)));
-                            cx.notify();
-                        }
-                    }))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.pick_sub(entry, index, window, cx);
-                        cx.stop_propagation();
-                    }))
-                });
-            // The submenu's box top lines up with its trigger row, 4 px over the menu's right
-            // edge, on the device px. `anchored` lands on whole px; the half px goes in a margin.
-            let y = ((menu.at.bottom() + px(4.) + sub_top) * 2.).round() / 2.;
-            anchored()
-                .position(point(menu.at.left() + px(WIDTH - 4.), y.floor()))
-                .child(
-                    popover(t, SUB_WIDTH, |d| d.p(px(4.)).children(rows))
-                        .mt(y - y.floor() - px(12.))
-                        .id("chat-options-submenu"),
-                )
-        });
+            });
         Some(
             deferred(
                 anchored().position(point(px(0.), px(0.))).child(
