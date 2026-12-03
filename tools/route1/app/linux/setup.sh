@@ -63,10 +63,13 @@ if [ ! -f "$A/owl-shim.js" ]; then
   ' "$here/../../linux/media-fix.js" "$B/preload.js"
   # The durable host's cloud WebSocket URL is compiled into the bundle; point it at the loopback
   # fixture server (run.sh starts it), so the durable connection replays fixtures instead of the
-  # cloud. R1_DURABLE_WS overrides the URL; run.sh's WS_PORT must match it.
-  ws=${R1_DURABLE_WS:-ws://127.0.0.1:47931/}
-  sed -i "s#wss://codex-cloud-backend.chatgpt.com/#$ws#g" "$B"/*.js
-  grep -qF "$ws" "$B"/*.js || { echo "setup.sh: durable WebSocket URL patch missed" >&2; exit 1; }
+  # cloud. R1_DURABLE_WS overrides the URL, and an empty value keeps the real cloud URL for an
+  # account-backed capture. run.sh's WS_PORT must match the URL.
+  ws=${R1_DURABLE_WS-ws://127.0.0.1:47931/}
+  if [ -n "$ws" ]; then
+    sed -i "s#wss://codex-cloud-backend.chatgpt.com/#$ws#g" "$B"/*.js
+    grep -qF "$ws" "$B"/*.js || { echo "setup.sh: durable WebSocket URL patch missed" >&2; exit 1; }
+  fi
   cp "$here/../../linux/media-fix.js" "$here/owl-shim.js" "$A/"
   jq '.main = "owl-shim.js"' "$A/package.json" >"$A/package.json.new" && mv "$A/package.json.new" "$A/package.json"
 fi
