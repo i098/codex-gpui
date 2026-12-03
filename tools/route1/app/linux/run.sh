@@ -36,7 +36,7 @@ R1_ORACLE="$D/mock/oracle.json" TLS_KEY="$R/key.pem" TLS_CERT="$R/cert.pem" STUB
 sleep 1
 env -i PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" USER="$USER" LOGNAME="$USER" TZ=America/Los_Angeles TMPDIR=/tmp LANG=en_US.UTF-8 \
   HOME="$R/prof/home" XDG_CONFIG_HOME="$R/prof/xdg" CODEX_HOME="$R/prof/codex-home" CODEX_ELECTRON_USER_DATA_PATH="$R/prof/userdata" \
-  CODEX_CLI_PATH="$D/codex" REAL_CODEX="$R/codex-cli/codex" R1_SIZE="${R1_SIZE:-1280x832}" STUB_PORT="$STUB_PORT" R1_THEME="$THEME" \
+  ${CODEX_APP_SERVER_WS_URL:+CODEX_APP_SERVER_WS_URL="$CODEX_APP_SERVER_WS_URL"} CODEX_CLI_PATH="$D/codex" REAL_CODEX="$R/codex-cli/codex" R1_SIZE="${R1_SIZE:-1280x832}" STUB_PORT="$STUB_PORT" R1_THEME="$THEME" \
   setsid "$R/electron/ChatGPT" --ozone-platform=headless --no-sandbox --remote-debugging-port="$PORT" --remote-debugging-address=127.0.0.1 \
   --user-data-dir="$R/prof/userdata" --force-device-scale-factor=2 --num-raster-threads=1 --disable-checker-imaging --disable-partial-raster \
   --disable-gpu --disable-gpu-compositing --disable-gpu-rasterization \
