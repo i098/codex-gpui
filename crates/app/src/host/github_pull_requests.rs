@@ -426,16 +426,14 @@ fn detail(host: &super::LocalHost, params: &Value) -> Result<Value> {
     let (account, identity) = request_identity(params)?;
     if identity.gitlab {
         let project = format!("{}/{}", identity.owner, identity.repository).replace('/', "%2F");
-        let request = glab_api(
-            host,
-            &account.hostname,
-            &format!("projects/{project}/merge_requests/{}", identity.number),
-        )?;
+        let path = format!("projects/{project}/merge_requests/{}", identity.number);
+        let request = glab_api(host, &account.hostname, &path)?;
         ensure!(
             request["iid"] == identity.number,
             "The selected GitLab merge request changed"
         );
-        return Ok(merge_request_detail(&request));
+        let changes = glab_api(host, &account.hostname, &format!("{path}/changes"))?;
+        return Ok(merge_request_detail(&request, &changes));
     }
     let response = graphql(
         host,
@@ -471,8 +469,59 @@ fn glab_api(host: &super::LocalHost, hostname: &str, path: &str) -> Result<Value
     serde_json::from_str(&output).context("Failed to parse GitLab CLI response")
 }
 
+/// The unified diff of a GitLab `merge_requests/:iid/changes` response; GitLab omits the file headers.
+fn merge_request_diff(changes: &Value) -> String {
+    let mut out = String::new();
+    for change in changes["changes"].as_array().into_iter().flatten() {
+        let old = change["old_path"].as_str().unwrap_or_default();
+        let new = change["new_path"].as_str().unwrap_or_default();
+        out += &format!("diff --git a/{old} b/{new}\n");
+        if change["new_file"] == true {
+            out += &format!(
+                "new file mode {}\n",
+                change["b_mode"].as_str().unwrap_or("100644")
+            );
+        } else if change["deleted_file"] == true {
+            out += &format!(
+                "deleted file mode {}\n",
+                change["a_mode"].as_str().unwrap_or("100644")
+            );
+        } else if old != new {
+            out += &format!("rename from {old}\nrename to {new}\n");
+        }
+        let diff = change["diff"].as_str().unwrap_or_default();
+        if !diff.is_empty() {
+            out += &if change["new_file"] == true {
+                "--- /dev/null\n".to_owned()
+            } else {
+                format!("--- a/{old}\n")
+            };
+            out += &if change["deleted_file"] == true {
+                "+++ /dev/null\n".to_owned()
+            } else {
+                format!("+++ b/{new}\n")
+            };
+            out += diff;
+            if !diff.ends_with('\n') {
+                out.push('\n');
+            }
+        }
+    }
+    out
+}
+
 /// A GitLab merge request in the `gh-pr-detail` shape the tab's Summary reads.
-fn merge_request_detail(request: &Value) -> Value {
+fn merge_request_detail(request: &Value, changes: &Value) -> Value {
+    let (mut additions, mut deletions) = (0, 0);
+    for change in changes["changes"].as_array().into_iter().flatten() {
+        for line in change["diff"].as_str().unwrap_or_default().lines() {
+            match line.as_bytes().first() {
+                Some(b'+') => additions += 1,
+                Some(b'-') => deletions += 1,
+                _ => {}
+            }
+        }
+    }
     let state = match request["state"].as_str() {
         Some("opened") => "OPEN",
         Some("merged") => "MERGED",
@@ -502,6 +551,8 @@ fn merge_request_detail(request: &Value) -> Value {
         "author": {"login": request["author"]["username"], "avatarUrl": request["author"]["avatar_url"]},
         "createdAt": request["created_at"],
         "ciStatus": ci,
+        "additions": additions,
+        "deletions": deletions,
         // One authorless review carries the note count, so the Summary counts comments.
         "latestReviews": {"nodes": [{"author": {}, "comments": {"totalCount": request["user_notes_count"]}}], "pageInfo": {"hasNextPage": false}},
         "reviewRequests": {"nodes": reviewers, "pageInfo": {"hasNextPage": false}},
@@ -521,6 +572,18 @@ fn verify_viewer(response: &Value, account: &Account) -> Result<()> {
 
 fn patch(host: &super::LocalHost, params: &Value) -> Result<Value> {
     let (account, identity) = request_identity(params)?;
+    if identity.gitlab {
+        let project = format!("{}/{}", identity.owner, identity.repository).replace('/', "%2F");
+        let changes = glab_api(
+            host,
+            &account.hostname,
+            &format!(
+                "projects/{project}/merge_requests/{}/changes",
+                identity.number
+            ),
+        )?;
+        return Ok(json!({"diff": merge_request_diff(&changes)}));
+    }
     let viewer = graphql(host, &account.hostname, "query{viewer{login}}", &[], 5)?;
     verify_viewer(&viewer, &account)?;
     let endpoint = format!(
@@ -675,13 +738,29 @@ mod tests {
 
     #[test]
     fn merge_request_maps_to_the_summary_fields() {
-        let detail = merge_request_detail(&json!({
-            "iid": 7, "web_url": "https://gitlab.com/g/p/-/merge_requests/7", "title": "Fix",
-            "description": "Body", "state": "opened", "draft": true, "source_branch": "fix",
-            "target_branch": "main", "author": {"username": "Alice", "avatar_url": null},
-            "created_at": "2026-12-01T00:00:00Z", "head_pipeline": {"status": "failed"},
-            "reviewers": [{"username": "bob"}], "user_notes_count": 3,
-        }));
+        let changes = json!({"changes": [
+            {"old_path": "a.rs", "new_path": "a.rs", "diff": "@@ -1,2 +1,4 @@\n-x\n+y\n+z\n+w\n k\n"},
+            {"old_path": "n.txt", "new_path": "n.txt", "new_file": true, "b_mode": "100644", "diff": ""},
+        ]});
+        let detail = merge_request_detail(
+            &json!({
+                "iid": 7, "web_url": "https://gitlab.com/g/p/-/merge_requests/7", "title": "Fix",
+                "description": "Body", "state": "opened", "draft": true, "source_branch": "fix",
+                "target_branch": "main", "author": {"username": "Alice", "avatar_url": null},
+                "created_at": "2026-12-01T00:00:00Z", "head_pipeline": {"status": "failed"},
+                "reviewers": [{"username": "bob"}], "user_notes_count": 3,
+            }),
+            &changes,
+        );
+        assert_eq!(
+            (detail["additions"].as_u64(), detail["deletions"].as_u64()),
+            (Some(3), Some(1))
+        );
+        assert_eq!(
+            merge_request_diff(&changes),
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,2 +1,4 @@\n-x\n+y\n+z\n+w\n k\n\
+             diff --git a/n.txt b/n.txt\nnew file mode 100644\n"
+        );
         assert_eq!(detail["state"], "OPEN");
         assert_eq!(detail["isDraft"], true);
         assert_eq!(detail["ciStatus"], "failing");
