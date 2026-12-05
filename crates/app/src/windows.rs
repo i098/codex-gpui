@@ -321,6 +321,15 @@ pub fn open_plan_summary(owner: AnyWindowHandle, plan: &str, cx: &mut App) -> Re
     Ok(())
 }
 
+/// A browser window (`Kind::Page`) holding one `BrowserTab` at `url`.
+pub fn open_browser(url: url::Url, cx: &mut App) -> Result<()> {
+    let title = url.host_str().unwrap_or("Browser").to_owned();
+    open(Spec::new(Kind::Page, title), cx, move |window, cx| {
+        cx.new(|cx| ui::browser::BrowserTab::new(Some(url), window, cx))
+    })?;
+    Ok(())
+}
+
 /// The original's macOS backdrop (`applyWindowBackdrop`): `vibrancy: 'menu'` under the page
 /// while focused; an opaque surface when blurred or at 3840x2160 device px or more.
 fn apply_backdrop(window: &mut Window) {

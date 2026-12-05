@@ -256,6 +256,13 @@ pub fn init(cx: &mut App) {
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
     // Auxiliary windows (About, plan summary) and a closed main window have no Root handler.
     cx.on_action(|_: &OpenSettings, cx| cx.defer(windows::open_settings));
+    cx.on_action(|open: &ui::browser::OpenBrowserWindow, cx| {
+        if let Ok(url) = url::Url::parse(&open.0)
+            && let Err(error) = windows::open_browser(url, cx)
+        {
+            eprintln!("codex-gpui: cannot open browser window: {error:#}");
+        }
+    });
 }
 
 /// Builds the application menu through the native menu family.
