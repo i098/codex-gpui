@@ -21,15 +21,31 @@ pub(super) fn recent_files(root: &str, cx: &App) -> Vec<String> {
         return Vec::new();
     };
     let values = settings.read_all();
-    values
+    let root = ui::screens::new_tab::canonical_path(root);
+    let mut paths: Vec<String> = Vec::new();
+    // History saved before canonicalizing may sit under either spelling of the root.
+    for (key, list) in values
         .get(FILE_HISTORY)
-        .and_then(|history| history.get(root))
-        .and_then(Value::as_array)
+        .and_then(Value::as_object)
         .into_iter()
         .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_owned)
-        .collect()
+    {
+        if ui::screens::new_tab::canonical_path(key) != root {
+            continue;
+        }
+        for path in list
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            let path = ui::screens::new_tab::canonical_path(path);
+            if !paths.contains(&path) {
+                paths.push(path);
+            }
+        }
+    }
+    paths
 }
 
 impl Root {
@@ -204,10 +220,16 @@ impl Root {
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
+        let (root, path) = (
+            ui::screens::new_tab::canonical_path(root),
+            ui::screens::new_tab::canonical_path(path),
+        );
+        let (root, path) = (root.as_str(), path.as_str());
         let mut paths = recent_files(root, cx);
         paths.retain(|previous| previous != path);
         paths.insert(0, path.to_owned());
         paths.truncate(10);
+        history.retain(|key, _| ui::screens::new_tab::canonical_path(key) != root);
         history.insert(root.to_owned(), json!(paths));
         let result = cx.update_global::<host_settings::Settings, _>(|settings, _| {
             settings.write(FILE_HISTORY, Value::Object(history))
