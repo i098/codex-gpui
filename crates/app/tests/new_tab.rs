@@ -2,7 +2,7 @@
 //! replaces that tab with the tab it opens, as the original's `thread-side-panel-new-tab`.
 mod common;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use app::SidePanel;
 use common::*;
 use std::path::Path;
@@ -51,15 +51,25 @@ fn files_opens_the_workspace_tree_tab() -> Result<()> {
     )?;
     let script = script(None, |_| {})?
         .into_iter()
-        .map(|line| serde_json::from_str(&line.to_string().replace(CWD, &root)))
+        // The recording also carries the canonical macOS form `/private{CWD}`.
+        .map(|line| {
+            let line = line.to_string().replace(&format!("/private{CWD}"), &root);
+            serde_json::from_str(&line.replace(CWD, &root))
+        })
         .collect::<serde_json::Result<Vec<_>>>()?;
     let mut fx = Fx::scripted(script)?;
     fx.action(Box::new(app::GoToRecentChat(1)))?;
     fx.wait_thread(SUBTRACT)?;
     let open_files = |fx: &mut Fx| -> Result<()> {
         fx.action(Box::new(ui::screens::diff::panel::OpenNewSideTab))?;
-        // `Files` is the first `Tools` row in both page layouts.
-        fx.click((900., 132.))
+        // The page measures its width while painting and reflows between one and two
+        // columns, so the row's center moves; its left edge does not.
+        fx.advance(std::time::Duration::ZERO)?;
+        let row = fx
+            .cx
+            .debug_bounds(fx.window, "new-tab-files")?
+            .context("no Files row")?;
+        fx.click((f32::from(row.origin.x) + 20., f32::from(row.center().y)))
     };
     open_files(&mut fx)?;
     fx.wait("the workspace tree", |fx| {
