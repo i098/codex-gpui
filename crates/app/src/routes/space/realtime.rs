@@ -41,7 +41,14 @@ pub(crate) fn connect(host: &dyn host::Host, page_id: &str) -> Result<Connection
                 .all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b)),
         "invalid Page ID for realtime routing"
     );
-    let grant = token(host, page_id, "write").or_else(|_| token(host, page_id, "read"))?;
+    // Only a refused write (403) falls back to read; other errors reach `open`'s retry.
+    let grant = token(host, page_id, "write").or_else(|error| {
+        if format!("{error:#}").contains("status 403") {
+            token(host, page_id, "read")
+        } else {
+            Err(error)
+        }
+    })?;
     let mut url = url::Url::parse(
         grant["endpoint"]
             .as_str()
@@ -255,11 +262,30 @@ impl Document {
     }
 
     /// Replaces the title and returns the change as a base64 Yjs v1 update for the room.
+    /// Only the differing middle is replaced, so a collaborator's concurrent edit merges.
     pub(crate) fn set_title(&mut self, title: &str) -> String {
         let mut txn = self.doc.transact_mut();
-        let len = self.title.len(&txn);
-        self.title.remove_range(&mut txn, 0, len);
-        self.title.insert(&mut txn, 0, title);
+        let old = self.title.get_string(&txn);
+        let same = |a: &mut dyn Iterator<Item = char>, b: &mut dyn Iterator<Item = char>| {
+            a.zip(b)
+                .take_while(|(a, b)| a == b)
+                .map(|(c, _)| c.len_utf8())
+                .sum::<usize>()
+        };
+        let prefix = same(&mut old.chars(), &mut title.chars());
+        let suffix = same(
+            &mut old[prefix..].chars().rev(),
+            &mut title[prefix..].chars().rev(),
+        );
+        let removed = old.len() - prefix - suffix;
+        if removed > 0 {
+            self.title
+                .remove_range(&mut txn, prefix as u32, removed as u32);
+        }
+        let inserted = &title[prefix..title.len() - suffix];
+        if !inserted.is_empty() {
+            self.title.insert(&mut txn, prefix as u32, inserted);
+        }
         BASE64.encode(txn.encode_update_v1())
     }
 
@@ -353,7 +379,7 @@ mod tests {
     }
 
     #[test]
-    fn a_title_edit_reaches_the_server_copy() -> Result<()> {
+    fn concurrent_title_edits_merge_without_duplicating_the_title() -> Result<()> {
         let server = Server(Doc::new());
         let first = server.update(|txn| {
             txn.get_or_insert_text("title").insert(txn, 0, "Plan");
@@ -362,14 +388,20 @@ mod tests {
         page.receive(
             &json!({"type": "sync_step_2", "committed_sequence": 0, "update": first}).to_string(),
         )?;
-        let update = BASE64.decode(page.set_title("Launch plan"))?;
+        // A collaborator types " B" before the app's " A" reaches the room.
+        server.update(|txn| txn.get_or_insert_text("title").insert(txn, 4, " B"));
+        let update = BASE64.decode(page.set_title("Plan A"))?;
+        assert_eq!(page.title(), "Plan A");
         server
             .0
             .transact_mut()
             .apply_update(Update::decode_v1(&update)?)?;
         let title = server.0.get_or_insert_text("title");
-        assert_eq!(title.get_string(&server.0.transact()), "Launch plan");
-        assert_eq!(page.title(), "Launch plan");
+        let merged = title.get_string(&server.0.transact());
+        assert!(
+            matches!(merged.as_str(), "Plan A B" | "Plan B A"),
+            "{merged}"
+        );
         Ok(())
     }
 
@@ -386,14 +418,18 @@ mod tests {
     }
 
     #[test]
-    fn connect_asks_for_a_token_with_the_original_headers() {
-        struct Grant(std::sync::Mutex<Option<Value>>);
+    fn connect_asks_for_write_then_read_with_the_original_headers() {
+        /// Refuses `write` with 403; records every request.
+        struct Grant(std::sync::Mutex<Vec<Value>>);
         impl host::Host for Grant {
             fn fetch(&self, request: &host::Request) -> Result<Value> {
                 let host::Request::Http(http) = request else {
                     panic!("unexpected local request");
                 };
-                *self.0.lock().unwrap() = Some(http.clone());
+                self.0.lock().unwrap().push(http.clone());
+                if http["body"].as_str().unwrap().contains("\"write\"") {
+                    return Ok(json!({"status": 403, "body": "{}"}));
+                }
                 // A plain endpoint off loopback is refused before any network use.
                 Ok(
                     json!({"status": 200, "body": r#"{"endpoint":"ws://example.com/ws","token":"t"}"#}),
@@ -402,16 +438,22 @@ mod tests {
         }
         let host = Grant(Default::default());
         assert!(connect(&host, "page/../x").is_err());
-        assert!(host.0.lock().unwrap().is_none());
+        assert!(host.0.lock().unwrap().is_empty());
         assert!(connect(&host, "page_1").is_err());
-        let sent = host.0.lock().unwrap().take().unwrap();
-        assert_eq!(sent["url"], "/pages/page_1/realtime-token");
-        assert_eq!(sent["headers"]["X-Pages-Realtime-Edge-Capable"], "1");
-        assert_eq!(sent["headers"]["X-OpenAI-Pages-Realtime-Host"], "ws");
-        let body: Value = serde_json::from_str(sent["body"].as_str().unwrap()).unwrap();
+        let sent = host.0.lock().unwrap();
+        let scopes: Vec<Value> = sent
+            .iter()
+            .map(|http| {
+                assert_eq!(http["url"], "/pages/page_1/realtime-token");
+                assert_eq!(http["headers"]["X-Pages-Realtime-Edge-Capable"], "1");
+                assert_eq!(http["headers"]["X-OpenAI-Pages-Realtime-Host"], "ws");
+                serde_json::from_str(http["body"].as_str().unwrap()).unwrap()
+            })
+            .collect();
         assert_eq!(
-            body,
-            json!({"requested_scope": "write", "allow_read_fallback": false})
+            scopes,
+            ["write", "read"]
+                .map(|scope| json!({"requested_scope": scope, "allow_read_fallback": false}))
         );
     }
 }
