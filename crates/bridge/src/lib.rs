@@ -23,6 +23,8 @@ mod automation;
 pub use automation::AutomationTurn;
 mod cloud;
 pub use cloud::CLOUD_ENDPOINT;
+mod room;
+pub use room::Room;
 pub mod imports;
 mod replay;
 pub mod security;
