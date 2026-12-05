@@ -2215,6 +2215,7 @@ impl Host for LocalHost {
             }
             "gh-cli-status"
             | "gh-current-user"
+            | "glab-current-user"
             | "gh-pr-search"
             | "gh-pr-detail"
             | "gh-pr-patch"

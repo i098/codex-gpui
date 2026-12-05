@@ -73,9 +73,8 @@ impl Root {
         })
     }
 
-    /// `View PR`: the branch's pull request in the `PR #n` side panel tab, as the original's
-    /// `CodeReviewPluginPullRequestTab`; a URL that is not a GitHub pull request opens in the
-    /// browser.
+    /// `View PR`: the branch's pull request in the `PR #n` (GitLab: `MR !n`) side panel tab, as
+    /// the original's `CodeReviewPluginPullRequestTab`; any other URL opens in the browser.
     pub(crate) fn open_pull_request_tab(
         &mut self,
         url: &str,
@@ -352,15 +351,16 @@ impl Root {
             page.set_availability(Availability::Checking, cx);
         });
         let generation = page.read(cx).generation;
-        let hostname = page
+        let (hostname, gitlab) = page
             .read(cx)
             .selected
             .as_ref()
-            .map_or("github.com", |selected| selected.hostname.as_str())
-            .to_owned();
+            .map_or(("github.com".to_owned(), false), |selected| {
+                (selected.hostname.clone(), selected.gitlab)
+            });
         let service = self.host.clone();
         let load = cx.background_spawn(async move {
-            let status = cfg!(target_os = "macos").then(|| {
+            let status = (cfg!(target_os = "macos") && !gitlab).then(|| {
                 service
                     .fetch(&host::Request::post(
                         "gh-cli-status",
@@ -370,7 +370,11 @@ impl Root {
             });
             let user = service
                 .fetch(&host::Request::post(
-                    "gh-current-user",
+                    if gitlab {
+                        "glab-current-user"
+                    } else {
+                        "gh-current-user"
+                    },
                     Some(json!({"hostId":"local", "hostname":hostname})),
                 ))
                 .and_then(|response| host::json_body(&response));
@@ -634,6 +638,7 @@ impl Route {
                 owner: owner.to_owned(),
                 repository: repository.to_owned(),
                 number,
+                gitlab: false,
             })
             .filter(Identity::valid);
         Some(Self::PullRequests(identity))

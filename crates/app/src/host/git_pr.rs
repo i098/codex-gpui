@@ -260,7 +260,14 @@ pub(super) fn summary(host: &super::LocalHost, params: &Value) -> Result<Value> 
                 .and_then(|info| info["default_branch"].as_str());
             return Ok(json!({"gitLab": true, "baseBranch": base}));
         }
-        return Ok(json!({"gitLab": true}));
+        // The branch's open merge request, for `View PR`; a glab failure still offers creation.
+        let mut summary = status["branch"]
+            .as_str()
+            .and_then(|branch| existing_merge_request(host, cwd, &repository, branch).ok())
+            .filter(|request| !request.is_null())
+            .unwrap_or_else(|| json!({}));
+        summary["gitLab"] = true.into();
+        return Ok(summary);
     }
     if params["creationProvider"] == true {
         return Ok(Value::Null);
