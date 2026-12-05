@@ -8,7 +8,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tungstenite::client::IntoClientRequest;
-use tungstenite::http::{HeaderValue, Request};
+use tungstenite::http::{HeaderValue, Request, Response};
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Error, HandshakeError, Message, WebSocket, client_tls_with_config};
 
@@ -31,7 +31,7 @@ const PING_INTERVAL: Duration = Duration::from_secs(10);
 const PONG_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_MESSAGE_BYTES: usize = 100 * 1024 * 1024;
 
-type Socket = WebSocket<MaybeTlsStream<HandshakeStream>>;
+pub(crate) type Socket = WebSocket<MaybeTlsStream<HandshakeStream>>;
 
 impl Bridge {
     /// Connects to a trusted durable app-server endpoint using the current ChatGPT token.
@@ -135,9 +135,33 @@ fn connect(
     token: &str,
     account_id: Option<&str>,
 ) -> Result<(Bridge, Receiver<super::Event>)> {
-    let request = handshake_request(endpoint, token, account_id)?;
+    let (socket, response) = open(handshake_request(endpoint, token, account_id)?)?;
+    ensure!(
+        response
+            .headers()
+            .get("sec-websocket-protocol")
+            .is_some_and(|value| value == "codex-app-server"),
+        "cloud app-server selected an unsupported protocol"
+    );
+    let (sink, events) = Sink::new();
+    let text_sink = sink.clone();
+    let close_sink = sink.clone();
+    let outgoing = spawn(
+        socket,
+        "codex-cloud",
+        move |text| incoming(text, &text_sink),
+        move || close_sink.close(),
+    )?;
+    let mut bridge = Bridge::new(Box::new(CloudBackend(outgoing)), sink, None, false);
+    bridge.cloud_account_id = account_id.map(str::to_owned);
+    Ok((bridge, events))
+}
+
+/// Connects `request` over TLS (plain only to loopback) and leaves the socket non-blocking.
+/// Errors never carry the request URL or headers, which may hold credentials.
+pub(crate) fn open(request: Request<()>) -> Result<(Socket, Response<Option<Vec<u8>>>)> {
     let uri = request.uri();
-    let host = uri.host().context("cloud endpoint has no host")?;
+    let host = uri.host().context("WebSocket endpoint has no host")?;
     let host = host
         .strip_prefix('[')
         .and_then(|host| host.strip_suffix(']'))
@@ -149,12 +173,12 @@ fn connect(
             .is_ok_and(|address| address.is_loopback());
     ensure!(
         secure || uri.scheme_str() == Some("ws") && loopback,
-        "cloud endpoint requires TLS or loopback"
+        "WebSocket endpoint requires TLS or loopback"
     );
     ensure!(
         uri.authority()
             .is_none_or(|authority| !authority.as_str().contains('@')),
-        "cloud endpoint must not contain credentials"
+        "WebSocket endpoint must not contain credentials"
     );
     let port = uri
         .port_u16()
@@ -167,11 +191,11 @@ fn connect(
     let mut connected = None;
     for address in (host, port)
         .to_socket_addrs()
-        .context("resolve cloud app-server")?
+        .context("resolve WebSocket endpoint")?
     {
         ensure!(
             secure || address.ip().is_loopback(),
-            "plain cloud endpoint resolved outside loopback"
+            "plain WebSocket endpoint resolved outside loopback"
         );
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
@@ -182,7 +206,7 @@ fn connect(
             break;
         }
     }
-    let stream = connected.context("connect to cloud app-server")?;
+    let stream = connected.context("connect to WebSocket endpoint")?;
     stream.set_nodelay(true)?;
     let stream = HandshakeStream {
         stream,
@@ -201,49 +225,72 @@ fn connect(
         ),
         _ => anyhow!("cloud WebSocket handshake failed"),
     })?;
-    ensure!(
-        response
-            .headers()
-            .get("sec-websocket-protocol")
-            .is_some_and(|value| value == "codex-app-server"),
-        "cloud app-server selected an unsupported protocol"
-    );
     let stream = stream_mut(&mut socket)?;
     stream.deadline = None;
     stream.stream.set_read_timeout(None)?;
     stream.stream.set_write_timeout(None)?;
     stream.stream.set_nonblocking(true)?;
+    Ok((socket, response))
+}
+
+/// Runs `socket` on its own thread: `on_text` gets each text frame, `on_close` runs once the
+/// socket ends. Dropping the returned [`Outgoing`] closes the socket.
+pub(crate) fn spawn(
+    mut socket: Socket,
+    name: &str,
+    mut on_text: impl FnMut(&str) -> Result<()> + Send + 'static,
+    on_close: impl FnOnce() + Send + 'static,
+) -> Result<Outgoing> {
     let poller = Arc::new(Poller::new()?);
     let (sender, receiver) = async_channel::unbounded();
-    let (sink, events) = Sink::new();
     let worker_poller = poller.clone();
-    let worker_sink = sink.clone();
     std::thread::Builder::new()
-        .name("codex-cloud".into())
+        .name(name.into())
         .spawn(move || {
             if let Ok(stream) = tcp(&socket) {
                 // SAFETY: The worker removes the socket before it closes or drops it.
                 let registered = unsafe { worker_poller.add(stream, Ready::readable(0)) };
                 if registered.is_ok() {
-                    let _ = run(&mut socket, &receiver, &worker_poller, &worker_sink);
+                    let _ = run(&mut socket, &receiver, &worker_poller, &mut on_text);
                     if let Ok(stream) = tcp(&socket) {
                         let _ = worker_poller.delete(stream);
                     }
                 }
             }
-            worker_sink.close();
+            on_close();
         })
-        .context("start cloud transport")?;
-    let backend = CloudBackend { sender, poller };
-    let mut bridge = Bridge::new(Box::new(backend), sink, None, false);
-    bridge.cloud_account_id = account_id.map(str::to_owned);
-    Ok((bridge, events))
+        .context("start WebSocket transport")?;
+    Ok(Outgoing { sender, poller })
 }
 
-struct CloudBackend {
+/// The sending half of a [`spawn`]ed socket.
+pub(crate) struct Outgoing {
     sender: Sender<String>,
     poller: Arc<Poller>,
 }
+
+impl Outgoing {
+    /// Queues one text frame; fails once the socket has closed.
+    pub(crate) fn send(&self, text: String) -> Result<()> {
+        self.sender
+            .try_send(text)
+            .map_err(|_| anyhow!("WebSocket closed"))?;
+        if self.poller.notify().is_err() {
+            self.sender.close();
+            bail!("WebSocket transport notification failed");
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Outgoing {
+    fn drop(&mut self) {
+        self.sender.close();
+        let _ = self.poller.notify();
+    }
+}
+
+struct CloudBackend(Outgoing);
 
 fn normalize_request(message: &mut Value) {
     let method = message["method"].as_str().unwrap_or_default();
@@ -280,22 +327,9 @@ fn normalize_request(message: &mut Value) {
 impl Backend for CloudBackend {
     fn send(&mut self, mut message: Value) -> Result<()> {
         normalize_request(&mut message);
-        let message = serde_json::to_string(&message)?;
-        self.sender
-            .try_send(message)
-            .map_err(|_| anyhow!("cloud app-server closed"))?;
-        if self.poller.notify().is_err() {
-            self.sender.close();
-            bail!("cloud transport notification failed");
-        }
-        Ok(())
-    }
-}
-
-impl Drop for CloudBackend {
-    fn drop(&mut self) {
-        self.sender.close();
-        let _ = self.poller.notify();
+        self.0
+            .send(serde_json::to_string(&message)?)
+            .map_err(|_| anyhow!("cloud app-server closed"))
     }
 }
 
@@ -303,7 +337,7 @@ fn run(
     socket: &mut Socket,
     outgoing: &Receiver<String>,
     poller: &Poller,
-    sink: &Sink,
+    on_text: &mut impl FnMut(&str) -> Result<()>,
 ) -> Result<()> {
     let mut events = Events::new();
     let mut last_ping = Instant::now();
@@ -330,8 +364,8 @@ fn run(
         }
         loop {
             match socket.read() {
-                Ok(Message::Text(text)) => incoming(&text, sink)?,
-                Ok(Message::Binary(bytes)) => incoming(std::str::from_utf8(&bytes)?, sink)?,
+                Ok(Message::Text(text)) => on_text(&text)?,
+                Ok(Message::Binary(bytes)) => on_text(std::str::from_utf8(&bytes)?)?,
                 Ok(Message::Pong(_)) => last_pong = Instant::now(),
                 Ok(Message::Close(_)) => {
                     let _ = socket.flush();
@@ -345,7 +379,7 @@ fn run(
         let now = Instant::now();
         ensure!(
             now.duration_since(last_pong) < PONG_TIMEOUT,
-            "cloud app-server pong timeout"
+            "WebSocket pong timeout"
         );
         if !write_blocked && now.duration_since(last_ping) >= PING_INTERVAL {
             last_ping = now;
@@ -413,7 +447,7 @@ fn tcp(socket: &Socket) -> Result<&TcpStream> {
     }
 }
 
-struct HandshakeStream {
+pub(crate) struct HandshakeStream {
     stream: TcpStream,
     deadline: Option<Instant>,
 }

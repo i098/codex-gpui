@@ -3,6 +3,7 @@ use gpui::Div;
 use ui::screens::space::{self, Retry, Space, SpacePage, Spaces, library::Action};
 
 mod library;
+mod realtime;
 
 /// The original's `space-list-v2` query reads at most this many pages (`FDr`).
 const MAX_PAGES: usize = 20;
