@@ -1949,7 +1949,10 @@ impl Page {
                     .gap(px(8.))
                     .child(text(status, 14., 20., 430., t.text))
                     .when_some(
-                        state_action(detail).filter(|_| self.panel),
+                        // The original's GitLab connector offers no draft or reopen call.
+                        state_action(detail).filter(|_| {
+                            self.panel && !self.selected.as_ref().is_some_and(|pr| pr.gitlab)
+                        }),
                         |d, (action, label)| {
                             d.child(
                                 self.button("pull-request-state", label, cx)
@@ -2880,6 +2883,7 @@ mod tests {
                         owner: "owner".into(),
                         repository: "repo".into(),
                         number: 2,
+                        gitlab: false,
                     }),
                     cx,
                 );
@@ -2978,6 +2982,7 @@ mod tests {
                     owner: "owner".into(),
                     repository: "repository".into(),
                     number: 1,
+                    gitlab: false,
                 };
                 page.select(Some(selected), cx);
                 page.mount_pane_width(viewport, px(0.));
@@ -3027,6 +3032,7 @@ mod tests {
                         owner: "owner".into(),
                         repository: "repository".into(),
                         number: 1,
+                        gitlab: false,
                     }),
                     cx,
                 );

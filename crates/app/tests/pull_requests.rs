@@ -232,6 +232,7 @@ fn chat_starts_a_linked_pull_request_chat_and_reopens_it() -> Result<()> {
         owner: "i098".into(),
         repository: "codex-gpui".into(),
         number: 380,
+        gitlab: false,
     };
     let select = |fx: &mut Fx, identity: Option<Identity>| -> Result<()> {
         page.update(&mut fx.cx, |_, cx| cx.emit(Event::Select(identity)));

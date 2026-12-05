@@ -12,45 +12,75 @@ pub struct Account {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Identity {
     pub hostname: String,
+    /// The GitLab group path (`group/subgroup`) when `gitlab`, else the GitHub owner.
     pub owner: String,
     pub repository: String,
     pub number: u64,
+    /// A GitLab merge request rather than a GitHub pull request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gitlab: bool,
 }
 
 impl Identity {
     pub fn url(&self) -> String {
+        let kind = if self.gitlab {
+            "-/merge_requests"
+        } else {
+            "pull"
+        };
         format!(
-            "https://{}/{}/{}/pull/{}",
+            "https://{}/{}/{}/{kind}/{}",
             self.hostname, self.owner, self.repository, self.number
         )
+    }
+
+    /// The side panel tab title: the original's `MR !{number}` or `PR #{number}`.
+    pub fn label(&self) -> String {
+        if self.gitlab {
+            format!("MR !{}", self.number)
+        } else {
+            format!("PR #{}", self.number)
+        }
     }
 
     pub fn valid(&self) -> bool {
         self.number > 0
             && self.number <= 9_007_199_254_740_991
             && valid_component(&self.hostname)
-            && valid_component(&self.owner)
+            && if self.gitlab {
+                self.owner.split('/').all(valid_component)
+            } else {
+                valid_component(&self.owner)
+            }
             && valid_component(&self.repository)
     }
 
     /// Parses `https://{hostname}/{owner}/{repository}/pull/{number}`, as `gh pr view` reports
-    /// it; a trailing path, query or fragment is ignored.
+    /// it, or a GitLab `https://{hostname}/{group path}/{project}/-/merge_requests/{number}`; a
+    /// trailing path, query or fragment is ignored.
     pub fn from_url(url: &str) -> Option<Self> {
-        let mut parts = url.strip_prefix("https://")?.split(['/', '?', '#']);
-        let (hostname, owner, repository, pull, number) = (
-            parts.next()?,
-            parts.next()?,
-            parts.next()?,
-            parts.next()?,
-            parts.next()?,
-        );
+        let rest = url.strip_prefix("https://")?.split(['?', '#']).next()?;
+        let (hostname, path) = rest.split_once('/')?;
+        let (owner, repository, number, gitlab) =
+            if let Some((project, number)) = path.split_once("/-/merge_requests/") {
+                let (owner, repository) = project.rsplit_once('/')?;
+                (owner, repository, number, true)
+            } else {
+                let mut parts = path.splitn(4, '/');
+                let (owner, repository, pull) = (parts.next()?, parts.next()?, parts.next()?);
+                if pull != "pull" {
+                    return None;
+                }
+                (owner, repository, parts.next()?, false)
+            };
         let identity = Self {
             hostname: hostname.to_lowercase(),
             owner: owner.to_owned(),
             repository: repository.to_owned(),
-            number: number.parse().ok()?,
+            number: number.split('/').next()?.parse().ok()?,
+            gitlab,
         };
-        (pull == "pull" && identity.valid()).then_some(identity)
+        identity.valid().then_some(identity)
     }
 }
 
@@ -455,14 +485,37 @@ mod tests {
                 owner: "i098".into(),
                 repository: "codex-gpui".into(),
                 number: 935,
+                gitlab: false,
             })
         );
+        let identity = Identity::from_url(
+            "https://gitlab.com/Group/sub/project/-/merge_requests/12/diffs?view=inline",
+        );
+        assert_eq!(
+            identity,
+            Some(Identity {
+                hostname: "gitlab.com".into(),
+                owner: "Group/sub".into(),
+                repository: "project".into(),
+                number: 12,
+                gitlab: true,
+            })
+        );
+        let identity = identity.unwrap();
+        assert_eq!(
+            identity.url(),
+            "https://gitlab.com/Group/sub/project/-/merge_requests/12"
+        );
+        assert_eq!(identity.label(), "MR !12");
         for url in [
             "https://github.com/i098/codex-gpui/issues/935",
             "https://github.com/i098/codex-gpui/pull/0",
             "https://github.com/i098/../pull/3",
             "http://github.com/i098/codex-gpui/pull/3",
             "https://github.com/i098/codex-gpui/pull/",
+            "https://gitlab.com/group/../project/-/merge_requests/3",
+            "https://gitlab.com/project/-/merge_requests/3",
+            "https://gitlab.com/group/project/-/merge_requests/0",
         ] {
             assert_eq!(Identity::from_url(url), None, "{url}");
         }
@@ -476,6 +529,7 @@ mod tests {
                 owner: "owner".into(),
                 repository: "repo".into(),
                 number: 1,
+                gitlab: false,
             },
             title: "Review".into(),
             state: "open".into(),

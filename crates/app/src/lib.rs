@@ -2491,10 +2491,7 @@ impl Root {
                 if this.thread.as_ref() == Some(&thread) && Arc::ptr_eq(&host, &this.host) {
                     thread.update(cx, |view, cx| {
                         view.set_gitlab(pr.as_ref().is_some_and(|pr| pr["gitLab"] == true), cx);
-                        view.set_pull_request(
-                            pr.filter(|pr| !pr.is_null() && pr["gitLab"] != true),
-                            cx,
-                        );
+                        view.set_pull_request(pr.filter(|pr| pr["url"].is_string()), cx);
                     });
                 }
             })
@@ -3884,7 +3881,7 @@ impl Root {
         new_tab: bool,
         subagents: bool,
         automation: Option<&SharedString>,
-        pull_request: Option<u64>,
+        pull_request: Option<&str>,
         cx: &App,
     ) -> Option<Tab> {
         match side {
@@ -3973,9 +3970,9 @@ impl Root {
                 label: title.clone(),
                 detail: None,
             }),
-            SidePanel::PullRequest => pull_request.map(|number| Tab {
+            SidePanel::PullRequest => pull_request.map(|label| Tab {
                 icon: "pull-request-status",
-                label: format!("PR #{number}").into(),
+                label: label.to_owned().into(),
                 detail: None,
             }),
         }
@@ -4000,7 +3997,7 @@ impl Root {
         let pull_request = self
             .pull_request_tab
             .as_ref()
-            .and_then(|page| Some(page.read(cx).selected.as_ref()?.number));
+            .and_then(|page| Some(page.read(cx).selected.as_ref()?.label()));
         #[cfg(target_os = "macos")]
         let artifact_sessions = &self.artifact_sessions;
         let tab = |side: &SidePanel| {
@@ -4029,7 +4026,7 @@ impl Root {
                 new_tab,
                 subagents,
                 automation,
-                pull_request,
+                pull_request.as_deref(),
                 cx,
             )
         };

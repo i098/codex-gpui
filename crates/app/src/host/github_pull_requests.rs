@@ -247,6 +247,21 @@ pub(super) fn fetch(host: &super::LocalHost, endpoint: &str, params: &Value) -> 
                 Err(error) => Ok(json!({"status": "error", "error": error.to_string()})),
             }
         }
+        "glab-current-user" => {
+            let hostname = params["hostname"].as_str().unwrap_or("gitlab.com");
+            ensure!(valid_component(hostname), "Invalid GitLab hostname");
+            match glab_api(host, hostname, "user") {
+                Ok(user) => {
+                    let login = user["username"]
+                        .as_str()
+                        .context("Unexpected GitLab CLI response")?;
+                    Ok(
+                        json!({"status": "success", "account": {"hostId": "local", "hostname": hostname.to_lowercase(), "login": login.to_lowercase()}, "login": login, "avatarUrl": user["avatar_url"]}),
+                    )
+                }
+                Err(error) => Ok(json!({"status": "error", "error": format!("{error:#}")})),
+            }
+        }
         "gh-pr-search" => search(host, params),
         "gh-pr-detail" => detail(host, params),
         "gh-pr-patch" => patch(host, params),
@@ -409,6 +424,19 @@ fn chat_key(params: &Value) -> Result<String> {
 
 fn detail(host: &super::LocalHost, params: &Value) -> Result<Value> {
     let (account, identity) = request_identity(params)?;
+    if identity.gitlab {
+        let project = format!("{}/{}", identity.owner, identity.repository).replace('/', "%2F");
+        let request = glab_api(
+            host,
+            &account.hostname,
+            &format!("projects/{project}/merge_requests/{}", identity.number),
+        )?;
+        ensure!(
+            request["iid"] == identity.number,
+            "The selected GitLab merge request changed"
+        );
+        return Ok(merge_request_detail(&request));
+    }
     let response = graphql(
         host,
         &account.hostname,
@@ -426,6 +454,58 @@ fn detail(host: &super::LocalHost, params: &Value) -> Result<Value> {
     let mut request = request.clone();
     request["ciStatus"] = ci(&request["statusCheckRollup"]).into();
     Ok(request)
+}
+
+/// `glab api {path}` on `hostname`, through the same app-server spawn as merge request creation.
+fn glab_api(host: &super::LocalHost, hostname: &str, path: &str) -> Result<Value> {
+    let output = super::git_pr::repository_command(
+        host,
+        &host.home,
+        &[
+            "glab".into(),
+            "api".into(),
+            format!("--hostname={hostname}"),
+            path.into(),
+        ],
+    )?;
+    serde_json::from_str(&output).context("Failed to parse GitLab CLI response")
+}
+
+/// A GitLab merge request in the `gh-pr-detail` shape the tab's Summary reads.
+fn merge_request_detail(request: &Value) -> Value {
+    let state = match request["state"].as_str() {
+        Some("opened") => "OPEN",
+        Some("merged") => "MERGED",
+        _ => "CLOSED",
+    };
+    let ci = match request["head_pipeline"]["status"].as_str() {
+        None => "none",
+        Some("success") => "passing",
+        Some("failed" | "canceled") => "failing",
+        Some(_) => "pending",
+    };
+    let reviewers: Vec<Value> = request["reviewers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|reviewer| json!({"requestedReviewer": {"login": reviewer["username"]}}))
+        .collect();
+    json!({
+        "number": request["iid"],
+        "url": request["web_url"],
+        "title": request["title"],
+        "body": request["description"],
+        "state": state,
+        "isDraft": request["draft"],
+        "headRefName": request["source_branch"],
+        "baseRefName": request["target_branch"],
+        "author": {"login": request["author"]["username"], "avatarUrl": request["author"]["avatar_url"]},
+        "createdAt": request["created_at"],
+        "ciStatus": ci,
+        // One authorless review carries the note count, so the Summary counts comments.
+        "latestReviews": {"nodes": [{"author": {}, "comments": {"totalCount": request["user_notes_count"]}}], "pageInfo": {"hasNextPage": false}},
+        "reviewRequests": {"nodes": reviewers, "pageInfo": {"hasNextPage": false}},
+    })
 }
 
 fn verify_viewer(response: &Value, account: &Account) -> Result<()> {
@@ -591,6 +671,23 @@ mod tests {
         let account = account(&params).unwrap();
         assert!(verify_viewer(&json!({"data":{"viewer":{"login":"bob"}}}), &account).is_err());
         assert!(verify_viewer(&json!({"data":{"viewer":{"login":"ALICE"}}}), &account).is_ok());
+    }
+
+    #[test]
+    fn merge_request_maps_to_the_summary_fields() {
+        let detail = merge_request_detail(&json!({
+            "iid": 7, "web_url": "https://gitlab.com/g/p/-/merge_requests/7", "title": "Fix",
+            "description": "Body", "state": "opened", "draft": true, "source_branch": "fix",
+            "target_branch": "main", "author": {"username": "Alice", "avatar_url": null},
+            "created_at": "2026-12-01T00:00:00Z", "head_pipeline": {"status": "failed"},
+            "reviewers": [{"username": "bob"}], "user_notes_count": 3,
+        }));
+        assert_eq!(detail["state"], "OPEN");
+        assert_eq!(detail["isDraft"], true);
+        assert_eq!(detail["ciStatus"], "failing");
+        assert_eq!(detail["headRefName"], "fix");
+        let reviews = ui::screens::pull_requests::model::review_summary(&detail).unwrap();
+        assert_eq!((reviews.names, reviews.comments), (vec!["bob"], 3));
     }
 
     #[test]
