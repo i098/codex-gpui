@@ -303,6 +303,7 @@ dependencies = [
  "ui",
  "ureq",
  "url",
+ "uuid",
  "vt100",
  "yrs",
 ]

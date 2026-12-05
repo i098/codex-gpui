@@ -1,6 +1,6 @@
 //! A Page opened from the Space landing, as the original's row opens `/space/{page_id}`:
-//! its title and Markdown blocks, read-only. The app keeps it live from the Page's
-//! realtime room while it stays open.
+//! its title and Markdown blocks. The app keeps it live from the Page's realtime room while
+//! it stays open; with `write` access the title is editable.
 
 use super::{SpacePage, button};
 use crate::{icon::icon, text};
@@ -11,7 +11,7 @@ use theme::ActiveTheme as _;
 #[derive(Clone, Debug)]
 pub struct OpenPage(pub String);
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub enum Content {
     #[default]
     Loading,
@@ -19,12 +19,14 @@ pub enum Content {
     Ready {
         title: String,
         blocks: Vec<String>,
+        /// Takes each new title when the room granted `write`.
+        edit: Option<async_channel::Sender<String>>,
     },
     Failed,
 }
 
 /// The open Page.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Document {
     pub id: String,
     /// The list row's title until the room syncs.
@@ -58,14 +60,49 @@ impl SpacePage {
             title,
             content: Content::Loading,
         });
+        self.title_field
+            .update(cx, |field, cx| field.set_text("", cx));
         cx.emit(OpenPage(id));
         cx.notify();
     }
 
     /// Shows `content` when Page `id` is still the open one.
     pub fn set_document(&mut self, id: &str, content: Content, cx: &mut Context<Self>) {
-        if let Some(document) = self.document.as_mut().filter(|d| d.id == id) {
-            document.content = content;
+        let Some(document) = self.document.as_mut().filter(|d| d.id == id) else {
+            return;
+        };
+        let shown = match &document.content {
+            Content::Ready { title, .. } => title.as_str(),
+            _ => "",
+        };
+        // A title the user is typing stays; an untouched field follows the room.
+        let follow = self.title_field.read(cx).field_text() == shown;
+        document.content = content;
+        if let (true, Content::Ready { title, .. }) = (follow, &document.content) {
+            let title = title.clone();
+            self.title_field
+                .update(cx, |field, cx| field.set_text(&title, cx));
+        }
+        cx.notify();
+    }
+
+    /// Sends the title field's text to the room when it differs from the synced title.
+    pub(super) fn title_edited(&mut self, cx: &mut Context<Self>) {
+        let text = self.title_field.read(cx).field_text().to_owned();
+        let Some(Document {
+            content:
+                Content::Ready {
+                    title,
+                    edit: Some(edit),
+                    ..
+                },
+            ..
+        }) = self.document.as_mut()
+        else {
+            return;
+        };
+        if *title != text && edit.try_send(text.clone()).is_ok() {
+            *title = text;
             cx.notify();
         }
     }
@@ -98,7 +135,12 @@ impl SpacePage {
                 |page, _, cx| page.close_document(cx),
             ))
             .child(icon("chevron-right", 16., t.text_tertiary))
-            .child(text(document.title(), 24., 28.8, 500., t.text).truncate())
+            .child(match &document.content {
+                Content::Ready { edit: Some(_), .. } => {
+                    div().flex_1().min_w_0().child(self.title_field.clone())
+                }
+                _ => text(document.title(), 24., 28.8, 500., t.text).truncate(),
+            })
     }
 
     pub(super) fn document_body(

@@ -10,7 +10,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use yrs::updates::decoder::Decode as _;
 use yrs::{
-    Array as _, ArrayRef, GetString as _, Map as _, MapRef, Out, TextRef, Transact as _, Update,
+    Array as _, ArrayRef, GetString as _, Map as _, MapRef, Out, Text as _, TextRef, Transact as _,
+    Update,
 };
 
 /// One top-level block: the original stores each as Markdown under its `kind`.
@@ -25,10 +26,12 @@ pub(crate) struct Block {
 pub(crate) struct Connection {
     pub room: bridge::Room,
     pub frames: async_channel::Receiver<String>,
+    /// The token's `granted_scope` is `write`.
+    pub writable: bool,
 }
 
-/// Asks for a `read` token, opens the room and sends `sync_step_1`. Blocks: call off the UI
-/// thread. Editing (#1722) asks for `write`.
+/// Asks for a `write` token, else a `read` one, opens the room and sends `sync_step_1`.
+/// Blocks: call off the UI thread.
 pub(crate) fn connect(host: &dyn host::Host, page_id: &str) -> Result<Connection> {
     // The original's `Bt`: the room is routed by the Page ID through the subprotocol.
     ensure!(
@@ -38,17 +41,7 @@ pub(crate) fn connect(host: &dyn host::Host, page_id: &str) -> Result<Connection
                 .all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b)),
         "invalid Page ID for realtime routing"
     );
-    let mut request = super::request(
-        "POST",
-        &format!("/pages/{page_id}/realtime-token"),
-        Some(json!({"requested_scope": "read"})),
-    );
-    let host::Request::Http(http) = &mut request else {
-        unreachable!("space requests are HTTP");
-    };
-    http["headers"]["X-Pages-Realtime-Edge-Capable"] = "1".into();
-    http["headers"]["X-OpenAI-Pages-Realtime-Host"] = "ws".into();
-    let grant = host::json_body(&host.fetch(&request)?)?;
+    let grant = token(host, page_id, "write").or_else(|_| token(host, page_id, "read"))?;
     let mut url = url::Url::parse(
         grant["endpoint"]
             .as_str()
@@ -69,7 +62,26 @@ pub(crate) fn connect(host: &dyn host::Host, page_id: &str) -> Result<Connection
     let (room, frames) =
         bridge::Room::connect(url.as_str(), &format!("pages-realtime-room.{page_id}"))?;
     room.send(json!({"type": "sync_step_1", "state_vector": "AA=="}).to_string())?;
-    Ok(Connection { room, frames })
+    Ok(Connection {
+        room,
+        frames,
+        writable: grant["granted_scope"] == "write",
+    })
+}
+
+/// `POST /pages/{id}/realtime-token` with the original's body and edge headers.
+fn token(host: &dyn host::Host, page_id: &str, scope: &str) -> Result<Value> {
+    let mut request = super::request(
+        "POST",
+        &format!("/pages/{page_id}/realtime-token"),
+        Some(json!({"requested_scope": scope, "allow_read_fallback": false})),
+    );
+    let host::Request::Http(http) = &mut request else {
+        unreachable!("space requests are HTTP");
+    };
+    http["headers"]["X-Pages-Realtime-Edge-Capable"] = "1".into();
+    http["headers"]["X-OpenAI-Pages-Realtime-Host"] = "ws".into();
+    host::json_body(&host.fetch(&request)?)
 }
 
 /// Shows Page `id` in the Space screen from its room, live while it stays the open Page.
@@ -89,14 +101,17 @@ pub(super) fn open(root: &Root, page: Entity<SpacePage>, id: String, cx: &mut Co
             page.update(cx, |page, cx| page.set_document(&id, content, cx))
                 .ok();
         };
+        // Held here so the channel never closes while the room runs.
+        let (edit, edits) = async_channel::unbounded::<String>();
         loop {
             let (host, page_id) = (host.clone(), id.clone());
             let connection = cx
                 .background_spawn(async move { connect(&*host, &page_id) })
                 .await;
             let Connection {
-                room: _room,
+                room,
                 frames,
+                writable,
             } = match connection {
                 Ok(connection) => connection,
                 Err(error) => {
@@ -106,25 +121,54 @@ pub(super) fn open(root: &Root, page: Entity<SpacePage>, id: String, cx: &mut Co
             };
             let mut document = Document::default();
             let error = loop {
+                enum Next {
+                    Frame(Result<String, async_channel::RecvError>),
+                    Title(String),
+                    Tick,
+                }
                 let tick = cx.background_executor().timer(Duration::from_secs(1));
-                let frame = futures_lite::future::or(async { Some(frames.recv().await) }, async {
-                    tick.await;
-                    None
-                })
+                let next = futures_lite::future::or(
+                    futures_lite::future::or(async { Next::Frame(frames.recv().await) }, async {
+                        edits.recv().await.map_or(Next::Tick, Next::Title)
+                    }),
+                    async {
+                        tick.await;
+                        Next::Tick
+                    },
+                )
                 .await;
                 if !is_open(cx) {
                     return;
                 }
-                match frame.map(|frame| document.receive(&frame?)) {
-                    None | Some(Ok(false)) => {}
-                    Some(Ok(true)) => show(
+                let received = match next {
+                    Next::Tick => Ok(false),
+                    Next::Frame(frame) => frame
+                        .map_err(anyhow::Error::from)
+                        .and_then(|frame| document.receive(&frame)),
+                    // The original sends each local change as a `document_update`.
+                    Next::Title(title) if writable && document.sequence.is_some() => room
+                        .send(
+                            json!({
+                                "type": "document_update",
+                                "client_update_id": uuid::Uuid::new_v4().to_string(),
+                                "update": document.set_title(&title),
+                            })
+                            .to_string(),
+                        )
+                        .map(|()| false),
+                    Next::Title(_) => Ok(false),
+                };
+                match received {
+                    Ok(false) => {}
+                    Ok(true) => show(
                         Content::Ready {
                             title: document.title(),
                             blocks: document.blocks().into_iter().map(|b| b.markdown).collect(),
+                            edit: writable.then(|| edit.clone()),
                         },
                         cx,
                     ),
-                    Some(Err(error)) => break error,
+                    Err(error) => break error,
                 }
             };
             if error.to_string() != "resync_required" {
@@ -210,6 +254,15 @@ impl Document {
         self.title.get_string(&self.doc.transact())
     }
 
+    /// Replaces the title and returns the change as a base64 Yjs v1 update for the room.
+    pub(crate) fn set_title(&mut self, title: &str) -> String {
+        let mut txn = self.doc.transact_mut();
+        let len = self.title.len(&txn);
+        self.title.remove_range(&mut txn, 0, len);
+        self.title.insert(&mut txn, 0, title);
+        BASE64.encode(txn.encode_update_v1())
+    }
+
     /// The blocks in `topLevelBlockIds` order; ids with no block map are skipped.
     pub(crate) fn blocks(&self) -> Vec<Block> {
         let txn = self.doc.transact();
@@ -242,7 +295,7 @@ fn sequence(value: &Value) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use yrs::{Doc, MapPrelim, ReadTxn as _, StateVector, Text as _, TextPrelim, WriteTxn as _};
+    use yrs::{Doc, MapPrelim, ReadTxn as _, StateVector, TextPrelim, WriteTxn as _};
 
     /// A server-side copy of a Page, built the way the original's `Ugr` adds a block.
     struct Server(Doc);
@@ -300,6 +353,27 @@ mod tests {
     }
 
     #[test]
+    fn a_title_edit_reaches_the_server_copy() -> Result<()> {
+        let server = Server(Doc::new());
+        let first = server.update(|txn| {
+            txn.get_or_insert_text("title").insert(txn, 0, "Plan");
+        });
+        let mut page = Document::default();
+        page.receive(
+            &json!({"type": "sync_step_2", "committed_sequence": 0, "update": first}).to_string(),
+        )?;
+        let update = BASE64.decode(page.set_title("Launch plan"))?;
+        server
+            .0
+            .transact_mut()
+            .apply_update(Update::decode_v1(&update)?)?;
+        let title = server.0.get_or_insert_text("title");
+        assert_eq!(title.get_string(&server.0.transact()), "Launch plan");
+        assert_eq!(page.title(), "Launch plan");
+        Ok(())
+    }
+
+    #[test]
     fn rejects_another_document_type_and_error_frames() {
         let mut page = Document::default();
         let sync = json!({"type": "sync_step_2", "document_type": "granola_workbook",
@@ -335,6 +409,9 @@ mod tests {
         assert_eq!(sent["headers"]["X-Pages-Realtime-Edge-Capable"], "1");
         assert_eq!(sent["headers"]["X-OpenAI-Pages-Realtime-Host"], "ws");
         let body: Value = serde_json::from_str(sent["body"].as_str().unwrap()).unwrap();
-        assert_eq!(body, json!({"requested_scope": "read"}));
+        assert_eq!(
+            body,
+            json!({"requested_scope": "write", "allow_read_fallback": false})
+        );
     }
 }

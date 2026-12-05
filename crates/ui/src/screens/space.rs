@@ -135,6 +135,8 @@ pub struct SpacePage {
     pub library: Option<library::Library>,
     /// A Page row's Page replaces the landing while it is `Some`.
     pub document: Option<document::Document>,
+    /// The open Page's title when the room granted `write`.
+    title_field: Entity<Composer>,
     confirmation: Option<Entity<Confirmation>>,
     focus: FocusHandle,
 }
@@ -238,6 +240,12 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
             Composer::embedded_field("Search spaces and content", "", px(13.), px(18.), cx)
         });
         cx.observe(&query, |_, _, cx| cx.notify()).detach();
+        let title_field =
+            cx.new(|cx| Composer::embedded_field("Untitled", "", px(24.), px(28.8), cx));
+        cx.observe(&title_field, |page: &mut SpacePage, _, cx| {
+            page.title_edited(cx)
+        })
+        .detach();
         SpacePage {
             spaces: Spaces::Loading,
             pages: Pages::Loading,
@@ -246,6 +254,7 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
             query,
             library: None,
             document: None,
+            title_field,
             confirmation: None,
             focus: cx.focus_handle(),
         }
