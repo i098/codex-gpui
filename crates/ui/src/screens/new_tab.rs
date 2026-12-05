@@ -1,5 +1,6 @@
 //! The side panel's `New tab` page (the original's `thread-side-panel-new-tab`): `Tools`
-//! that open a tab, and `Recents`, the workspace's recently opened files.
+//! that open a tab, `Recents`, the workspace's recently opened files, and `Suggested`, the
+//! chat's output artifacts.
 
 use crate::{
     icon::icon,
@@ -16,6 +17,87 @@ use gpui::{
     Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 use theme::{ActiveTheme as _, Theme};
+
+/// The original's `Suggested` cap (`loadArtifactSuggestions` keeps 24).
+pub const SUGGESTED: usize = 24;
+
+/// The chat's output artifacts as absolute paths, newest turn first: saved generated images
+/// and the links in a completed turn's answer to documents (the original's turn artifacts).
+/// shortcut: no output citations or websites; add them when the app parses those.
+pub fn output_artifacts(turns: &[bridge::types::Turn], cwd: &str) -> Vec<String> {
+    use bridge::types::{ThreadItem, TurnStatus};
+    use pulldown_cmark::{Event, Parser, Tag};
+    let root = std::path::Path::new(cwd);
+    let mut paths: Vec<String> = Vec::new();
+    for turn in turns.iter().rev() {
+        let images = turn.items.iter().filter_map(|item| match item {
+            ThreadItem::ImageGeneration {
+                saved_path: Some(path),
+                ..
+            } => Some(path.clone()),
+            _ => None,
+        });
+        let answer = turn
+            .items
+            .iter()
+            .rev()
+            .find_map(|item| match item {
+                ThreadItem::AgentMessage { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .filter(|_| turn.status == TurnStatus::Completed)
+            .unwrap_or_default();
+        let documents = Parser::new(answer)
+            .filter_map(|event| match event {
+                Event::Start(Tag::Link { dest_url, .. }) if !dest_url.contains("://") => {
+                    // `path:12` cites a line.
+                    let dest = dest_url
+                        .rsplit_once(':')
+                        .filter(|(_, line)| line.parse::<u32>().is_ok())
+                        .map_or(&*dest_url, |(path, _)| path);
+                    let ext = std::path::Path::new(dest).extension()?.to_str()?;
+                    ["docx", "pdf", "tex", "pptx", "xlsx"]
+                        .contains(&ext.to_ascii_lowercase().as_str())
+                        .then(|| dest.to_owned())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        for path in images.chain(documents) {
+            let path = root.join(path);
+            // The original leaves out the agent's scratch folders.
+            if [".codex_scratch", "work"]
+                .iter()
+                .any(|dir| path.starts_with(root.join(dir)))
+            {
+                continue;
+            }
+            // `join` uses `\` on Windows; keep one separator on every platform.
+            let path = path.to_string_lossy().replace('\\', "/");
+            if !paths.contains(&path) {
+                paths.push(path);
+            }
+        }
+    }
+    paths
+}
+
+/// A `Suggested` row's icon and the original's `threadWorkspace.newTab.artifact.fileType`.
+fn file_type(path: &str) -> (&'static str, &'static str) {
+    let ext = std::path::Path::new(path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "pdf" => ("summary-create-document", "PDF"),
+        "docx" | "tex" => ("summary-create-document", "Document"),
+        "pptx" => ("summary-create-presentation", "Presentation"),
+        "xlsx" => ("summary-create-spreadsheet", "Spreadsheet"),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" => ("diff-file-image", "Image"),
+        _ => ("side-tab-file", "File"),
+    }
+}
 
 /// What a row of the page opens; the app replaces the `New tab` tab with it.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +120,8 @@ pub struct NewTabPage {
     /// The original hides `Terminal options` while the bottom terminal is open.
     bottom_open: bool,
     recents: Vec<String>,
+    /// The chat's output artifacts that exist, absolute ([`output_artifacts`]).
+    suggested: Vec<String>,
     /// The page's content box: the original's `@container`, two columns from `@md`.
     width: Pixels,
     options: Bounds<Pixels>,
@@ -52,11 +136,17 @@ const PADDING: f32 = 20.;
 const TWO_COLUMNS: f32 = 448.;
 
 impl NewTabPage {
-    pub fn new(changes: bool, bottom_open: bool, recents: Vec<String>) -> Self {
+    pub fn new(
+        changes: bool,
+        bottom_open: bool,
+        recents: Vec<String>,
+        suggested: Vec<String>,
+    ) -> Self {
         Self {
             changes,
             bottom_open,
             recents,
+            suggested,
             width: px(0.),
             options: Bounds::default(),
             menu: None,
@@ -117,6 +207,52 @@ impl NewTabPage {
                     .child(icon(glyph, 16., t.text_secondary).flex_none())
                     .child(text(label, 13., 18.5714, 400., t.text).flex_1().truncate())
                     .children(chip),
+            )
+    }
+
+    /// The original's `Suggested` row: a `h-9 w-11` icon, then the name over its file type.
+    fn suggestion(&self, ix: usize, path: &str, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = cx.theme();
+        let (glyph, kind) = file_type(path);
+        let name = std::path::Path::new(path).file_name().map_or_else(
+            || path.to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        let pick = NewTabPick::File(path.to_owned());
+        div()
+            .id(("new-tab-suggested", ix))
+            .role(gpui::Role::Button)
+            .aria_label(SharedString::from(name.clone()))
+            .w_full()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .px(px(12.))
+            .py(px(8.))
+            .rounded(Theme::RADIUS_LG)
+            .cursor_pointer()
+            .hover(|s| s.bg(t.ghost_hover))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(pick.clone())))
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(36.))
+                    .w(px(44.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icon(glyph, 16., t.text_secondary)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .child(text(name, 13., 20., 400., t.text).truncate())
+                    .child(text(kind, 11., 16., 400., t.text_tertiary).truncate()),
             )
     }
 
@@ -280,6 +416,22 @@ impl Render for NewTabPage {
                     .child(section(Self::heading("Tools", cx), tools))
                     .when(!recents.is_empty(), |d| {
                         d.child(section(Self::heading("Recents", cx), recents))
+                    })
+                    .when(!self.suggested.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(12.))
+                                .child(text("Suggested", 13., 18.5714, 500., t.text_secondary))
+                                .children(self.suggested.iter().enumerate().map(|(ix, path)| {
+                                    // `divide-y divide-border-subtle`
+                                    div()
+                                        .when(ix > 0, |d| d.border_t_1())
+                                        .border_color(t.border_subtle)
+                                        .child(self.suggestion(ix, path, cx))
+                                })),
+                        )
                     }),
             )
             .children(self.menu.as_ref().map(|menu| {
@@ -295,5 +447,32 @@ impl Render for NewTabPage {
                     cx,
                 )
             }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::output_artifacts;
+
+    #[test]
+    fn output_artifacts_list_new_turns_first_and_skip_sources() {
+        let turns: Vec<bridge::types::Turn> = serde_json::from_value(serde_json::json!([
+            {"id": "1", "status": "completed", "items": [
+                {"type": "agentMessage", "id": "a", "text": "[Report](report.pdf) and [deck](/abs/deck.pptx)"}
+            ]},
+            {"id": "2", "status": "completed", "items": [
+                {"type": "imageGeneration", "id": "i", "status": "completed", "savedPath": "/abs/cat.png"},
+                {"type": "agentMessage", "id": "b", "text": "Earlier draft"},
+                {"type": "agentMessage", "id": "c", "text": "[Code](src/main.rs) [Report](report.pdf:3) [tmp](work/x.pdf) [web](https://a.com/b.pdf)\n\n```\n[block](block.pdf)\n```"}
+            ]},
+            {"id": "3", "status": "inProgress", "items": [
+                {"type": "agentMessage", "id": "d", "text": "[Pending](pending.pdf)"}
+            ]}
+        ]))
+        .unwrap();
+        assert_eq!(
+            output_artifacts(&turns, "/repo"),
+            ["/abs/cat.png", "/repo/report.pdf", "/abs/deck.pptx"]
+        );
     }
 }

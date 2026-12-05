@@ -5,7 +5,7 @@ use super::command_destinations::recent_files;
 use crate::*;
 use gpui::Div;
 use ui::screens::diff::panel::{OpenFile, OpenNewSideTab};
-use ui::screens::new_tab::{NewTabPage, NewTabPick};
+use ui::screens::new_tab::{self, NewTabPage, NewTabPick};
 
 pub(super) fn actions(root: Div, cx: &mut Context<Root>) -> Div {
     root.on_action(
@@ -23,7 +23,18 @@ impl Root {
             .into_owned();
         let (changes, recents) = (self.diff.is_some(), recent_files(&cwd, cx));
         let bottom_open = self.terminal.visible;
-        let page = cx.new(|_| NewTabPage::new(changes, bottom_open, recents));
+        // The original shows only artifacts that still exist; a remote host's files are not here.
+        let suggested = if self.host_id == "local" {
+            let thread = thread.read(cx);
+            new_tab::output_artifacts(thread.turns(), thread.cwd())
+                .into_iter()
+                .filter(|path| std::path::Path::new(path).exists())
+                .take(new_tab::SUGGESTED)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let page = cx.new(|_| NewTabPage::new(changes, bottom_open, recents, suggested));
         cx.subscribe_in(&page, window, |this, _, pick: &NewTabPick, window, cx| {
             // `Terminal options` ▸ `Open bottom terminal` runs `toggleBottomPanel`; the page stays.
             if *pick == NewTabPick::BottomTerminal {
