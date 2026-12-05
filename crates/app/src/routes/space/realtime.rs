@@ -1,7 +1,8 @@
 //! A Page's live document, as the original's Pages editor syncs it (`state-4ac93ccd06d2.js`):
 //! `POST /pages/{id}/realtime-token`, then a WebSocket room that carries Yjs v1 updates.
-// shortcut: nothing opens a Page yet; the read-only Page tab (#1721) is the first caller.
-#![allow(dead_code)]
+
+use ui::screens::space::SpacePage;
+use ui::screens::space::document::Content;
 
 use crate::*;
 use anyhow::bail;
@@ -11,13 +12,6 @@ use yrs::updates::decoder::Decode as _;
 use yrs::{
     Array as _, ArrayRef, GetString as _, Map as _, MapRef, Out, TextRef, Transact as _, Update,
 };
-
-/// `requested_scope` of a realtime token.
-#[derive(Clone, Copy)]
-pub(crate) enum Scope {
-    Read,
-    Write,
-}
 
 /// One top-level block: the original stores each as Markdown under its `kind`.
 #[derive(Debug, PartialEq)]
@@ -33,8 +27,9 @@ pub(crate) struct Connection {
     pub frames: async_channel::Receiver<String>,
 }
 
-/// Asks for a token, opens the room and sends `sync_step_1`. Blocks: call off the UI thread.
-pub(crate) fn connect(host: &dyn host::Host, page_id: &str, scope: Scope) -> Result<Connection> {
+/// Asks for a `read` token, opens the room and sends `sync_step_1`. Blocks: call off the UI
+/// thread. Editing (#1722) asks for `write`.
+pub(crate) fn connect(host: &dyn host::Host, page_id: &str) -> Result<Connection> {
     // The original's `Bt`: the room is routed by the Page ID through the subprotocol.
     ensure!(
         (1..=200).contains(&page_id.len())
@@ -43,14 +38,10 @@ pub(crate) fn connect(host: &dyn host::Host, page_id: &str, scope: Scope) -> Res
                 .all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b)),
         "invalid Page ID for realtime routing"
     );
-    let scope = match scope {
-        Scope::Read => "read",
-        Scope::Write => "write",
-    };
     let mut request = super::request(
         "POST",
         &format!("/pages/{page_id}/realtime-token"),
-        Some(json!({"requested_scope": scope})),
+        Some(json!({"requested_scope": "read"})),
     );
     let host::Request::Http(http) = &mut request else {
         unreachable!("space requests are HTTP");
@@ -79,6 +70,72 @@ pub(crate) fn connect(host: &dyn host::Host, page_id: &str, scope: Scope) -> Res
         bridge::Room::connect(url.as_str(), &format!("pages-realtime-room.{page_id}"))?;
     room.send(json!({"type": "sync_step_1", "state_vector": "AA=="}).to_string())?;
     Ok(Connection { room, frames })
+}
+
+/// Shows Page `id` in the Space screen from its room, live while it stays the open Page.
+/// A `resync_required` reconnects, as the original's room does; any other failure shows the
+/// `connectionFailed` heading.
+pub(super) fn open(root: &Root, page: Entity<SpacePage>, id: String, cx: &mut Context<Root>) {
+    let host = root.host.clone();
+    let page = page.downgrade();
+    cx.spawn(async move |_, cx| {
+        let is_open = |cx: &mut gpui::AsyncApp| {
+            page.read_with(cx, |page, _| {
+                page.document.as_ref().is_some_and(|d| d.id == id)
+            })
+            .unwrap_or(false)
+        };
+        let show = |content, cx: &mut gpui::AsyncApp| {
+            page.update(cx, |page, cx| page.set_document(&id, content, cx))
+                .ok();
+        };
+        loop {
+            let (host, page_id) = (host.clone(), id.clone());
+            let connection = cx
+                .background_spawn(async move { connect(&*host, &page_id) })
+                .await;
+            let Connection {
+                room: _room,
+                frames,
+            } = match connection {
+                Ok(connection) => connection,
+                Err(error) => {
+                    eprintln!("codex-gpui: cannot open page: {error:#}");
+                    return show(Content::Failed, cx);
+                }
+            };
+            let mut document = Document::default();
+            let error = loop {
+                let tick = cx.background_executor().timer(Duration::from_secs(1));
+                let frame = futures_lite::future::or(async { Some(frames.recv().await) }, async {
+                    tick.await;
+                    None
+                })
+                .await;
+                if !is_open(cx) {
+                    return;
+                }
+                match frame.map(|frame| document.receive(&frame?)) {
+                    None | Some(Ok(false)) => {}
+                    Some(Ok(true)) => show(
+                        Content::Ready {
+                            title: document.title(),
+                            blocks: document.blocks().into_iter().map(|b| b.markdown).collect(),
+                        },
+                        cx,
+                    ),
+                    Some(Err(error)) => break error,
+                }
+            };
+            if error.to_string() != "resync_required" {
+                eprintln!("codex-gpui: page room ended: {error:#}");
+                return show(Content::Failed, cx);
+            }
+            // shortcut: fixed 1 s pause, no backoff; add one if a room repeats resync_required.
+            cx.background_executor().timer(Duration::from_secs(1)).await;
+        }
+    })
+    .detach();
 }
 
 /// The Page's Yjs document: `title`, `topLevelBlockIds` and `blocksById`.
@@ -111,10 +168,12 @@ impl Document {
         let frame: Value = serde_json::from_str(frame)?;
         match frame["type"].as_str() {
             Some("sync_step_2") => {
+                // The live room (2026-12-05) omits `document_type` for Pages; only a different
+                // type is rejected, as the original's bootstrap check does.
+                let kind = &frame["document_type"];
                 ensure!(
-                    frame["document_type"] == "page",
-                    "expected_page, got {}",
-                    frame["document_type"]
+                    kind.is_null() || kind == "page",
+                    "expected_page, got {kind}"
                 );
                 self.apply(&frame)?;
                 self.sequence = Some(sequence(&frame["committed_sequence"])?);
@@ -145,10 +204,6 @@ impl Document {
             .transact_mut()
             .apply_update(Update::decode_v1(&update)?)?;
         Ok(())
-    }
-
-    pub(crate) fn synced(&self) -> bool {
-        self.sequence.is_some()
     }
 
     pub(crate) fn title(&self) -> String {
@@ -223,8 +278,7 @@ mod tests {
             &json!({"type": "committed_update", "sequence": 1, "update": first}).to_string()
         )?);
         assert!(page.receive(
-            &json!({"type": "sync_step_2", "document_type": "page", "committed_sequence": 4, "update": first})
-                .to_string()
+            &json!({"type": "sync_step_2", "committed_sequence": 4, "update": first}).to_string()
         )?);
         let second = server.update(|txn| Server::add_block(txn, "b2", "- [ ] ship"));
         let frame = |sequence: u64| {
@@ -273,14 +327,14 @@ mod tests {
             }
         }
         let host = Grant(Default::default());
-        assert!(connect(&host, "page/../x", Scope::Read).is_err());
+        assert!(connect(&host, "page/../x").is_err());
         assert!(host.0.lock().unwrap().is_none());
-        assert!(connect(&host, "page_1", Scope::Write).is_err());
+        assert!(connect(&host, "page_1").is_err());
         let sent = host.0.lock().unwrap().take().unwrap();
         assert_eq!(sent["url"], "/pages/page_1/realtime-token");
         assert_eq!(sent["headers"]["X-Pages-Realtime-Edge-Capable"], "1");
         assert_eq!(sent["headers"]["X-OpenAI-Pages-Realtime-Host"], "ws");
         let body: Value = serde_json::from_str(sent["body"].as_str().unwrap()).unwrap();
-        assert_eq!(body, json!({"requested_scope": "write"}));
+        assert_eq!(body, json!({"requested_scope": "read"}));
     }
 }
