@@ -93,6 +93,9 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
+      # Symbol tables made each of about 150 test binaries up to 330 MB; the job layer held 31 GB (#1730).
+      CARGO_PROFILE_DEV_STRIP: symbols
+      CARGO_PROFILE_TEST_STRIP: symbols
       CARGO_INCREMENTAL: "0"
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
       # The runner containers start empty, so a local-disk sccache never hit; use the GitHub cache.
