@@ -90,9 +90,9 @@ fn file_type(path: &str) -> (&'static str, &'static str) {
         .to_ascii_lowercase();
     match ext.as_str() {
         "pdf" => ("summary-create-document", "PDF"),
-        "doc" | "docx" | "tex" | "md" | "mdx" => ("summary-create-document", "Document"),
-        "ppt" | "pptx" => ("summary-create-presentation", "Presentation"),
-        "xls" | "xlsx" | "xlsm" | "csv" | "tsv" => ("summary-create-spreadsheet", "Spreadsheet"),
+        "docx" | "tex" => ("summary-create-document", "Document"),
+        "pptx" => ("summary-create-presentation", "Presentation"),
+        "xlsx" => ("summary-create-spreadsheet", "Spreadsheet"),
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "avif" => ("diff-file-image", "Image"),
         _ => ("side-tab-file", "File"),
     }
