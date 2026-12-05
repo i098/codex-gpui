@@ -33,6 +33,7 @@ jobs:
       RUSTC_WRAPPER: sccache
       SCCACHE_GHA_ENABLED: "true"
     steps:
+      # dpkg fsyncs every file; on the shared busy disk that took 24 min (#1734). The container is throwaway, so skip it.
       # The Ubuntu mirror can fail `apt-get update` while it syncs (#1636): retry with a pause.
       - run: |
           for i in 1 2 3 4; do
@@ -40,7 +41,7 @@ jobs:
             [ "$i" = 4 ] && exit 1
             sleep 15
           done
-          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+          sudo apt-get -o Acquire::Retries=3 -o Dpkg::Options::=--force-unsafe-io install -y --no-install-recommends \
               build-essential pkg-config clang cmake libssl-dev libzstd-dev \
             libfontconfig-dev libfreetype-dev libasound2-dev libxkbcommon-dev \
             libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev \
