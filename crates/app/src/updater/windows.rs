@@ -451,4 +451,118 @@ mod tests {
         server.join().expect("fixture server panicked")?;
         Ok(())
     }
+
+    /// Real-Windows proof (#852): needs a signed v2 MSIX and the v1 package installed; the
+    /// `win-updater-e2e` workflow sets it up. Skipped when `CGX_E2E_MSIX` is unset.
+    #[test]
+    fn e2e_feed_rejects_bad_hash_then_stages_and_installs() -> Result<()> {
+        let Some(msix) = std::env::var_os("CGX_E2E_MSIX") else {
+            return Ok(());
+        };
+        let app_id = std::env::var("CGX_E2E_APP_ID")?;
+        let bytes = std::fs::read(msix)?;
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let digest = Sha256::digest(&bytes);
+        let good = Arc::new(AtomicBool::new(false));
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let base = format!("http://{}", listener.local_addr()?);
+        let serve = (good.clone(), base.clone(), bytes, digest, key.clone());
+        std::thread::spawn(move || {
+            let (good, base, bytes, digest, key) = serve;
+            for socket in listener.incoming() {
+                let Ok(mut socket) = socket else { continue };
+                let mut request = BufReader::new(&socket);
+                let mut line = String::new();
+                let _ = request.read_line(&mut line);
+                let body = if line.starts_with("GET /feed ") {
+                    let shown = if good.load(Ordering::SeqCst) {
+                        digest.to_vec()
+                    } else {
+                        Sha256::digest(b"other").to_vec()
+                    };
+                    serde_json::to_vec(&serde_json::json!({
+                        "version": "99.0.0",
+                        "url": format!("{base}/package"),
+                        "sha256": crate::private::hex(&shown),
+                        "signature": STANDARD.encode(key.sign(&shown).to_bytes()),
+                    }))
+                    .unwrap()
+                } else {
+                    bytes.clone()
+                };
+                let _ = write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = socket.write_all(&body);
+            }
+        });
+        let trust = Trust {
+            feed: format!("{base}/feed"),
+            key: key.verifying_key(),
+        };
+        let root = tempfile::tempdir()?;
+        let (events, receiver) = async_channel::unbounded();
+        let (commands, inbox) = mpsc::channel();
+        let managed = AtomicBool::new(false);
+        let path = root.path().to_owned();
+        let updater = std::thread::spawn(move || {
+            run(&trust, &app_id, &path, false, &managed, &events, &inbox)
+        });
+        let next = |until: &dyn Fn(&str) -> bool| -> Result<()> {
+            loop {
+                let event = receiver.recv_blocking().context("updater stopped early")?;
+                let text = match event {
+                    Event::Status(status) => format!("Status::{status:?}"),
+                    Event::Available(version) => format!("Available({version})"),
+                    Event::Restart => "Restart".into(),
+                };
+                println!("event: {text}");
+                if until(&text) {
+                    return Ok(());
+                }
+            }
+        };
+        let staged = || -> Vec<PathBuf> {
+            walk(root.path())
+                .into_iter()
+                .filter(|p| p.ends_with(PACKAGE))
+                .collect()
+        };
+        // Phase 1: the feed hash does not match the package.
+        commands.send(Command::Check)?;
+        next(&|e| e.starts_with("Available("))?;
+        commands.send(Command::Install(Status::Available))?;
+        next(&|e| e == "Status::Available")?;
+        assert!(staged().is_empty(), "mismatched package stayed staged");
+        println!("PROOF mismatch rejected, nothing staged");
+        // Phase 2: a matching hash stages under the updater root.
+        good.store(true, Ordering::SeqCst);
+        commands.send(Command::Check)?;
+        next(&|e| e.starts_with("Available("))?;
+        commands.send(Command::Install(Status::Available))?;
+        next(&|e| e == "Status::Ready")?;
+        assert_eq!(staged().len(), 1, "{:?}", staged());
+        println!("PROOF staged {:?}", staged());
+        // Phase 3: apply.
+        commands.send(Command::Install(Status::Ready))?;
+        next(&|e| e == "Restart")?;
+        updater.join().expect("updater panicked");
+        println!("PROOF installed, Restart event sent");
+        Ok(())
+    }
+
+    fn walk(dir: &Path) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                out.extend(walk(&path));
+            } else {
+                out.push(path);
+            }
+        }
+        out
+    }
 }
