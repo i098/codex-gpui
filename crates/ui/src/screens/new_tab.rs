@@ -21,6 +21,28 @@ use theme::{ActiveTheme as _, Theme};
 /// The original's `Suggested` cap (`loadArtifactSuggestions` keeps 24).
 pub const SUGGESTED: usize = 24;
 
+/// `/tmp/x` as macOS canonicalizes it (`/private/tmp/x`), so one project is one path
+/// whichever form a server or a link wrote. Other platforms have no such aliases.
+pub fn canonical_path(path: &str) -> String {
+    if cfg!(target_os = "macos") {
+        macos_alias(path)
+    } else {
+        path.to_owned()
+    }
+}
+
+fn macos_alias(path: &str) -> String {
+    for dir in ["/tmp", "/var", "/etc"] {
+        if path
+            .strip_prefix(dir)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        {
+            return format!("/private{path}");
+        }
+    }
+    path.to_owned()
+}
+
 /// The chat's output artifacts as absolute paths, newest turn first: saved generated images
 /// and the links in a completed turn's answer to documents (the original's turn artifacts).
 /// shortcut: no output citations or websites; add them when the app parses those.
@@ -73,7 +95,7 @@ pub fn output_artifacts(turns: &[bridge::types::Turn], cwd: &str) -> Vec<String>
                 continue;
             }
             // `join` uses `\` on Windows; keep one separator on every platform.
-            let path = path.to_string_lossy().replace('\\', "/");
+            let path = canonical_path(&path.to_string_lossy().replace('\\', "/"));
             if !paths.contains(&path) {
                 paths.push(path);
             }
@@ -452,7 +474,16 @@ impl Render for NewTabPage {
 
 #[cfg(test)]
 mod tests {
-    use super::output_artifacts;
+    use super::{macos_alias, output_artifacts};
+
+    #[test]
+    fn macos_alias_maps_only_the_symlinked_roots() {
+        assert_eq!(macos_alias("/tmp/p/a.pdf"), "/private/tmp/p/a.pdf");
+        assert_eq!(macos_alias("/var"), "/private/var");
+        assert_eq!(macos_alias("/private/tmp/p"), "/private/tmp/p");
+        assert_eq!(macos_alias("/tmpfoo/p"), "/tmpfoo/p");
+        assert_eq!(macos_alias("/repo/tmp/p"), "/repo/tmp/p");
+    }
 
     #[test]
     fn output_artifacts_list_new_turns_first_and_skip_sources() {
