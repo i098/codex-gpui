@@ -212,6 +212,11 @@ const SEARCH_URL: &str = "https://www.google.com/search";
 #[action(namespace = ui, no_json)]
 pub struct OpenBrowserTab(pub Option<String>);
 
+/// A link's `Open in new window`: the link in its own browser window.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = ui, no_json)]
+pub struct OpenBrowserWindow(pub String);
+
 // `navigateBrowserBack` (`⌘←`), `navigateBrowserForward` (`⌘→`), `reloadBrowserPage` (`⌘R`),
 // `hardReloadBrowserPage` (`⌘⇧R`), `focusBrowserAddressBar` (`⌘L`) and
 // `browser.toggleAnnotationMode` (`⌘⇧.`): the selected browser tab's commands.

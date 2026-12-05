@@ -6,7 +6,7 @@ use gpui::{ClipboardItem, Context, Point, Window, px};
 use theme::{ActiveTheme as _, Appearance};
 use url::Url;
 
-use super::{BrowserTab, OpenBrowserTab};
+use super::{BrowserTab, OpenBrowserTab, OpenBrowserWindow};
 use crate::screens::sidebar::menu::{Item, native};
 
 const fn item(id: &'static str, label: &'static str) -> Item {
@@ -82,15 +82,11 @@ impl BrowserTab {
                 return;
             };
             let link = link.map(String::from);
+            if let Some(action) = link.as_deref().and_then(|link| link_action(id, link)) {
+                return window.dispatch_action(action, cx);
+            }
             match (id, link) {
-                ("open-link-in-new-tab", link @ Some(_)) => {
-                    window.dispatch_action(Box::new(OpenBrowserTab(link)), cx)
-                }
-                // ponytail: the browser's own window is not ported; `Open in new window`
-                // opens the system browser until it is, as the link menu's `New window` does.
-                ("open-link-in-new-window" | "open-link-in-external-browser", Some(link)) => {
-                    cx.open_url(&link)
-                }
+                ("open-link-in-external-browser", Some(link)) => cx.open_url(&link),
                 ("copy-link", Some(link)) => cx.write_to_clipboard(ClipboardItem::new_string(link)),
                 (id, _) => {
                     let _ = tab.update(cx, |tab, cx| match id {
@@ -103,5 +99,28 @@ impl BrowserTab {
                 }
             }
         });
+    }
+}
+
+/// The in-app action for a link item; `Open in external browser` has none, it goes to the system.
+fn link_action(id: &str, link: &str) -> Option<Box<dyn gpui::Action>> {
+    match id {
+        "open-link-in-new-tab" => Some(Box::new(OpenBrowserTab(Some(link.into())))),
+        "open-link-in-new-window" => Some(Box::new(OpenBrowserWindow(link.into()))),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_window_and_external_browser_take_different_paths() {
+        let window = link_action("open-link-in-new-window", "https://a.test/").unwrap();
+        assert!(window.as_any().is::<OpenBrowserWindow>());
+        let tab = link_action("open-link-in-new-tab", "https://a.test/").unwrap();
+        assert!(tab.as_any().is::<OpenBrowserTab>());
+        assert!(link_action("open-link-in-external-browser", "https://a.test/").is_none());
     }
 }

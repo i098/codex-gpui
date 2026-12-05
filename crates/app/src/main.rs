@@ -243,15 +243,8 @@ fn open_browser_url(url: url::Url, cx: &mut App) {
         {
             eprintln!("codex-gpui: cannot show browser window: {error:#}");
         }
-    } else {
-        let title = url.host_str().unwrap_or("Browser").to_owned();
-        if let Err(error) = app::windows::open(
-            app::windows::Spec::new(app::windows::Kind::Page, title),
-            cx,
-            move |window, cx| cx.new(|cx| ui::browser::BrowserTab::new(Some(url), window, cx)),
-        ) {
-            eprintln!("codex-gpui: cannot open browser window: {error:#}");
-        }
+    } else if let Err(error) = app::windows::open_browser(url, cx) {
+        eprintln!("codex-gpui: cannot open browser window: {error:#}");
     }
 }
 
