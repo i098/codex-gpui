@@ -3908,7 +3908,7 @@ impl Root {
                 Some(Tab {
                     icon: file.tab_icon(),
                     label: file.name(),
-                    detail: Some(file.path.clone().into()),
+                    detail: (!file.path.is_empty()).then(|| file.path.clone().into()),
                 })
             }
             #[cfg(target_os = "macos")]

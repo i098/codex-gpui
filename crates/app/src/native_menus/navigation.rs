@@ -214,6 +214,37 @@ impl Root {
         .detach();
     }
 
+    /// `Files` (`thread.sidePanel.openFile`): the workspace's `Open file` tab, one per
+    /// workspace, with the tree open and its filter focused.
+    pub(crate) fn open_file_browser(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(thread) = super::active_thread(self, cx) else {
+            return;
+        };
+        let cwd = std::path::Path::new(thread.read(cx).cwd())
+            .components()
+            .as_path()
+            .to_string_lossy()
+            .into_owned();
+        let open = self.files.iter().find_map(|(key, file)| {
+            let file = file.read(cx);
+            (file.path.is_empty() && file.workspace_root() == cwd).then_some(*key)
+        });
+        if let Some(key) = open {
+            self.set_side(SidePanel::File(key), window, cx);
+            return;
+        }
+        let file = cx.new(|_| FileView::browser(&cwd));
+        cx.subscribe_in(&file, window, |root, file, request, window, cx| {
+            root.navigate_file_tree(file, request, window, cx);
+        })
+        .detach();
+        let key = self.next_file;
+        self.next_file += 1;
+        self.files.push((key, file.clone()));
+        self.set_side(SidePanel::File(key), window, cx);
+        file.update(cx, |file, cx| file.focus_file_search(window, cx));
+    }
+
     /// `git.toggleBlame`: flips the active-line blame and loads it for the open file.
     pub(crate) fn toggle_git_blame(&mut self, cx: &mut Context<Self>) {
         cx.set_global(GitBlame(!GitBlame::enabled(cx)));
@@ -354,6 +385,8 @@ impl Root {
                     self.toast(Toast::danger("File path is outside the workspace"), cx);
                     return;
                 }
+                // The `Open file` tab gives way to the file picked in its tree.
+                let browser = file.read(cx).path.is_empty();
                 self.open_file(
                     &OpenFile {
                         path: PathBuf::from(file.read(cx).workspace_root())
@@ -366,7 +399,18 @@ impl Root {
                     cx,
                 );
                 if let Some(file) = self.file_view() {
-                    file.update(cx, |file, cx| file.focus_file_tree(window, cx));
+                    file.update(cx, |file, cx| {
+                        // The picked file keeps the `Open file` tab's tree beside it.
+                        if browser && !file.file_tree_open() {
+                            file.toggle_file_tree(window, cx);
+                        }
+                        file.focus_file_tree(window, cx)
+                    });
+                }
+                if browser
+                    && let Some(key) = self.files.iter().find(|(_, f)| f == file).map(|(k, _)| *k)
+                {
+                    self.close_side(SidePanel::File(key), window, cx);
                 }
             }
             FileTreeRequest::OpenTargets => {
