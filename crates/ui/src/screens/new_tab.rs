@@ -72,7 +72,8 @@ pub fn output_artifacts(turns: &[bridge::types::Turn], cwd: &str) -> Vec<String>
             {
                 continue;
             }
-            let path = path.to_string_lossy().into_owned();
+            // `join` uses `\` on Windows; keep one separator on every platform.
+            let path = path.to_string_lossy().replace('\\', "/");
             if !paths.contains(&path) {
                 paths.push(path);
             }
