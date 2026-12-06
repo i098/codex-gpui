@@ -137,6 +137,8 @@ pub struct SpacePage {
     pub document: Option<document::Document>,
     /// The open Page's title when the room granted `write`.
     title_field: Entity<Composer>,
+    /// A new Page waits for `write` to put the cursor in its title (`focusTitle`).
+    focus_title: bool,
     confirmation: Option<Entity<Confirmation>>,
     focus: FocusHandle,
 }
@@ -255,6 +257,7 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
             library: None,
             document: None,
             title_field,
+            focus_title: false,
             confirmation: None,
             focus: cx.focus_handle(),
         }
@@ -275,10 +278,21 @@ impl Render for SpacePage {
         let t = cx.theme().clone();
         self.share_dialog(window, cx);
         let (header, body) = match (self.document.clone(), self.library.clone()) {
-            (Some(document), _) => (
-                self.document_header(&document, window, cx),
-                self.document_body(&document, window, cx),
-            ),
+            (Some(document), _) => {
+                if self.focus_title
+                    && matches!(
+                        document.content,
+                        document::Content::Ready { edit: Some(_), .. }
+                    )
+                {
+                    self.focus_title = false;
+                    self.title_field.focus_handle(cx).focus(window, cx);
+                }
+                (
+                    self.document_header(&document, window, cx),
+                    self.document_body(&document, window, cx),
+                )
+            }
             (None, Some(library)) => (
                 self.library_header(&library, window, cx),
                 self.library_body(&library, window, cx),
