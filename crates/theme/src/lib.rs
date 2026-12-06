@@ -124,9 +124,9 @@ pub fn load_fonts(cx: &mut App) {
         .filter_map(|p| Assets::get(&p))
         .map(|file| file.data)
         .collect();
-    cx.text_system()
-        .add_fonts(fonts)
-        .expect("bundled fonts are valid TTF");
+    if let Err(err) = cx.text_system().add_fonts(fonts) {
+        eprintln!("theme: failed to register bundled fonts, using system fonts: {err}");
+    }
 }
 
 #[cfg(test)]
