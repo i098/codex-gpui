@@ -55,6 +55,7 @@ impl SpacePage {
         if self.document.as_ref().is_some_and(|d| d.id == id) {
             return;
         }
+        self.focus_title = false;
         self.document = Some(Document {
             id: id.clone(),
             title,
@@ -64,6 +65,13 @@ impl SpacePage {
             .update(cx, |field, cx| field.set_text("", cx));
         cx.emit(OpenPage(id));
         cx.notify();
+    }
+
+    /// Opens a Page the app just created; the cursor goes to its title once the room grants
+    /// `write` and the field renders (`focusTitle`).
+    pub fn open_new_document(&mut self, id: String, cx: &mut Context<Self>) {
+        self.open_document(id, "Untitled".to_owned(), cx);
+        self.focus_title = true;
     }
 
     /// Shows `content` when Page `id` is still the open one.

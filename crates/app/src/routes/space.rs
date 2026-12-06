@@ -1,3 +1,4 @@
+use crate::chatgpt::{self, Gate};
 use crate::*;
 use gpui::Div;
 use ui::screens::space::{self, Retry, Space, SpacePage, Spaces, library::Action};
@@ -111,8 +112,7 @@ fn pages(host: &dyn host::Host) -> Result<Vec<space::Page>> {
 /// `POST /pages` as the original's create flow sends it (`app-initial-6350d04672d0.js`, the
 /// `idempotency_key:S,initial_blocks:[]` literal): a private, untitled, empty Page. The server
 /// answers `metadata.page_id`; `idempotency_key` is the client's local page id.
-// shortcut: no parent Page and no realtime edge headers; landing wiring and sub-pages come with #1598.
-#[allow(dead_code)]
+// shortcut: no parent Page and no realtime edge headers; sub-pages come with #1598.
 fn create_page(host: &dyn host::Host, idempotency_key: &str) -> Result<space::Page> {
     let body = json!({
         "destination": "personal_file_drive",
@@ -131,6 +131,49 @@ fn create_page(host: &dyn host::Host, idempotency_key: &str) -> Result<space::Pa
             .as_str()
             .map(str::to_owned),
     })
+}
+
+impl Root {
+    /// The original's `pagesEnabled` with a space account: ChatGPT sign-in and gate `2200939124`.
+    /// Blocks on HTTP: call off the UI thread.
+    pub(crate) fn pages_enabled(host: &dyn host::Host) -> bool {
+        let Some(identity) = host.identity() else {
+            return false;
+        };
+        host.fetch(&chatgpt::bootstrap_request(
+            &identity.device_id,
+            Some(&identity),
+        ))
+        .and_then(|response| chatgpt::payload(host::json_body(&response)?))
+        .is_ok_and(|payload| Gate::Pages.enabled(&payload))
+    }
+
+    /// `New page`: creates a private Page and opens it with the cursor in its title.
+    // shortcut: the Page opens in the Space screen, not in the side panel as in the original;
+    // a side-panel Page tab needs the Page view to move out of `SpacePage`.
+    pub(crate) fn new_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let host = self.host.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let key = uuid::Uuid::new_v4().to_string();
+            let created = cx
+                .background_spawn(async move { create_page(&*host, &key) })
+                .await;
+            this.update_in(cx, |this, window, cx| match created {
+                Ok(created) => {
+                    this.navigate(Route::Space, window, cx);
+                    if let Some(page) = this.space_page().cloned() {
+                        page.update(cx, |page, cx| page.open_new_document(created.id, cx));
+                    }
+                }
+                Err(error) => {
+                    eprintln!("codex-gpui: cannot create page: {error:#}");
+                    this.toast(Toast::danger("Could not create page"), cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
 }
 
 /// `GET /spaces/v2?limit=100`, following `next_cursor`, newest `updated_at` first.

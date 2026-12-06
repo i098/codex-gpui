@@ -35,6 +35,21 @@ impl Root {
             Vec::new()
         };
         let page = cx.new(|_| NewTabPage::new(changes, bottom_open, recents, suggested));
+        let (host, weak) = (self.host.clone(), page.downgrade());
+        cx.spawn_in(window, async move |this, cx| {
+            if cx
+                .background_spawn(async move { Self::pages_enabled(&*host) })
+                .await
+            {
+                // The side panel redraws its tab view only through `sync`.
+                this.update_in(cx, |this, window, cx| {
+                    weak.update(cx, |page, cx| page.show_pages(cx)).ok();
+                    this.sync(window, cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
         cx.subscribe_in(&page, window, |this, _, pick: &NewTabPick, window, cx| {
             // `Terminal options` ▸ `Open bottom terminal` runs `toggleBottomPanel`; the page stays.
             if *pick == NewTabPick::BottomTerminal {
@@ -61,6 +76,7 @@ impl Root {
                     }),
                     cx,
                 ),
+                NewTabPick::Page => this.new_page(window, cx),
             }
             this.sync(window, cx);
         })

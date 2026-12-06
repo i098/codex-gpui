@@ -26,6 +26,8 @@ pub(crate) enum Gate {
     PrivacyCenter,
     SigninBedrock,
     SigninBrowserHelp,
+    /// `pagesEnabled`: the Pages feature, and with it the side panel's `New page`.
+    Pages,
 }
 
 impl Gate {
@@ -46,6 +48,7 @@ impl Gate {
             Self::PrivacyCenter => "3959961672",
             Self::SigninBedrock => "1934304769",
             Self::SigninBrowserHelp => "2502927686",
+            Self::Pages => "2200939124",
         }
     }
 
