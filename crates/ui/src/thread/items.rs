@@ -514,7 +514,9 @@ pub(super) fn diff_card(
                     .items_center()
                     .gap(px(10.))
                     .p(px(12.))
-                    // The card clips its buttons in a narrow column.
+                    // In a narrow column the buttons wrap below, so the title and counts
+                    // stay whole; the title alone truncates when even its own line is short.
+                    .flex_wrap()
                     .overflow_hidden()
                     .child(
                         div()
@@ -546,7 +548,7 @@ pub(super) fn diff_card(
                     )
                     .child(
                         div()
-                            .flex_1()
+                            .flex_grow(1.)
                             .min_w_0()
                             .flex()
                             .flex_col()
@@ -595,6 +597,7 @@ pub(super) fn diff_card(
                             .flex_none()
                             .items_center()
                             .gap(px(8.))
+                            .ml_auto()
                             .child({
                                 let turn_id = turn_id.to_owned();
                                 let action = PatchTurn {
