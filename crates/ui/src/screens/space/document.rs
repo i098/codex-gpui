@@ -312,6 +312,7 @@ impl SpacePage {
         if self.document.as_ref().is_some_and(|d| d.id == id) {
             return;
         }
+        self.focus_title = false;
         self.document = Some(Document {
             id: id.clone(),
             title,
@@ -329,6 +330,12 @@ impl SpacePage {
         cx.notify();
     }
 
+    /// Opens a Page the app just created; the cursor goes to its title once the room grants
+    /// `write` and the field renders (`focusTitle`).
+    pub fn open_new_document(&mut self, id: String, cx: &mut Context<Self>) {
+        self.open_document(id, "Untitled".to_owned(), cx);
+        self.focus_title = true;
+    }
     pub fn set_document(&mut self, id: &str, content: Content, cx: &mut Context<Self>) {
         let Some(document) = self.document.as_mut().filter(|d| d.id == id) else {
             return;
