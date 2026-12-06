@@ -336,6 +336,7 @@ impl SpacePage {
         self.open_document(id, "Untitled".to_owned(), cx);
         self.focus_title = true;
     }
+
     pub fn set_document(&mut self, id: &str, content: Content, cx: &mut Context<Self>) {
         let Some(document) = self.document.as_mut().filter(|d| d.id == id) else {
             return;
