@@ -152,22 +152,28 @@ impl Root {
     // shortcut: the Page opens in the Space screen, not in the side panel as in the original;
     // a side-panel Page tab needs the Page view to move out of `SpacePage`.
     pub(crate) fn new_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.creating_page, true) {
+            return;
+        }
         let host = self.host.clone();
         cx.spawn_in(window, async move |this, cx| {
             let key = uuid::Uuid::new_v4().to_string();
             let created = cx
                 .background_spawn(async move { create_page(&*host, &key) })
                 .await;
-            this.update_in(cx, |this, window, cx| match created {
-                Ok(created) => {
-                    this.navigate(Route::Space, window, cx);
-                    if let Some(page) = this.space_page().cloned() {
-                        page.update(cx, |page, cx| page.open_new_document(created.id, cx));
+            this.update_in(cx, |this, window, cx| {
+                this.creating_page = false;
+                match created {
+                    Ok(created) => {
+                        this.navigate(Route::Space, window, cx);
+                        if let Some(page) = this.space_page().cloned() {
+                            page.update(cx, |page, cx| page.open_new_document(created.id, cx));
+                        }
                     }
-                }
-                Err(error) => {
-                    eprintln!("codex-gpui: cannot create page: {error:#}");
-                    this.toast(Toast::danger("Could not create page"), cx);
+                    Err(error) => {
+                        eprintln!("codex-gpui: cannot create page: {error:#}");
+                        this.toast(Toast::danger("Could not create page"), cx);
+                    }
                 }
             })
             .ok();

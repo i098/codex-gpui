@@ -560,6 +560,8 @@ pub struct Root {
     plan: Option<Entity<ui::screens::plan::PlanView>>,
     /// The page of [`SidePanel::NewTab`]; cleared with the thread.
     new_tab: Option<Entity<ui::screens::new_tab::NewTabPage>>,
+    /// A `New page` create is in flight; a second click must not create another Page.
+    creating_page: bool,
     /// The view of [`SidePanel::Subagents`]; cleared with the thread.
     subagents: Option<Entity<ui::screens::subagents::SubagentsView>>,
     /// The page of [`SidePanel::PullRequest`]; cleared with the thread.
@@ -1157,6 +1159,7 @@ impl Root {
             next_file: 1,
             plan: None,
             new_tab: None,
+            creating_page: false,
             subagents: None,
             pull_request_tab: None,
             image: None,
