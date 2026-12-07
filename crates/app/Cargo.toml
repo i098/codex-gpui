@@ -82,7 +82,7 @@ raw-window-handle = "0.6"
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
-parking_lot = "0.12"
+parking_lot = "0.13"
 parity = { path = "../parity" }
 textsys = { path = "../textsys" }
 
