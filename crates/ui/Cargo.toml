@@ -13,7 +13,7 @@ bridge = { path = "../bridge" }
 chrono = { version = "0.4", default-features = false, features = ["alloc", "clock"] }
 gpui.workspace = true
 image.workspace = true
-parking_lot = "0.12"
+parking_lot = "0.13"
 pulldown-cmark = { version = "0.13", default-features = false }
 regex = "1"
 semver = "1"

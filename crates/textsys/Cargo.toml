@@ -17,7 +17,7 @@ harfbuzz-sys = { version = "0.8", default-features = false, features = ["bundled
 objc2 = "0.6"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSResponder", "NSView"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSAttributedString", "NSGeometry", "NSString"] }
-parking_lot = "0.12"
+parking_lot = "0.13"
 raw-window-handle = { version = "0.6", features = ["std"] }
 
 [dev-dependencies]
