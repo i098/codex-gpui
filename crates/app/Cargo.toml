@@ -57,7 +57,7 @@ tokio = { version = "1", features = ["macros", "net", "rt", "time"] }
 ui = { path = "../ui" }
 ureq = "3"
 url = "2"
-vt100 = "0.15.2"
+vt100 = "0.18.1"
 yrs = "0.28"
 
 [target.'cfg(target_os = "linux")'.dependencies]
