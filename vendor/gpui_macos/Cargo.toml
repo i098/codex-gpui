@@ -30,7 +30,7 @@ cocoa = { version = "=0.27.0" }
 collections = { git = "https://github.com/zed-industries/zed", rev = "3e145061d861ed32bb6a08dad7b03f2b5e455ad8" }
 core-foundation = { version = "^0.10" }
 core-foundation-sys = { version = "^0.8.6" }
-core-graphics = { version = "^0.24" }
+core-graphics = { version = "^0.25" }
 ctor = { version = "^1.0.12" }
 dispatch2 = { version = "^0.3", default-features = false, features = ["std", "block2", "objc2"] }
 foreign-types = { version = "^0.5" }
