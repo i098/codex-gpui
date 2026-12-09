@@ -231,13 +231,17 @@ impl Peer {
             .context("Voice session did not negotiate Opus")?;
         let (pt, frequency) = (params.pt(), params.spec().clock_rate);
         let len = encoder.opus.encode_float(frame, &mut encoder.packet)?;
+        let now = Instant::now();
         writer.write(
             pt,
-            Instant::now(),
+            now,
             MediaTime::new(encoder.timestamp, frequency),
             &encoder.packet[..len],
         )?;
         encoder.timestamp += FRAME_SAMPLES as u64;
+        // str0m packetizes queued frames only on a timeout; without one per frame, a microphone
+        // that delivers frames in bursts fills its queue and fails the session.
+        self.rtc.handle_input(Input::Timeout(now))?;
         self.drain()
     }
 
