@@ -3811,8 +3811,8 @@ impl Render for FileView {
     }
 }
 
-/// The `Open file` tab's body (`review.fileSource.browser.heading`), styled like the
-/// `Changes` empty state.
+/// The `Open file` tab's body (`review.fileSource.browser.heading`), as `refs/files-find`
+/// lays it out: a 32 px secondary icon, 12 px above the title, 8 px above the subtitle.
 fn browser_empty(t: &Theme) -> gpui::AnyElement {
     div()
         .id("file-browser-empty")
@@ -3821,19 +3821,26 @@ fn browser_empty(t: &Theme) -> gpui::AnyElement {
         .flex_col()
         .items_center()
         .justify_center()
-        .gap(px(8.))
+        .gap(px(12.))
         .p(px(24.))
         .role(gpui::Role::Status)
         .aria_label("Open file")
-        .child(icon("navigation-files", 40., t.text_tertiary))
-        .child(text("Open file", 16., 24., 500., t.text))
-        .child(text(
-            "Select a file from the workspace tree",
-            13.,
-            20.,
-            400.,
-            t.text_tertiary,
-        ))
+        .child(icon("navigation-files", 32., t.text_secondary))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(8.))
+                .child(text("Open file", 16., 24., 500., t.text))
+                .child(text(
+                    "Select a file from the workspace tree",
+                    13.,
+                    130. / 7.,
+                    430.,
+                    t.text_secondary,
+                )),
+        )
         .into_any_element()
 }
 

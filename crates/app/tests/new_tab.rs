@@ -60,11 +60,14 @@ fn files_opens_the_workspace_tree_tab() -> Result<()> {
     let mut fx = Fx::scripted(script)?;
     fx.action(Box::new(app::GoToRecentChat(1)))?;
     fx.wait_thread(SUBTRACT)?;
+    // `CGX_FILES_TAB_EVIDENCE=<dir>` saves the page, the `Open file` tab and the picked file.
+    let evidence = "CGX_FILES_TAB_EVIDENCE";
     let open_files = |fx: &mut Fx| -> Result<()> {
         fx.action(Box::new(ui::screens::diff::panel::OpenNewSideTab))?;
         // The page measures its width while painting and reflows between one and two
         // columns, so the row's center moves; its left edge does not.
         fx.advance(std::time::Duration::ZERO)?;
+        fx.capture_evidence(evidence, "files-new-tab")?;
         let row = fx
             .cx
             .debug_bounds(fx.window, "new-tab-files")?
@@ -84,6 +87,7 @@ fn files_opens_the_workspace_tree_tab() -> Result<()> {
     let [SidePanel::File(browser)] = tabs[..] else {
         anyhow::bail!("tabs after Files: {tabs:?}");
     };
+    fx.capture_evidence(evidence, "files-open-file")?;
     open_files(&mut fx)?;
     assert_eq!(fx.read(|r, _| r.side_tabs().to_vec()), tabs);
     let tree = fx.read(|r, _| r.file_view().cloned()).unwrap();
@@ -106,5 +110,6 @@ fn files_opens_the_workspace_tree_tab() -> Result<()> {
     let path = fx.read(|r, cx| r.file_view().unwrap().read(cx).path.clone());
     assert!(path.ends_with("src/math.py"), "{path}");
     assert!(fx.read(|r, cx| r.file_view().unwrap().read(cx).file_tree_open()));
+    fx.capture_evidence(evidence, "files-picked")?;
     Ok(())
 }
