@@ -28,7 +28,7 @@ impl Kind {
         }
     }
 
-    fn body(self) -> &'static str {
+    pub(crate) fn body(self) -> &'static str {
         match self {
             Self::Created => "Working on delegated request",
             Self::Running => "Task is still working",
@@ -42,14 +42,18 @@ impl Kind {
     }
 }
 
-struct Update<'a> {
-    item: &'a str,
-    target: &'a str,
-    kind: Kind,
-    message: Option<&'a str>,
+pub(super) struct Update<'a> {
+    pub(super) item: &'a str,
+    pub(super) target: &'a str,
+    pub(super) kind: Kind,
+    pub(super) message: Option<&'a str>,
 }
 
-fn updates<'a>(active_thread: &str, params: &'a Value, mut emit: impl FnMut(Update<'a>)) {
+pub(super) fn updates<'a>(
+    active_thread: &str,
+    params: &'a Value,
+    mut emit: impl FnMut(Update<'a>),
+) {
     let item = &params["item"];
     let Some(item_id) = item["id"].as_str() else {
         return;

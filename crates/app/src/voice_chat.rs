@@ -21,10 +21,23 @@ struct Line {
     done: bool,
 }
 
+struct TaskLine {
+    item: String,
+    target: String,
+    kind: tasks::Kind,
+    body: String,
+}
+
+/// One row of the thread's voice card, in arrival order.
+enum Entry {
+    Speech(Line),
+    Task(TaskLine),
+}
+
 pub(crate) struct VoiceChat {
     thread_id: String,
     status: Status,
-    lines: Vec<Line>,
+    lines: Vec<Entry>,
     media: Option<media::Session>,
     request_sent: bool,
 }
@@ -56,26 +69,28 @@ impl VoiceChat {
             "thread/realtime/transcript/delta" => {
                 let delta = params["delta"].as_str().unwrap_or_default();
                 match self.lines.last_mut() {
-                    Some(line) if !line.done && line.role == role => line.text.push_str(delta),
-                    _ => self.lines.push(Line {
+                    Some(Entry::Speech(line)) if !line.done && line.role == role => {
+                        line.text.push_str(delta)
+                    }
+                    _ => self.lines.push(Entry::Speech(Line {
                         role: role.to_owned(),
                         text: delta.to_owned(),
                         done: false,
-                    }),
+                    })),
                 }
             }
             "thread/realtime/transcript/done" => {
                 let text = params["text"].as_str().unwrap_or_default();
                 match self.lines.last_mut() {
-                    Some(line) if !line.done && line.role == role => {
+                    Some(Entry::Speech(line)) if !line.done && line.role == role => {
                         line.text = text.to_owned();
                         line.done = true;
                     }
-                    _ => self.lines.push(Line {
+                    _ => self.lines.push(Entry::Speech(Line {
                         role: role.to_owned(),
                         text: text.to_owned(),
                         done: true,
-                    }),
+                    })),
                 }
             }
             "thread/realtime/error" => {
@@ -92,6 +107,35 @@ impl VoiceChat {
         }
     }
 
+    /// Adds the delegated-task updates of one `item/completed`; returns whether any was new.
+    /// Like Mini, a task's repeated item, creation or running update adds nothing.
+    fn task_updates(&mut self, params: &Value) -> bool {
+        let lines = &mut self.lines;
+        let mut added = false;
+        tasks::updates(&self.thread_id, params, |update| {
+            let mut prior = lines.iter().rev().filter_map(|line| match line {
+                Entry::Task(task) if task.target == update.target => Some(task),
+                _ => None,
+            });
+            let repeat = prior.clone().any(|task| task.item == update.item)
+                || prior.next().is_some_and(|task| {
+                    task.kind == update.kind
+                        && matches!(update.kind, tasks::Kind::Created | tasks::Kind::Running)
+                });
+            if repeat {
+                return;
+            }
+            lines.push(Entry::Task(TaskLine {
+                item: update.item.to_owned(),
+                target: update.target.to_owned(),
+                kind: update.kind,
+                body: update.message.unwrap_or(update.kind.body()).to_owned(),
+            }));
+            added = true;
+        });
+        added
+    }
+
     fn card(&self) -> VoiceCard {
         let status = match &self.status {
             Status::Starting => "Starting voice chat…".to_owned(),
@@ -106,9 +150,15 @@ impl VoiceChat {
             lines: self
                 .lines
                 .iter()
-                .map(|line| VoiceLine {
-                    user: line.role == "user",
-                    text: line.text.clone().into(),
+                .map(|line| match line {
+                    Entry::Speech(line) => VoiceLine::Speech {
+                        user: line.role == "user",
+                        text: line.text.clone().into(),
+                    },
+                    Entry::Task(task) => VoiceLine::Task {
+                        title: task.kind.title().into(),
+                        body: task.body.clone().into(),
+                    },
                 })
                 .collect(),
         }
@@ -284,10 +334,13 @@ impl Root {
         if method == "item/completed" {
             if let Some(voice) = self
                 .voice_chat
-                .as_ref()
+                .as_mut()
                 .filter(|v| v.status == Status::Live)
             {
                 tasks::VoiceTasks::apply(&voice.thread_id, params, cx);
+                if voice.task_updates(params) {
+                    self.sync_voice(cx);
+                }
             }
             return;
         }
@@ -341,7 +394,10 @@ mod tests {
         let lines: Vec<_> = voice
             .lines
             .iter()
-            .map(|l| (l.role.as_str(), l.text.as_str(), l.done))
+            .filter_map(|l| match l {
+                Entry::Speech(l) => Some((l.role.as_str(), l.text.as_str(), l.done)),
+                Entry::Task(_) => None,
+            })
             .collect();
         assert_eq!(
             lines,
@@ -349,6 +405,63 @@ mod tests {
                 ("user", "hello", false),
                 ("assistant", "hi there", true),
                 ("assistant", "again", true)
+            ]
+        );
+    }
+
+    #[test]
+    fn task_updates_join_the_transcript_once_each() {
+        let mut voice = VoiceChat::new("voice");
+        voice.apply(
+            "thread/realtime/transcript/done",
+            &json!({"role": "user", "text": "fix the build"}),
+        );
+        let call = |id: &str, tool: &str, states: Value| {
+            json!({"threadId": "voice", "item": {
+                "id": id, "type": "collabAgentToolCall", "tool": tool, "status": "completed",
+                "senderThreadId": "voice", "receiverThreadIds": ["a", "b"],
+                "prompt": "Fix the build", "agentsStates": states,
+            }})
+        };
+        let running = json!({"a": {"status": "running"}, "b": {"status": "running"}});
+        let added: Vec<_> = [
+            call("spawn", "spawnAgent", json!({})),
+            json!({"threadId": "voice", "item": {"id": "act", "type": "subAgentActivity",
+                "agentThreadId": "a", "kind": "started"}}),
+            call("wait-1", "wait", running.clone()),
+            call("wait-2", "wait", running),
+            call("wait-1", "wait", json!({})),
+            call(
+                "wait-3",
+                "wait",
+                json!({
+                "a": {"status": "completed", "message": "Build fixed"},
+                "b": {"status": "errored"}}),
+            ),
+        ]
+        .iter()
+        .map(|params| voice.task_updates(params))
+        .collect();
+        assert_eq!(added, [true, false, true, false, false, true]);
+        let lines: Vec<_> = voice
+            .card()
+            .lines
+            .into_iter()
+            .map(|line| match line {
+                VoiceLine::Speech { text, .. } => text.to_string(),
+                VoiceLine::Task { title, body } => format!("{title}: {body}"),
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                "fix the build",
+                "Created task: Fix the build",
+                "Created task: Fix the build",
+                "Task update: Task is still working",
+                "Task update: Task is still working",
+                "Task returned: Build fixed",
+                "Task update: Task failed",
             ]
         );
     }
