@@ -414,14 +414,15 @@ impl Render for NewTabPage {
             .child(
                 canvas(
                     |_, _, _| {},
-                    move |bounds, (), _, cx| {
+                    move |bounds, (), window, cx| {
                         let width = bounds.size.width - px(2. * PADDING);
-                        entity.update(cx, |page, cx| {
-                            if page.width != width {
-                                page.width = width;
-                                cx.notify();
-                            }
-                        });
+                        if entity.update(cx, |page, _| std::mem::replace(&mut page.width, width))
+                            != width
+                        {
+                            // A notify during paint does not dirty the window: without this
+                            // frame the page keeps its old column count until the next input.
+                            window.request_animation_frame();
+                        }
                     },
                 )
                 .absolute()
