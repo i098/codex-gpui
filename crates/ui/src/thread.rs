@@ -117,9 +117,16 @@ pub struct VoiceCard {
     pub lines: Vec<VoiceLine>,
 }
 
-pub struct VoiceLine {
-    pub user: bool,
-    pub text: SharedString,
+pub enum VoiceLine {
+    Speech {
+        user: bool,
+        text: SharedString,
+    },
+    /// A delegated task's update, with the original's `realtimeVoice.task*` title and body.
+    Task {
+        title: SharedString,
+        body: SharedString,
+    },
 }
 
 /// The voice card's end or dismiss button was pressed.
@@ -1167,9 +1174,16 @@ impl ThreadView {
             cx,
         )
         .on_click(cx.listener(|_, _, _, cx| cx.emit(EndVoice)));
-        let lines = voice.lines.iter().map(|line| {
-            let who = if line.user { "You" } else { "Codex" };
-            text(format!("{who}: {}", line.text), 14., 21., 400., t.text)
+        let lines = voice.lines.iter().map(|line| match line {
+            VoiceLine::Speech { user, text: line } => {
+                let who = if *user { "You" } else { "Codex" };
+                text(format!("{who}: {line}"), 14., 21., 400., t.text)
+            }
+            VoiceLine::Task { title, body } => div()
+                .flex()
+                .flex_col()
+                .child(text(title.clone(), 13., 18., 500., t.text_secondary))
+                .child(text(body.clone(), 14., 21., 400., t.text).whitespace_normal()),
         });
         Some(
             div()
