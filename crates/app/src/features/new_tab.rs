@@ -34,7 +34,9 @@ impl Root {
         } else {
             Vec::new()
         };
-        let page = cx.new(|_| NewTabPage::new(changes, bottom_open, recents, suggested));
+        // The workspace listing comes from the local host.
+        let files = self.host_id == "local" && !cwd.is_empty();
+        let page = cx.new(|_| NewTabPage::new(files, changes, bottom_open, recents, suggested));
         cx.subscribe_in(&page, window, |this, _, pick: &NewTabPick, window, cx| {
             // `Terminal options` ▸ `Open bottom terminal` runs `toggleBottomPanel`; the page stays.
             if *pick == NewTabPick::BottomTerminal {
@@ -45,6 +47,7 @@ impl Root {
             this.tabs.retain(|tab| *tab != SidePanel::NewTab);
             this.new_tab = None;
             match pick {
+                NewTabPick::Files => this.open_file_browser(window, cx),
                 NewTabPick::Changes => this.set_side(SidePanel::Changes, window, cx),
                 NewTabPick::Terminal => this.show_terminal(Some(false), window, cx),
                 NewTabPick::SideChat => {

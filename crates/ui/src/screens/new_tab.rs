@@ -124,6 +124,8 @@ fn file_type(path: &str) -> (&'static str, &'static str) {
 /// What a row of the page opens; the app replaces the `New tab` tab with it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum NewTabPick {
+    /// `Files`: the workspace's `Open file` tab.
+    Files,
     Changes,
     /// The interactive terminal as a side tab.
     Terminal,
@@ -137,6 +139,8 @@ pub enum NewTabPick {
 }
 
 pub struct NewTabPage {
+    /// `Files` shows only for a local thread with a workspace.
+    files: bool,
     /// `Changes` shows only when the thread has a diff.
     changes: bool,
     /// The original hides `Terminal options` while the bottom terminal is open.
@@ -159,12 +163,14 @@ const TWO_COLUMNS: f32 = 448.;
 
 impl NewTabPage {
     pub fn new(
+        files: bool,
         changes: bool,
         bottom_open: bool,
         recents: Vec<String>,
         suggested: Vec<String>,
     ) -> Self {
         Self {
+            files,
             changes,
             bottom_open,
             recents,
@@ -213,6 +219,10 @@ impl NewTabPage {
             .child(
                 div()
                     .id(SharedString::from(format!("{id}-button")))
+                    .debug_selector({
+                        let id = id.to_string();
+                        move || id
+                    })
                     .role(gpui::Role::Button)
                     .aria_label(label.clone())
                     .min_h(px(40.))
@@ -325,10 +335,16 @@ impl NewTabPage {
 impl Render for NewTabPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.theme().clone();
-        // The original's action order (side chat, browser, review, terminal), rows with a
-        // shortcut first. `Files` and `New page` need a file tree tab and Pages, which the app
-        // does not have.
+        // The original's action order (files, side chat, browser, review, terminal), rows with
+        // a shortcut first. `New page` needs Pages, which the app does not have.
         let mut tools = vec![
+            (
+                "new-tab-files",
+                "navigation-files",
+                "Files",
+                shortcut_label("searchFiles", cx),
+                NewTabPick::Files,
+            ),
             (
                 "new-tab-side-chat",
                 "new-tab-side-chat",
@@ -358,7 +374,11 @@ impl Render for NewTabPage {
                 NewTabPick::Terminal,
             ),
         ];
-        tools.retain(|tool| self.changes || tool.4 != NewTabPick::Changes);
+        tools.retain(|tool| match tool.4 {
+            NewTabPick::Files => self.files,
+            NewTabPick::Changes => self.changes,
+            _ => true,
+        });
         tools.sort_by_key(|tool| tool.3.is_none());
         let tools: Vec<_> = tools
             .into_iter()

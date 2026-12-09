@@ -3077,6 +3077,17 @@ impl FileView {
         }
     }
 
+    /// `Files` (`review.fileSource.browser`): a file tab before a file is picked, with the
+    /// workspace folder as its only crumb.
+    pub fn browser(workspace: &str) -> Self {
+        let root = workspace.trim_end_matches('/');
+        Self {
+            crumbs: vec![root.rsplit('/').next().unwrap_or(root).to_owned().into()],
+            preview: false,
+            ..Self::new(workspace, String::new(), None)
+        }
+    }
+
     fn breadcrumbs(workspace: &str, path: &str) -> Vec<SharedString> {
         let root = workspace.trim_end_matches('/');
         let name = root.rsplit('/').next().unwrap_or(root);
@@ -3089,6 +3100,9 @@ impl FileView {
     }
 
     pub fn name(&self) -> SharedString {
+        if self.path.is_empty() {
+            return "Open file".into();
+        }
         self.crumbs.last().cloned().unwrap_or_default()
     }
 
@@ -3410,7 +3424,10 @@ impl FileView {
                             )
                         })
                         .child(self.file_tree_button(t, clamped, cx))
-                        .child(self.open_button(t, clamped, cx)),
+                        // The file actions need a file.
+                        .when(!self.path.is_empty(), |d| {
+                            d.child(self.open_button(t, clamped, cx))
+                        }),
                 )
             })
     }
@@ -3675,9 +3692,13 @@ impl Render for FileView {
         let focus = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
         let blame = self.active_blame(cx);
         self.request_media(window, cx);
-        let body = match self.media_view(window, cx) {
-            Some(media) => media,
-            None => self.file_content(&t, blame, cx),
+        let body = if self.path.is_empty() {
+            browser_empty(&t)
+        } else {
+            match self.media_view(window, cx) {
+                Some(media) => media,
+                None => self.file_content(&t, blame, cx),
+            }
         };
         div()
             .id("file-view")
@@ -3788,6 +3809,39 @@ impl Render for FileView {
             }))
             .children(self.discard.clone())
     }
+}
+
+/// The `Open file` tab's body (`review.fileSource.browser.heading`), as `refs/files-find`
+/// lays it out: a 32 px secondary icon, 12 px above the title, 8 px above the subtitle.
+fn browser_empty(t: &Theme) -> gpui::AnyElement {
+    div()
+        .id("file-browser-empty")
+        .flex_1()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap(px(12.))
+        .p(px(24.))
+        .role(gpui::Role::Status)
+        .aria_label("Open file")
+        .child(icon("navigation-files", 32., t.text_secondary))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(8.))
+                .child(text("Open file", 16., 24., 500., t.text))
+                .child(text(
+                    "Select a file from the workspace tree",
+                    13.,
+                    130. / 7.,
+                    430.,
+                    t.text_secondary,
+                )),
+        )
+        .into_any_element()
 }
 
 /// A `rounded-full` `size` px box around a 16 px tertiary icon.
