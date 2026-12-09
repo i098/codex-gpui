@@ -2,6 +2,7 @@
 //! read from `GET /spaces/v2`, with its search filter, empty, no-match and load-error states.
 //! `Files` opens the [`library`] view in the same page.
 
+pub mod document;
 pub mod library;
 
 use crate::{
@@ -132,6 +133,8 @@ pub struct SpacePage {
     pub query: Entity<Composer>,
     /// `Files`: the Library replaces the Spaces list while it is `Some`.
     pub library: Option<library::Library>,
+    /// A Page row's Page replaces the landing while it is `Some`.
+    pub document: Option<document::Document>,
     confirmation: Option<Entity<Confirmation>>,
     focus: FocusHandle,
 }
@@ -139,6 +142,7 @@ pub struct SpacePage {
 impl EventEmitter<Retry> for SpacePage {}
 impl EventEmitter<PageRetry> for SpacePage {}
 impl EventEmitter<library::Action> for SpacePage {}
+impl EventEmitter<document::OpenPage> for SpacePage {}
 impl Focusable for SpacePage {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -241,6 +245,7 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
             hovered: None,
             query,
             library: None,
+            document: None,
             confirmation: None,
             focus: cx.focus_handle(),
         }
@@ -260,12 +265,16 @@ impl Render for SpacePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.theme().clone();
         self.share_dialog(window, cx);
-        let (header, body) = match self.library.clone() {
-            Some(library) => (
+        let (header, body) = match (self.document.clone(), self.library.clone()) {
+            (Some(document), _) => (
+                self.document_header(&document, window, cx),
+                self.document_body(&document, window, cx),
+            ),
+            (None, Some(library)) => (
                 self.library_header(&library, window, cx),
                 self.library_body(&library, window, cx),
             ),
-            None => (self.spaces_header(window, cx), self.landing(window, cx)),
+            (None, None) => (self.spaces_header(window, cx), self.landing(window, cx)),
         };
         div()
             .id("space-page")
@@ -435,8 +444,15 @@ impl SpacePage {
                     .flex_col()
                     .children(shown.iter().enumerate().map(|(index, page)| {
                         let group = SharedString::from(format!("page-{}", page.id));
+                        let (id, title) = (page.id.clone(), page.title.clone());
                         div()
                             .id(group.clone())
+                            .role(gpui::Role::Button)
+                            .aria_label(page.title.clone())
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |page, _, _, cx| {
+                                page.open_document(id.clone(), title.clone(), cx)
+                            }))
                             .relative()
                             .flex()
                             .items_center()
