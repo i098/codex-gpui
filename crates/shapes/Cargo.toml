@@ -14,7 +14,7 @@ image.workspace = true
 base64 = "0.23"
 parking_lot = "0.13"
 skia-hairline-sys = { path = "../skia-hairline-sys" }
-skia-safe = { version = "=0.153.3", default-features = false, features = ["binary-cache"] }
+skia-safe = { version = "=0.158.0", default-features = false, features = ["binary-cache"] }
 
 [dev-dependencies]
 anyhow.workspace = true
