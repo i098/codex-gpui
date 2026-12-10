@@ -5780,6 +5780,17 @@ impl Root {
             },
         )
         .detach();
+        #[cfg(target_os = "macos")]
+        cx.subscribe_in(
+            &view,
+            window,
+            |this, view, event: &ui::screens::thread::view::CloseMcpApp, window, cx| {
+                if this.thread.as_ref() == Some(view) {
+                    this.close_side(SidePanel::McpApp(event.0), window, cx);
+                }
+            },
+        )
+        .detach();
         cx.subscribe_in(
             &view,
             window,
