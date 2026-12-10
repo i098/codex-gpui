@@ -120,6 +120,7 @@ fn search_filter_remove_and_clear() -> Result<()> {
     );
 
     click(&mut fx, "browsing-history-clear")?;
+    shot(&mut fx, "confirm")?;
     fx.keys("tab enter")?;
     ensure!(urls(&mut fx).is_empty(), "{:?}", urls(&mut fx));
     shot(&mut fx, "cleared")?;

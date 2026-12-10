@@ -12,7 +12,7 @@ mod download;
 #[cfg(target_os = "macos")]
 mod native;
 #[cfg(target_os = "macos")]
-pub(super) use native::WidgetPage;
+pub(super) use native::{WidgetPage, clear_site_data};
 
 /// A message from the page; the owner then reads [`Page::state`] again.
 #[derive(Clone, Debug, PartialEq)]
