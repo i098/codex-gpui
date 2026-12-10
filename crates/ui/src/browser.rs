@@ -31,6 +31,7 @@ pub(crate) struct McpWidget {
     document: Option<String>,
     key: String,
     height: Pixels,
+    covered: std::rc::Rc<std::cell::Cell<bool>>,
     host: std::sync::Arc<bridge::widget::WidgetHost>,
     _loading: Task<()>,
     _messages: Option<Task<()>>,
@@ -42,6 +43,7 @@ impl McpWidget {
         host: std::sync::Arc<bridge::widget::WidgetHost>,
         input: &serde_json::Value,
         result: &serde_json::Value,
+        covered: std::rc::Rc<std::cell::Cell<bool>>,
         cx: &mut Context<Self>,
         resource: impl Future<Output = Option<String>> + 'static,
     ) -> Self {
@@ -63,6 +65,7 @@ impl McpWidget {
             document: None,
             key,
             height: px(240.),
+            covered,
             host,
             _loading: loading,
             _messages: None,
@@ -77,7 +80,7 @@ impl McpWidget {
 
     fn place(&mut self, bounds: Bounds<Pixels>, window: &Window, cx: &mut Context<Self>) {
         let visible = bounds.intersect(&window.content_mask().bounds);
-        if visible.size.width <= px(0.) || visible.size.height <= px(0.) {
+        if self.covered.get() || visible.size.width <= px(0.) || visible.size.height <= px(0.) {
             self.hide();
             return;
         }

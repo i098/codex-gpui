@@ -227,6 +227,9 @@ pub struct ThreadView {
     widget_tabs: bool,
     #[cfg(target_os = "macos")]
     widget_catalog: RefCell<WidgetCatalog>,
+    /// Set while a modal covers the thread: a widget is a native view over every gpui element.
+    #[cfg(target_os = "macos")]
+    widgets_covered: Rc<Cell<bool>>,
     /// Branch recorded by `thread/metadata/update`; the header shows it once known.
     branch: Option<SharedString>,
     /// Remote environment link (`thread/environment/connected` / `disconnected`).
@@ -876,6 +879,8 @@ impl ThreadView {
             widget_tabs: false,
             #[cfg(target_os = "macos")]
             widget_catalog: RefCell::default(),
+            #[cfg(target_os = "macos")]
+            widgets_covered: Rc::default(),
             branch: None,
             environment_connected: None,
             environment_actions: Vec::new(),
@@ -997,6 +1002,11 @@ impl ThreadView {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    pub fn cover_widgets(&self, covered: bool) {
+        self.widgets_covered.set(covered);
+    }
+
     fn mcp_widgets(
         &self,
         items: &[ThreadItem],
@@ -1088,13 +1098,20 @@ impl ThreadView {
                     });
                     let uri = uri.to_owned();
                     let view = cx.new(|cx| {
-                        crate::browser::McpWidget::new(host, arguments, result, cx, async move {
-                            let reply: Value = bridge
-                                .request("mcpServer/resource/read", request)
-                                .await
-                                .ok()?;
-                            widget_html(&reply, &uri, origin.as_deref())
-                        })
+                        crate::browser::McpWidget::new(
+                            host,
+                            arguments,
+                            result,
+                            self.widgets_covered.clone(),
+                            cx,
+                            async move {
+                                let reply: Value = bridge
+                                    .request("mcpServer/resource/read", request)
+                                    .await
+                                    .ok()?;
+                                widget_html(&reply, &uri, origin.as_deref())
+                            },
+                        )
                     });
                     let title = [
                         context.and_then(|value| value["title"].as_str()),
