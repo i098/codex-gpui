@@ -9939,11 +9939,27 @@ impl Render for Root {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(target_os = "macos")]
         {
-            if let Some(thread) = &self.thread {
-                thread.read(cx).hide_widgets(cx);
-            }
-            for chat in &self.side_chats {
-                chat.view.read(cx).hide_widgets(cx);
+            // A widget is a native view over every gpui element, so a modal hides it.
+            let covered = self.cloud_modal.is_some()
+                || self.command_menu.is_some()
+                || self.dialog.is_some()
+                || self.shortcut_state.confirmation.is_some()
+                || self.automation_editor.is_some()
+                || self.new_project.is_some()
+                || self.feedback.is_some()
+                || self.diff_confirmation.is_some()
+                || self
+                    .archived_settings
+                    .as_ref()
+                    .is_some_and(|page| page.read(cx).confirmation().is_some());
+            for view in self
+                .thread
+                .iter()
+                .chain(self.side_chats.iter().map(|chat| &chat.view))
+            {
+                let view = view.read(cx);
+                view.hide_widgets(cx);
+                view.cover_widgets(covered);
             }
         }
         if self.crashed {
