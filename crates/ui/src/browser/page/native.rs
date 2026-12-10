@@ -10,15 +10,16 @@ use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol, ProtocolObject, Sel}
 use objc2::{AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
 use objc2_foundation::{
-    MainThreadMarker, NSData, NSDictionary, NSError, NSFileManager, NSHTTPURLResponse, NSPoint,
-    NSRect, NSSearchPathDirectory, NSSearchPathDomainMask, NSSize, NSString, NSURL, NSURLResponse,
-    ns_string,
+    MainThreadMarker, NSData, NSDate, NSDictionary, NSError, NSFileManager, NSHTTPURLResponse,
+    NSPoint, NSRect, NSSearchPathDirectory, NSSearchPathDomainMask, NSSize, NSString, NSURL,
+    NSURLResponse, ns_string,
 };
 use objc2_web_kit::{
     WKContentWorld, WKDownload, WKDownloadDelegate, WKNavigation, WKNavigationAction,
     WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
     WKNavigationResponsePolicy, WKScriptMessage, WKScriptMessageHandler, WKSnapshotConfiguration,
     WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
+    WKWebsiteDataStore,
 };
 use url::Url;
 use wry::dpi::{LogicalPosition, LogicalSize};
@@ -27,6 +28,22 @@ use wry::{NewWindowResponse, PageLoadEvent, Rect, WebView, WebViewBuilder, WebVi
 use super::download::Destination;
 use super::{LoadError, PageChange, PageState};
 use crate::screens::settings::browser_settings::Download;
+
+/// Removes all data of the store the browser tabs share, since the beginning of time.
+pub(in crate::browser) fn clear_site_data() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    // SAFETY: both calls run on the main thread, and the empty block only signals completion.
+    unsafe {
+        WKWebsiteDataStore::defaultDataStore(mtm)
+            .removeDataOfTypes_modifiedSince_completionHandler(
+                &WKWebsiteDataStore::allWebsiteDataTypes(mtm),
+                &NSDate::distantPast(),
+                &RcBlock::new(|| {}),
+            );
+    }
+}
 
 pub(in crate::browser) struct WidgetPage {
     view: WebView,

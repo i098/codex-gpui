@@ -183,8 +183,8 @@ impl HistoryPage {
         let dialog = cx.new(|cx| {
             Confirmation::new(
                 "Clear browsing data",
-                "Browsing history",
-                "Delete browsing history",
+                "Browsing history, cookies and site data, and cached files",
+                "Delete data",
                 window,
                 cx,
             )
@@ -194,6 +194,8 @@ impl HistoryPage {
         cx.subscribe(&dialog, |this, _, outcome, cx| {
             if *outcome == Outcome::Confirm && cx.has_global::<BrowsingHistory>() {
                 cx.update_global::<BrowsingHistory, _>(|history, _| history.0.clear());
+                #[cfg(target_os = "macos")]
+                crate::browser::clear_site_data();
                 this.selected.clear();
             }
             this.confirmation = None;

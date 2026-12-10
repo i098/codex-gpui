@@ -324,6 +324,12 @@ struct PageState {
     loading: bool,
 }
 
+/// Deletes the cookies, site storage and caches every browser tab shares.
+#[cfg(target_os = "macos")]
+pub fn clear_site_data() {
+    page::clear_site_data();
+}
+
 pub struct BrowserTab {
     page: page::Page,
     address: Entity<Composer>,
