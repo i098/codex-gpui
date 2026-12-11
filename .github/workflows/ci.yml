@@ -160,7 +160,19 @@ jobs:
         uses: taiki-e/install-action@nextest
       # nextest does not run doctests; the next step runs them.
       - if: hashFiles('Cargo.toml') != ''
-        run: cargo nextest run --workspace --features app/test-support
+        # nextest links all ~235 test binaries (about 200 MB each, statically linked gpui) before it runs any, so the
+        # job layer peaked at 17 GB (#1730). Build and run them 40 at a time and delete each batch's binaries after.
+        run: |
+          run_batch() {
+            cargo nextest run --workspace --features app/test-support "$@"
+            find "$CARGO_TARGET_DIR/debug/deps" -maxdepth 1 -type f -perm -u+x ! -name '*.so' -delete
+          }
+          run_batch --lib --bins
+          mapfile -t names < <(for f in crates/*/tests/*.rs; do basename "$f" .rs; done | sort -u)
+          for ((i = 0; i < ${#names[@]}; i += 40)); do
+            args=(); for n in "${names[@]:i:40}"; do args+=(--test "$n"); done
+            run_batch "${args[@]}"
+          done
       - if: hashFiles('Cargo.toml') != ''
         run: cargo test --workspace --doc
       # The primary window must open on the X11 backend: timeout (124) means it stayed up.
