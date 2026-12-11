@@ -97,6 +97,9 @@ jobs:
       # Symbol tables made each of about 150 test binaries up to 330 MB; the job layer held 31 GB (#1730).
       CARGO_PROFILE_DEV_STRIP: symbols
       CARGO_PROFILE_TEST_STRIP: symbols
+      # opt-level 1 drops the redundant code opt-level 0 emits into each statically linked test binary (#1730).
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
       CARGO_INCREMENTAL: "0"
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
       # The runner containers start empty, so a local-disk sccache never hit; use the GitHub cache.
@@ -171,6 +174,9 @@ jobs:
           chmod +x "$stub/codex"
           HOME=$(mktemp -d) PATH="$stub:$PATH" timeout 20 xvfb-run -a "$CARGO_TARGET_DIR/debug/codex-gpui" || rc=$?
           [[ $rc -eq 124 ]] || { echo "window did not stay open (exit $rc)" >&2; exit 1; }
+      - name: Report Cargo target size
+        if: always()
+        run: du -xm -d3 "$CARGO_TARGET_DIR" | sort -n | tail -8
       - name: Remove Cargo target files
         if: always()
         run: rm -rf -- "$CARGO_TARGET_DIR"
