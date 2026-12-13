@@ -26,6 +26,10 @@ pub(super) fn page(root: &mut Root, cx: &mut Context<Root>) -> Entity<Shell> {
         library::on_action(root, page, action, cx)
     })
     .detach();
+    cx.subscribe(&page, |root, page, open: &space::document::OpenPage, cx| {
+        realtime::open(root, page, open.0.clone(), cx)
+    })
+    .detach();
     load(root, page.clone(), cx);
     load_pages(root, page.clone(), cx);
     root.space_page = Some(page);
