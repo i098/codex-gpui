@@ -23,6 +23,9 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - The Changes panel header matches Codex 26.1120: Show files sits in its own control group, and the file header uses the new Open in icon (#1639).
 - The profile menu matches Codex 26.1120: the account name with its initial is the header, then Usage with the percent left, Show Pet, Personalization and Settings. Add account and Open config.toml are gone (#1664).
 
+### Security
+- Releases sign their update feeds with new keys. A Linux AppImage of 0.1.5 or earlier rejects the next update: download the new AppImage once by hand. macOS copies update as before.
+
 ## [0.1.5] - 2026-11-24
 
 ### Added

@@ -82,6 +82,29 @@ It publishes `codex-gpui-0.2.0-macos-arm64.zip` and `codex-gpui-0.2.0-macos-arm6
 About Codex shows the version.
 `Codex` > `Check for Updates…` uses the signed update feed when the bundle has one and organization policy permits updates.
 
+### Signing keys
+
+The `release` workflow reads every signing key from the repository's Actions secrets.
+The source holds no key.
+
+| Secret                                                                             | Value                                                                          | Used by                                                   |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| `SPARKLE_ED_PRIVATE_KEY`                                                           | Base64 of the 32-byte Ed25519 seed, the form `sign_update --ed-key-file` reads | `tools/appcast.py`, which signs the zip in `appcast.xml`  |
+| `SPARKLE_ED_PUBLIC_KEY`                                                            | Base64 of the 32-byte Ed25519 public key                                       | `tools/bundle.sh`, which writes it to `SUPublicEDKey`     |
+| `CODEX_GPUI_UPDATE_PRIVATE_KEY`                                                    | Ed25519 private key in PKCS #8 PEM                                             | `tools/linux-manifest.sh`, which signs `latest.json`      |
+| `CODEX_GPUI_UPDATE_PUBLIC_KEY`                                                     | Base64 of the 32-byte Ed25519 public key                                       | the Linux build, which compiles it in                     |
+| `MACOS_CERTIFICATE_P12`, `MACOS_CERTIFICATE_PASSWORD`                              | Base64 of the Developer ID Application `.p12`, and its password                | the macOS job, which imports it into a temporary keychain |
+| `CODEX_GPUI_NOTARY_KEY_P8`, `CODEX_GPUI_NOTARY_KEY_ID`, `CODEX_GPUI_NOTARY_ISSUER` | An App Store Connect API key (the `.p8` text), its key ID and its issuer ID    | `xcrun notarytool` in `tools/bundle.sh`                   |
+
+To change a key, make a new key pair, keep the private value in the owner's password manager, and replace the private and public secrets together.
+Installed copies take a key change in different ways:
+
+- macOS: Sparkle accepts an update with a new `SUPublicEDKey` when the update is signed with Developer ID by the same team as the installed app.
+  Do not change the team and the update key in the same release.
+  A new Developer ID certificate from the same team keeps the app's designated requirement, so Sparkle and Gatekeeper accept it.
+- Linux: the AppImage trusts only the public key that it was built with.
+  After a key change, an older AppImage rejects the next `latest.json`, and its user must download the new AppImage once.
+
 ## Live QA build
 
 QA uses `~/Applications/Codex GPUI QA.app` with bundle id `dev.codexgpui.qa`.
