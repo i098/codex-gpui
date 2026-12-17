@@ -122,7 +122,7 @@ jobs:
               build-essential pkg-config clang cmake libssl-dev libzstd-dev \
             libfontconfig-dev libfreetype-dev libasound2-dev libxkbcommon-dev \
             libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev \
-            libvulkan-dev xvfb
+            libvulkan-dev mesa-vulkan-drivers xvfb
       # The GitHub release download can drop the connection (HttpError: other side closed, #1699).
       # Retry it, and tolerate a final failure: the fallback step below builds without the wrapper.
       - name: Install sccache (best effort)
