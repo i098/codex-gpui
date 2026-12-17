@@ -98,8 +98,13 @@ jobs:
           rustup toolchain install
           rustup target add aarch64-apple-darwin
       # Xcode 26 ships the Metal compiler as a separate component, which gpui_apple's build script needs.
+      # xcrun --find can name a placeholder when the component is missing, so running it decides.
       - name: Check the Metal compiler
-        run: xcrun --find metal || { xcodebuild -downloadComponent MetalToolchain && xcrun --find metal; }
+        run: |
+          if ! { xcrun --find metal && xcrun -sdk macosx metal --version; }; then
+              xcodebuild -downloadComponent MetalToolchain
+              xcrun -sdk macosx metal --version
+          fi
       - name: Fetch Sparkle
         if: ${{ env.SPARKLE_ED_PRIVATE_KEY != '' }}
         run: |
