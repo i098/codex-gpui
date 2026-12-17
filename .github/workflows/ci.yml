@@ -65,6 +65,8 @@ jobs:
           tar -xzf "$d.tgz" -C "$RUNNER_TEMP"
           install -m755 "$RUNNER_TEMP/sccache-v0.20.1-x86_64-unknown-linux-musl/sccache" "$d"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      # A slow or unreachable GitHub cache service makes the sccache server miss its startup timeout
+      # (#1623). A cache problem must never fail the job: build without the wrapper instead.
       # Only an action receives the GitHub cache URL and runtime token. Keep them in the
       # server process, not in the environment of subsequent build and test steps.
       - &start-sccache

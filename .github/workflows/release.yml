@@ -43,6 +43,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
           gh workflow run release.yml --ref main -f tag="$tag"
   release:
+    # Creates the release so each platform job below only uploads to it.
     if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     env:
