@@ -1,0 +1,33 @@
+name: runners
+# The one list of runner labels. Every other job reads its label from here:
+#   needs: runners
+#   runs-on: ${{ fromJSON(needs.runners.outputs.linux) }}
+# Moving a group of jobs to another runner is a one-line change below.
+# tools/test_ci_workflows.py fails when a job outside this file names a runner label itself.
+on:
+  workflow_call:
+    outputs:
+      linux:
+        description: GitHub-hosted Ubuntu
+        value: ${{ jobs.labels.outputs.linux }}
+      windows:
+        description: GitHub-hosted Windows
+        value: ${{ jobs.labels.outputs.windows }}
+      mac-ci:
+        description: Self-hosted Mac for the macOS CI checks
+        value: ${{ jobs.labels.outputs.mac-ci }}
+      mac-mini:
+        description: Self-hosted Apple-silicon Mac mini for releases and the parity gate
+        value: ${{ jobs.labels.outputs.mac-mini }}
+jobs:
+  labels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # Each value is JSON, so a label list keeps its form through fromJSON.
+    outputs:
+      linux: '"ubuntu-24.04"'
+      windows: '"windows-latest"'
+      mac-ci: '["self-hosted", "macOS", "mac-codex-gpui"]'
+      mac-mini: '["self-hosted", "macOS", "ARM64", "macmini-arm64"]'
+    steps:
+      - run: echo "The runner labels are this job's outputs."

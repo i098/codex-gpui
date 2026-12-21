@@ -14,8 +14,11 @@ concurrency:
   group: parity-mac
   cancel-in-progress: false
 jobs:
+  runners:
+    uses: ./.github/workflows/runners.yml
   parity:
-    runs-on: [self-hosted, macOS, ARM64, macmini-arm64]
+    needs: runners
+    runs-on: ${{ fromJSON(needs.runners.outputs.mac-mini) }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
@@ -46,12 +49,9 @@ jobs:
             echo "RUSTUP_HOME=$scratch/rustup"
             echo "CARGO_HOME=$scratch/cargo"
           } >>"$GITHUB_ENV"
-          echo "$scratch/cargo/bin" >>"$GITHUB_PATH"
           echo "HEAD_SHA=$(git rev-parse HEAD)" >>"$GITHUB_ENV"
-      - name: Install Rust toolchain
-        run: |
-          curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none
-          rustup show active-toolchain || rustup toolchain install
+      # The PR head may predate the shared action, so take it from main.
+      - uses: i098/codex-gpui/.github/actions/setup-rust@main
       - name: Check the Metal compiler
         run: xcrun --find metal || { echo "::error::The runner has no Metal compiler (gpui_apple needs full Xcode, not only Command Line Tools)"; exit 1; }
       - name: Run the parity gate

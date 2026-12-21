@@ -23,70 +23,24 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  runners:
+    uses: ./.github/workflows/runners.yml
   quick:
-    runs-on: ubuntu-24.04
+    needs: runners
+    runs-on: ${{ fromJSON(needs.runners.outputs.linux) }}
     timeout-minutes: 30
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
-      RUSTC_WRAPPER: sccache
-      SCCACHE_GHA_ENABLED: "true"
     steps:
-      - &free-space
-        name: Free space for Rust build artifacts
-        run: |
-          sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
-          df -h "$GITHUB_WORKSPACE"
-      # The Ubuntu mirror can fail `apt-get update` while it syncs (#1636): retry with a pause.
-      - run: |
-          for i in 1 2 3 4; do
-            sudo apt-get -o Acquire::Retries=3 update && break
-            [ "$i" = 4 ] && exit 1
-            sleep 15
-          done
-          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-              build-essential pkg-config clang cmake libssl-dev libzstd-dev \
-            libfontconfig-dev libfreetype-dev libasound2-dev libxkbcommon-dev \
-            libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev \
-            libvulkan-dev xvfb
-      # The GitHub release download can drop the connection (HttpError: other side closed, #1699).
-      # Retry it, and tolerate a final failure: the fallback step below builds without the wrapper.
-      - name: Install sccache (best effort)
-        continue-on-error: true
-        run: |
-          command -v sccache >/dev/null && exit 0
-          d="$RUNNER_TEMP/sccache"
-          for i in 1 2 3 4; do
-            curl -fsSL --retry 3 -o "$d.tgz" \
-              https://github.com/mozilla/sccache/releases/download/v0.20.1/sccache-v0.20.1-x86_64-unknown-linux-musl.tar.gz && break
-            [ "$i" = 4 ] && exit 1
-            sleep 10
-          done
-          tar -xzf "$d.tgz" -C "$RUNNER_TEMP"
-          install -m755 "$RUNNER_TEMP/sccache-v0.20.1-x86_64-unknown-linux-musl/sccache" "$d"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      # A slow or unreachable GitHub cache service makes the sccache server miss its startup timeout
-      # (#1623). A cache problem must never fail the job: build without the wrapper instead.
-      # Only an action receives the GitHub cache URL and runtime token. Keep them in the
-      # server process, not in the environment of subsequent build and test steps.
-      - &start-sccache
-        name: Start sccache or fall back to no wrapper
-        uses: actions/github-script@v8
-        env:
-          SCCACHE_STARTUP_TIMEOUT: "60"
-        with:
-          script: |
-            try {
-              await exec.exec('sccache', ['--start-server'])
-            } catch {
-              core.warning('sccache server did not start; building without RUSTC_WRAPPER')
-              core.exportVariable('RUSTC_WRAPPER', '')
-            }
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Check that every job reads the runner list and the shared Rust setup
+        run: python3 tools/test_ci_workflows.py
+      - uses: ./.github/actions/setup-rust
         with:
-          components: rustfmt
+          apt-packages: xvfb
+          sccache: true
       - if: hashFiles('Cargo.toml') != ''
         run: cargo fmt --check
       - if: hashFiles('Cargo.toml') != ''
@@ -96,7 +50,8 @@ jobs:
         run: rm -rf -- "$CARGO_TARGET_DIR"
   rust:
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
-    runs-on: ubuntu-24.04
+    needs: runners
+    runs-on: ${{ fromJSON(needs.runners.outputs.linux) }}
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -108,43 +63,12 @@ jobs:
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
       CARGO_INCREMENTAL: "0"
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
-      RUSTC_WRAPPER: sccache
-      SCCACHE_GHA_ENABLED: "true"
     steps:
-      - *free-space
-      # The Ubuntu mirror can fail `apt-get update` while it syncs (#1636): retry with a pause.
-      - run: |
-          for i in 1 2 3 4; do
-            sudo apt-get -o Acquire::Retries=3 update && break
-            [ "$i" = 4 ] && exit 1
-            sleep 15
-          done
-          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-              build-essential pkg-config clang cmake libssl-dev libzstd-dev \
-            libfontconfig-dev libfreetype-dev libasound2-dev libxkbcommon-dev \
-            libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev \
-            libvulkan-dev mesa-vulkan-drivers xvfb
-      # The GitHub release download can drop the connection (HttpError: other side closed, #1699).
-      # Retry it, and tolerate a final failure: the fallback step below builds without the wrapper.
-      - name: Install sccache (best effort)
-        continue-on-error: true
-        run: |
-          command -v sccache >/dev/null && exit 0
-          d="$RUNNER_TEMP/sccache"
-          for i in 1 2 3 4; do
-            curl -fsSL --retry 3 -o "$d.tgz" \
-              https://github.com/mozilla/sccache/releases/download/v0.20.1/sccache-v0.20.1-x86_64-unknown-linux-musl.tar.gz && break
-            [ "$i" = 4 ] && exit 1
-            sleep 10
-          done
-          tar -xzf "$d.tgz" -C "$RUNNER_TEMP"
-          install -m755 "$RUNNER_TEMP/sccache-v0.20.1-x86_64-unknown-linux-musl/sccache" "$d"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - *start-sccache
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/setup-rust
         with:
-          components: clippy
+          apt-packages: mesa-vulkan-drivers xvfb
+          sccache: true
       - if: hashFiles('Cargo.toml') != ''
         run: cargo clippy --workspace --all-targets -- -D warnings
       - if: hashFiles('Cargo.toml') != ''
@@ -185,7 +109,8 @@ jobs:
         run: rm -rf -- "$CARGO_TARGET_DIR"
   windows:
     if: ${{ github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft }}
-    runs-on: windows-latest
+    needs: runners
+    runs-on: ${{ fromJSON(needs.runners.outputs.windows) }}
     timeout-minutes: 60
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -193,10 +118,10 @@ jobs:
       CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/setup-rust
         with:
-          target: x86_64-pc-windows-msvc
-      - uses: Swatinem/rust-cache@v2
+          targets: x86_64-pc-windows-msvc
+          rust-cache: true
       # Tests compare patch and file bytes: keep checkouts LF, as on Linux and macOS.
       - run: git config --global core.autocrlf false
       - run: cargo build --locked -p app --target x86_64-pc-windows-msvc
@@ -207,15 +132,17 @@ jobs:
   macos:
     # Self-hosted Mac (mac-codex-gpui); compile check plus the macOS-guarded app tests (#1510).
     if: ${{ github.event_name == 'workflow_dispatch' || (vars.CGX_MAC_CI == '1' && !github.event.pull_request.draft) }}
-    runs-on: [self-hosted, macOS, mac-codex-gpui]
+    needs: runners
+    runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
     timeout-minutes: 60
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/setup-rust
+        with:
+          rust-cache: true
       # The runner PATH lacks Homebrew; opusic-sys needs cmake from there.
       - run: echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
       # shortcut: the full workspace (cmake/opusic-sys) is not built on macOS here; widen when it is fixed.

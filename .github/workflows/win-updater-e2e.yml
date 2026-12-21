@@ -4,16 +4,20 @@ on:
   pull_request:
     paths: [.github/workflows/win-updater-e2e.yml]
 jobs:
+  runners:
+    uses: ./.github/workflows/runners.yml
   e2e:
-    runs-on: windows-latest
+    needs: runners
+    runs-on: ${{ fromJSON(needs.runners.outputs.windows) }}
     timeout-minutes: 60
     env:
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/setup-rust
+        with:
+          rust-cache: true
       - name: Sign and install v1, build v2
         shell: pwsh
         run: |
