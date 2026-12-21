@@ -232,3 +232,17 @@ jobs:
         run: |
           grep -lF 'cfg!(target_os = "macos")' crates/app/tests/*.rs | xargs -n1 basename | sed 's/\.rs$//' | grep -vx replay | .github/scripts/macos-app-tests.sh
           cargo test --locked -p app --test replay -- --test-threads=1 --skip recordings
+  # The one check the main branch rules require. Add every new required job to needs here, and
+  # rename or move jobs freely: the rules name only ci-ok. always() makes it run and report
+  # failure when a needed job fails or is cancelled, instead of being skipped, which rules treat
+  # as passing. rust and windows may skip only on a draft pull request, where their own if skips them.
+  ci-ok:
+    if: always()
+    needs: [quick, rust, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: re-actors/alls-green@release/v1
+        with:
+          jobs: ${{ toJSON(needs) }}
+          allowed-skips: ${{ github.event.pull_request.draft && 'rust, windows' || '' }}
