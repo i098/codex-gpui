@@ -155,7 +155,17 @@ fn started(fx: &mut Fx) -> Result<Vec<String>> {
 
 #[test]
 fn submit_in_background_starts_the_chat_and_keeps_home_and_enter_still_opens_it() -> Result<()> {
-    let session = || script(Some("sessions/greeting.jsonl"), |_| {});
+    // The greeting recording replays `account/updated` after the turn starts, and the app reads
+    // the account again (on macOS the hotkey policy reads it too). An unanswered read shows the
+    // account error page, which replaces the Home composer and takes its focus: CI failed so.
+    let session = || {
+        let account: serde_json::Value = ui::fixture::response("readback.jsonl", "account/read", 0);
+        let mut lines = script(Some("sessions/greeting.jsonl"), |_| {})?;
+        for _ in 0..3 {
+            lines.extend(exchange("account/read", account.clone()));
+        }
+        anyhow::Ok(lines)
+    };
     let mut fx = Fx::captured("dark", (1280., 832.), session()?)?;
     fx.type_text(common::GREETING_PROMPT)?;
     fx.keys("cmd-enter")?;
@@ -169,6 +179,19 @@ fn submit_in_background_starts_the_chat_and_keeps_home_and_enter_still_opens_it(
     ensure!(
         fx.composer_text()?.is_empty(),
         "the draft clears as in a foreground send"
+    );
+    fx.wait("the account read after account/updated", |fx| {
+        fx.sent().is_ok_and(|sent| {
+            sent.iter()
+                .filter(|message| message["method"] == "account/read")
+                .count()
+                >= 2
+        })
+    })?;
+    fx.advance(std::time::Duration::from_millis(300))?;
+    ensure!(
+        !fx.read(|root, cx| root.home().read(cx).account_error),
+        "the account read succeeds"
     );
     ensure!(fx.composer_focused()?, "focus stays in the Home composer");
 
