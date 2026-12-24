@@ -206,7 +206,8 @@ jobs:
       - run: cargo test --locked --no-fail-fast --workspace --features app/test-support --lib --bins --target x86_64-pc-windows-msvc
   macos:
     # Self-hosted Mac (mac-codex-gpui); compile check plus the macOS-guarded app tests (#1510).
-    if: ${{ github.event_name == 'workflow_dispatch' || (vars.CGX_MAC_CI == '1' && !github.event.pull_request.draft) }}
+    # Without CGX_MAC_CI no Mac runner is registered, and a queued job would never end.
+    if: ${{ vars.CGX_MAC_CI == '1' && !github.event.pull_request.draft }}
     runs-on: [self-hosted, macOS, mac-codex-gpui]
     timeout-minutes: 60
     env:
