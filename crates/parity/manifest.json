@@ -1,0 +1,548 @@
+{
+  "schema_version": 1,
+  "refs_dir": "refs",
+  "app_version": "26.1120",
+  "screens": [
+    {
+      "name": "automations",
+      "status": "wired",
+      "png_count": 4,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "sizes": [
+        "1280x832",
+        "1440x900"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/automations.rs",
+        "crates/ui/src/screens/automations/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "chat-options",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/sidebar.rs",
+        "crates/ui/src/screens/sidebar/",
+        "crates/ui/src/dialog.rs",
+        "crates/ui/src/dialog/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "chat-options-organize",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/sidebar.rs",
+        "crates/ui/src/screens/sidebar/",
+        "crates/ui/src/dialog.rs",
+        "crates/ui/src/dialog/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "chat-options-sort",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/sidebar.rs",
+        "crates/ui/src/screens/sidebar/",
+        "crates/ui/src/dialog.rs",
+        "crates/ui/src/dialog/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "composer",
+      "status": "wired",
+      "png_count": 4,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "sizes": [
+        "1280x832",
+        "1440x900"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/composer.rs",
+        "crates/ui/src/composer.rs",
+        "crates/ui/src/composer/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "composer-rest",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/composer.rs",
+        "crates/ui/src/composer.rs",
+        "crates/ui/src/composer/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "composer-typed",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/composer.rs",
+        "crates/ui/src/composer.rs",
+        "crates/ui/src/composer/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "diff",
+      "status": "wired",
+      "png_count": 4,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "sizes": [
+        "1280x832",
+        "1440x900"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/diff.rs",
+        "crates/ui/src/diff.rs",
+        "crates/ui/src/diff/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "diff-menu",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/diff.rs",
+        "crates/ui/src/diff.rs",
+        "crates/ui/src/diff/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "files-find",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/sidebar.rs",
+        "crates/ui/src/screens/sidebar/",
+        "crates/ui/src/browser.rs",
+        "crates/ui/src/browser/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "files-markdown",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/sidebar.rs",
+        "crates/ui/src/screens/sidebar/",
+        "crates/ui/src/browser.rs",
+        "crates/ui/src/browser/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "files-open",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/sidebar.rs",
+        "crates/ui/src/screens/sidebar/",
+        "crates/ui/src/browser.rs",
+        "crates/ui/src/browser/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "files-tabs",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/sidebar.rs",
+        "crates/ui/src/screens/sidebar/",
+        "crates/ui/src/browser.rs",
+        "crates/ui/src/browser/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "home",
+      "status": "wired",
+      "png_count": 4,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "sizes": [
+        "1280x832",
+        "1440x900"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/home.rs",
+        "crates/ui/src/screens/home/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "mobile",
+      "status": "wired",
+      "png_count": 4,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "sizes": [
+        "1280x832",
+        "1440x900"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/mobile.rs",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "mobile-continuation",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/mobile.rs",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "mode-menu",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/composer.rs",
+        "crates/ui/src/composer/",
+        "crates/ui/src/screens/composer.rs",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "plugins",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/plugins.rs",
+        "crates/ui/src/screens/plugins/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "profile-menu",
+      "status": "unwired",
+      "png_count": 2,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/profile.rs",
+        "crates/ui/src/screens/sidebar.rs",
+        "crates/ui/src/screens/sidebar/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "screenshot",
+      "status": "unwired",
+      "png_count": 4,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "sizes": [
+        "1280x832",
+        "1440x900"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/home.rs",
+        "crates/ui/src/screens/home/",
+        "crates/ui/src/screens/images.rs",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "settings",
+      "status": "wired",
+      "png_count": 4,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "sizes": [
+        "1280x832",
+        "1440x900"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/settings.rs",
+        "crates/ui/src/screens/settings/",
+        "crates/ui/src/settings_kit.rs",
+        "crates/ui/src/settings_kit/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "sidebar",
+      "status": "wired",
+      "png_count": 4,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "sizes": [
+        "1280x832",
+        "1440x900"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/sidebar.rs",
+        "crates/ui/src/screens/sidebar/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "skills",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/plugins.rs",
+        "crates/ui/src/screens/plugins/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "terminal",
+      "status": "wired",
+      "png_count": 4,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "sizes": [
+        "1280x832",
+        "1440x900"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/terminal.rs",
+        "crates/ui/src/screens/terminal/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "thread",
+      "status": "wired",
+      "png_count": 4,
+      "themes": [
+        "dark",
+        "light"
+      ],
+      "sizes": [
+        "1280x832",
+        "1440x900"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/thread.rs",
+        "crates/ui/src/thread.rs",
+        "crates/ui/src/thread/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "thread-approval",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/thread.rs",
+        "crates/ui/src/thread.rs",
+        "crates/ui/src/thread/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "thread-code",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/thread.rs",
+        "crates/ui/src/thread.rs",
+        "crates/ui/src/thread/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "thread-tools",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/thread.rs",
+        "crates/ui/src/thread.rs",
+        "crates/ui/src/thread/",
+        "crates/theme/"
+      ],
+      "issues": []
+    },
+    {
+      "name": "thread-worked",
+      "status": "unwired",
+      "png_count": 1,
+      "themes": [
+        "dark"
+      ],
+      "sizes": [
+        "1280x832"
+      ],
+      "source_prefixes": [
+        "crates/ui/src/screens/thread.rs",
+        "crates/ui/src/thread.rs",
+        "crates/ui/src/thread/",
+        "crates/theme/"
+      ],
+      "issues": []
+    }
+  ]
+}
