@@ -42,8 +42,8 @@ fn git_changed_files(git_ref: &str) -> Result<Vec<String>> {
 
 fn print_manifest_list(manifest: &Manifest) {
     println!(
-        "{:<24} {:<8} {:>5}  {:<14} {}",
-        "NAME", "STATUS", "PNGS", "THEMES", "SIZES"
+        "{:<24} {:<8} {:>5}  {:<14} SIZES",
+        "NAME", "STATUS", "PNGS", "THEMES"
     );
     for s in &manifest.screens {
         println!(
