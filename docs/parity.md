@@ -4,26 +4,39 @@ Pixel parity of the native Codex Desktop in Rust with the original Codex app, ch
 
 ## Parity method
 
-The references come from the original renderer itself.
-`tools/route1` serves the extracted renderer with a stub Electron main process.
-`chrome-headless-shell` on the Mac renders it at 2x, with the Mac's fonts.
-The captures of Codex 26.1120 are in `refs/<screen>/<theme>@<W>x<H>.png`, with a `spec.json` that holds the DOM boxes, styles and text boxes.
-`tools/route1/app/linux/capture-all.sh` takes them from the original app on Linux.
-The harness, the gate and the tests still read the 26.1029 set in `refs-26.1029/` (36 references: 9 screens, dark and light, 1280x832 and 1440x900).
-A fix for a 26.1120 gap moves the readers of its screen to `refs/`.
+Parity runs as a 3-stage cached pipeline so day-to-day checks stay fast on Linux while pixel-exact gating runs on macOS Metal:
 
-The harness renders the same states with GPUI on the Mac and compares exact RGBA values:
+1. **Stage 1 — Headless Electron captures (`refs/`):** `tools/route1/app/linux/capture-all.sh` captures the original Codex 26.1120 renderer into `refs/<screen>/<theme>@<W>x<H>.png` with matching `spec.json` files (29 dirs / 60 PNGs). `refs/` is the default reference directory.
+2. **Stage 2 — Fast Linux manifest run (`agents`):** The single `parity` manifest binary runs on Linux with `WgpuHeadlessRenderer` + Mesa Lavapipe (`--mode fast`), performing layout, text, state, and diff-region checks across the registered screens without waiting on macOS.
+3. **Stage 3 — macOS Metal pixel gate:** On macOS (`macmini-arm64`), `parity` renders with `MetalHeadlessRenderer` + `textsys` + Skia (`--mode gate --gate`), enforcing 0 px outside text boxes and <= 0.5% inside text boxes. It runs on changed screens (`--changed <ref>` / `--screen <name>`) and runs all screens nightly (`--all --gate`).
+
+Run the `parity` binary directly with `blaze`:
 
 ```sh
-tools/mac.sh 'cargo run -p parity -- [--screen home] [--gate]'
+blaze run -p parity -- --refs refs --out target/parity [--mode fast|gate] [--screen <name>] [--changed <ref>] [--all] [--gate]
 ```
+
+### CLI flags
+
+- `--refs <dir>`: reference directory (default `refs`).
+- `--out <dir>`: output directory for `report.html`, `report.json`, and ref/port/diff PNGs (default `target/parity`).
+- `--manifest <path>`: path to the parity screen manifest.
+- `--screen <name>`: screen name(s), comma-separated.
+- `--changed <ref>`: run only screens affected relative to the given git ref (e.g. `origin/main`).
+- `--all`: run all screens in the manifest.
+- `--list`: print available screens and exit.
+- `--mode fast|gate`: select fast layout/region checks (`fast`) or strict pixel gate (`gate`).
+- `--gate`: exit with code 1 if any case fails.
+- `--self-test`: verify diff accounting against a synthetic solid-view reference.
+
+Gate thresholds:
 
 - All pixels outside the text boxes must be equal.
 - Inside the text boxes (inflated 1 device px), at most 0.5% of the pixels can be different.
-- `--gate` exits with code 1 if one case fails.
+- `--gate` exits with code 1 if any case fails.
 - The report is in `target/parity/` (`report.html`, `report.json`, and the ref, port and diff PNGs).
 
-The `parity-mac` workflow runs the same gate on the Mac mini runner (`macmini-arm64`) for a PR head: dispatch it from the Actions tab with the PR number (empty gates main). It uploads the report as an artifact and prints the `Parity gate:` numbers in its summary. It is not a required check.
+The `parity-mac` workflow runs Stage 3 on the Mac mini runner (`macmini-arm64`) for a PR head, a screen subset, or changed screens relative to a git ref, and also runs all screens nightly (`cron: '0 7 * * *'`). It uploads the report as an artifact and prints the `Parity gate:` numbers in its summary. It is not a required check.
 
 `tools/parity/publish.sh <out_dir>` uploads a report to the public R2 evidence bucket.
 It prints a Markdown table for a PR body.
@@ -49,9 +62,9 @@ The labs `tools/shapes/run.sh`, `tools/shapes/blur.sh` and `tools/text/measure.s
 scripts/live-preview.sh 18500
 ```
 
-The script watches `crates`, `assets`, `fixtures` and the Cargo files. On a change it runs `cargo build -p ui` for the `shot`, `usage` and `settings_kit` examples under `flock /tmp/cargo-slot.lock`. Then it renders Home, Usage and Settings headless and serves `$LIVE_OUT` (default `/sdc-disk/tmp/cgx/live-preview`) on `127.0.0.1`.
-The page polls `status.json` every second. It shows the build state and the last good build time, swaps only the images that changed, and shows the compiler output instead of the images when the build fails.
-The Cargo target is `/sdc-disk/tmp/cgx/cargo-targets/<checkout path with / as _>`; set `CARGO_TARGET_DIR` to change it.
+The script watches `crates`, `assets`, `fixtures` and the Cargo files. On a change it builds the single `parity` manifest binary with `blaze build -p parity --bin parity` (configurable via `BLAZE_BIN` and `PARITY_BIN`), then runs `parity --refs "$REFS_DIR" --out "$OUT/parity" --mode fast` (with `--screen "$LIVE_SCREENS"` if set, otherwise `--all`).
+It publishes changed `ref`, `port`, and `diff` PNGs into `$OUT/img/` (using `cmp` to keep version stamps stable for unchanged PNGs), reads `report.json` metrics into `status.json`, and serves `$LIVE_OUT` (default `/sdc-disk/tmp/cgx/live-preview`) on `127.0.0.1`.
+The page polls `status.json` every second. It shows the build state, last good build time, per-screen pass/fail metrics (`outside`, `text_pct`, `regions`, `mode`), side-by-side `ref` / `port` / `diff` images, and compiler output when the build fails.
 
 The host runs it as the `systemd --user` unit `codex-gpui-live-preview` (`ExecStart` is this script in the checkout), published on the tailnet:
 
