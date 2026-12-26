@@ -140,6 +140,13 @@ pub struct OpenMcpApp(pub gpui::EntityId);
 #[cfg(target_os = "macos")]
 impl gpui::EventEmitter<OpenMcpApp> for ThreadView {}
 
+/// The MCP App asked to leave its side tab and show inline again.
+#[cfg(target_os = "macos")]
+pub struct CloseMcpApp(pub gpui::EntityId);
+
+#[cfg(target_os = "macos")]
+impl gpui::EventEmitter<CloseMcpApp> for ThreadView {}
+
 /// The find query changed while older turns are unloaded: ask the server where it occurs.
 pub struct SearchHistory(pub String);
 
@@ -990,7 +997,9 @@ impl ThreadView {
         if let Some(widget) = self.widget(key)
             && widget.in_panel.replace(in_panel) != in_panel
         {
-            widget.view.read(cx).hide();
+            widget
+                .view
+                .update(cx, |view, cx| view.set_fullscreen(in_panel, cx));
             cx.notify();
         }
     }
@@ -1044,7 +1053,11 @@ impl ThreadView {
                     return None;
                 }
                 if let Some(widget) = widgets.get(id) {
-                    return (!widget.in_panel.get()).then(|| self.widget_card(widget, window, cx));
+                    return Some(if widget.in_panel.get() {
+                        self.opened_widget_row(widget, cx)
+                    } else {
+                        self.widget_card(widget, window, cx)
+                    });
                 }
                 let catalog = self.widget_catalog.borrow();
                 let context = metadata.get("appContext");
@@ -1103,6 +1116,7 @@ impl ThreadView {
                             arguments,
                             result,
                             self.widgets_covered.clone(),
+                            self.widget_tabs,
                             cx,
                             async move {
                                 let reply: Value = bridge
@@ -1113,6 +1127,18 @@ impl ThreadView {
                             },
                         )
                     });
+                    let key = view.entity_id();
+                    cx.subscribe(
+                        &view,
+                        move |_, _, event: &crate::browser::RequestDisplayMode, cx| {
+                            if event.0 {
+                                cx.emit(OpenMcpApp(key));
+                            } else {
+                                cx.emit(CloseMcpApp(key));
+                            }
+                        },
+                    )
+                    .detach();
                     let title = [
                         context.and_then(|value| value["title"].as_str()),
                         result["_meta"]["openai/widgetTitle"].as_str(),
@@ -1154,6 +1180,20 @@ impl ThreadView {
                 )
             })
             .child(widget.view.clone())
+    }
+
+    /// `mcpApp.activity.status` (`Opened {name}`): the thread's row for an app shown in its
+    /// side tab. A click shows the tab again.
+    #[cfg(target_os = "macos")]
+    fn opened_widget_row(&self, widget: &ThreadWidget, cx: &mut Context<Self>) -> Div {
+        let key = widget.view.entity_id();
+        let color = cx.theme().text_tertiary;
+        div().mt(px(16.)).child(
+            text(format!("Opened {}", widget.title), 14., 21., 400., color)
+                .id(("mcp-app-opened", key))
+                .cursor_pointer()
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(OpenMcpApp(key)))),
+        )
     }
 
     pub fn embedded(thread: Thread, clock: Clock, cx: &mut Context<Self>) -> Self {

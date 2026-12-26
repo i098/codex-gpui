@@ -25,6 +25,10 @@ mod annotation;
 mod menu;
 mod page;
 
+/// The app asked for its display mode: `true` for `fullscreen` (the thread's side tab).
+#[cfg(target_os = "macos")]
+pub(crate) struct RequestDisplayMode(pub bool);
+
 #[cfg(target_os = "macos")]
 pub(crate) struct McpWidget {
     page: Option<page::WidgetPage>,
@@ -33,8 +37,19 @@ pub(crate) struct McpWidget {
     height: Pixels,
     covered: std::rc::Rc<std::cell::Cell<bool>>,
     host: std::sync::Arc<bridge::widget::WidgetHost>,
+    /// The widget shows in a side tab (`fullscreen`), not in the thread (`inline`).
+    fullscreen: bool,
+    can_fullscreen: bool,
     _loading: Task<()>,
     _messages: Option<Task<()>>,
+}
+
+#[cfg(target_os = "macos")]
+impl EventEmitter<RequestDisplayMode> for McpWidget {}
+
+#[cfg(target_os = "macos")]
+fn display_mode(fullscreen: bool) -> &'static str {
+    if fullscreen { "fullscreen" } else { "inline" }
 }
 
 #[cfg(target_os = "macos")]
@@ -44,6 +59,7 @@ impl McpWidget {
         input: &serde_json::Value,
         result: &serde_json::Value,
         covered: std::rc::Rc<std::cell::Cell<bool>>,
+        can_fullscreen: bool,
         cx: &mut Context<Self>,
         resource: impl Future<Output = Option<String>> + 'static,
     ) -> Self {
@@ -54,9 +70,17 @@ impl McpWidget {
             let Some(html) = resource.await else {
                 return;
             };
-            let document = widget_document(&html, &document_key, &data);
             let _ = widget.update(cx, |widget, cx| {
-                widget.document = Some(document);
+                let modes = if widget.can_fullscreen {
+                    &["inline", "fullscreen"][..]
+                } else {
+                    &["inline"][..]
+                };
+                let context = serde_json::json!({
+                    "displayMode": display_mode(widget.fullscreen),
+                    "availableDisplayModes": modes,
+                });
+                widget.document = Some(widget_document(&html, &document_key, &data, &context));
                 cx.notify();
             });
         });
@@ -67,9 +91,27 @@ impl McpWidget {
             height: px(240.),
             covered,
             host,
+            fullscreen: false,
+            can_fullscreen,
             _loading: loading,
             _messages: None,
         }
+    }
+
+    /// Moves the widget between the thread and its side tab and tells the app its new mode.
+    pub(crate) fn set_fullscreen(&mut self, fullscreen: bool, cx: &mut Context<Self>) {
+        self.hide();
+        if std::mem::replace(&mut self.fullscreen, fullscreen) == fullscreen {
+            return;
+        }
+        if let Some(page) = &self.page {
+            page.post(&serde_json::json!({
+                "jsonrpc": "2.0",
+                "method": "ui/notifications/host-context-changed",
+                "params": {"displayMode": display_mode(fullscreen)},
+            }));
+        }
+        cx.notify();
     }
 
     pub(crate) fn hide(&self) {
@@ -102,6 +144,28 @@ impl McpWidget {
                     }
                     let id = &message["id"];
                     let params = &message["params"];
+                    if message["method"] == "ui/request-display-mode"
+                        && (id.is_string() || id.is_number())
+                    {
+                        let _ = widget.update(cx, |widget, cx| {
+                            let fullscreen = match params["mode"].as_str() {
+                                Some("fullscreen") => widget.can_fullscreen,
+                                Some("inline") => false,
+                                _ => widget.fullscreen,
+                            };
+                            if fullscreen != widget.fullscreen {
+                                cx.emit(RequestDisplayMode(fullscreen));
+                            }
+                            if let Some(page) = &widget.page {
+                                page.post(&serde_json::json!({
+                                    "jsonrpc": "2.0",
+                                    "id": id,
+                                    "result": {"mode": display_mode(fullscreen)},
+                                }));
+                            }
+                        });
+                        continue;
+                    }
                     if message["method"] != "tools/call"
                         || !(id.is_string() || id.is_number())
                         || !params["name"].as_str().is_some_and(|name| !name.is_empty())
@@ -140,7 +204,12 @@ impl Render for McpWidget {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div().when(self.page.is_some() || self.document.is_some(), |card| {
             let widget = cx.entity();
-            card.mt(px(16.)).h(self.height).w_full().child(
+            let card = if self.fullscreen {
+                card.size_full()
+            } else {
+                card.mt(px(16.)).h(self.height).w_full()
+            };
+            card.child(
                 canvas(
                     move |bounds, window, cx| {
                         widget.update(cx, |widget, cx| widget.place(bounds, window, cx));
@@ -154,7 +223,12 @@ impl Render for McpWidget {
 }
 
 #[cfg(target_os = "macos")]
-fn widget_document(html: &str, key: &str, data: &serde_json::Value) -> String {
+fn widget_document(
+    html: &str,
+    key: &str,
+    data: &serde_json::Value,
+    context: &serde_json::Value,
+) -> String {
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
     let data = STANDARD.encode(data.to_string());
@@ -167,7 +241,11 @@ fn widget_document(html: &str, key: &str, data: &serde_json::Value) -> String {
 const frame = document.querySelector('iframe');
 const decode = value => new TextDecoder().decode(Uint8Array.from(atob(value), c => c.charCodeAt(0)));
 const data = JSON.parse(decode('{data}'));
-function sendWidgetMessage(message) {{ frame.contentWindow.postMessage(message, '*'); }}
+const hostContext = {context};
+function sendWidgetMessage(message) {{
+    if (message?.method === 'ui/notifications/host-context-changed') Object.assign(hostContext, message.params);
+    frame.contentWindow.postMessage(message, '*');
+}}
 function notify(method, params) {{ sendWidgetMessage({{jsonrpc:'2.0',method,params}}); }}
 addEventListener('message', event => {{
     if (event.source !== frame.contentWindow || event.origin !== 'null') return;
@@ -181,14 +259,14 @@ addEventListener('message', event => {{
             protocolVersion:'2026-01-26',
             hostInfo:{{name:'Codex',version:'1'}},
             hostCapabilities:{{serverTools:{{}}}},
-            hostContext:{{displayMode:'inline',availableDisplayModes:['inline']}}
+            hostContext
         }});
     }} else if (method === 'ui/notifications/initialized') {{
         notify('ui/notifications/tool-input', data.input);
         notify('ui/notifications/tool-result', data.result);
     }} else if (method === 'ui/notifications/size-changed' && Number.isFinite(params?.height)) {{
         window.ipc.postMessage('{key}' + JSON.stringify({{height:params.height}}));
-    }} else if (method === 'tools/call' && validId) {{
+    }} else if ((method === 'tools/call' || method === 'ui/request-display-mode') && validId) {{
         window.ipc.postMessage('{key}' + JSON.stringify(message));
     }} else if (validId && typeof method === 'string') {{
         sendWidgetMessage({{jsonrpc:'2.0',id,error:{{code:-32601,message:'Method not supported'}}}});
