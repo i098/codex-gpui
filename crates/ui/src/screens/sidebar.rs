@@ -36,7 +36,7 @@ mod cloud;
 pub use cloud::{CloudTaskRow, OpenCloudTask};
 mod mode;
 mod priority;
-pub use chatgpt::{ChatGptChat, ModeChanged};
+pub use chatgpt::{ChatGptChat, ModeChanged, OpenChatGptChat};
 pub use mode::{DEFAULT_MODE, MODES};
 pub use priority::{ActivityOpened, ArchiveActivity};
 

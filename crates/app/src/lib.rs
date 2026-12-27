@@ -141,8 +141,8 @@ use ui::screens::settings::personalization::WritingPreference;
 use ui::screens::settings::{self, AppServer, SettingChanged, workspace};
 use ui::screens::sidebar::{
     ActivityOpened, ArchiveActivity, ArchiveThread, ArchivedChats, CommandMenu, CommandMenuEvent,
-    HomeSidebar, ListState, LoadMore, ModeChanged, OpenThread, PINNED_SECTION_ID, PinThread,
-    RenameThread, RetryActivity, RetryProjects, RetryThreads, SEARCH_LIMIT, SearchHit,
+    HomeSidebar, ListState, LoadMore, ModeChanged, OpenChatGptChat, OpenThread, PINNED_SECTION_ID,
+    PinThread, RenameThread, RetryActivity, RetryProjects, RetryThreads, SEARCH_LIMIT, SearchHit,
     SearchRequest, SelectProject, title as thread_title,
 };
 use ui::screens::signin::Login;
@@ -596,6 +596,7 @@ pub struct Root {
     maps_page: Option<Entity<ui::screens::maps::Page>>,
     images_page: Option<Entity<ui::screens::images::Page>>,
     gpts_page: Option<Entity<ui::screens::gpts::Page>>,
+    chatgpt_chat_page: Option<Entity<ui::screens::chatgpt_chat::Page>>,
     projects_page: Option<Entity<ui::screens::projects::Page>>,
     cloud_modal: Option<Entity<ui::screens::cloud::CloudModal>>,
     /// The Settings nav item the next Settings route opens at (`General` when `None`).
@@ -979,6 +980,14 @@ impl Root {
             },
         )
         .detach();
+        cx.subscribe_in(
+            &sidebar,
+            window,
+            |this, _, open: &OpenChatGptChat, window, cx| {
+                this.navigate(Route::ChatGptChat(open.0.clone()), window, cx)
+            },
+        )
+        .detach();
         cx.subscribe_in(&sidebar, window, |this, _, _: &LoadMore, _, cx| {
             this.load_more_threads(cx)
         })
@@ -1181,6 +1190,7 @@ impl Root {
             maps_page: None,
             images_page: None,
             gpts_page: None,
+            chatgpt_chat_page: None,
             projects_page: None,
             cloud_modal: None,
             settings_section: None,
@@ -1674,6 +1684,10 @@ impl Root {
 
     pub fn gpts_page(&self) -> Option<&Entity<ui::screens::gpts::Page>> {
         self.gpts_page.as_ref()
+    }
+
+    pub fn chatgpt_chat_page(&self) -> Option<&Entity<ui::screens::chatgpt_chat::Page>> {
+        self.chatgpt_chat_page.as_ref()
     }
 
     pub fn projects_page(&self) -> Option<&Entity<ui::screens::projects::Page>> {
