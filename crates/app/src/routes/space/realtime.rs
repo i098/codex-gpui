@@ -1,8 +1,5 @@
-//! A Page's live document, as the original's Pages editor syncs it (`state-4ac93ccd06d2.js`):
-//! `POST /pages/{id}/realtime-token`, then a WebSocket room that carries Yjs v1 updates.
-
 use ui::screens::space::SpacePage;
-use ui::screens::space::document::Content;
+use ui::screens::space::document::{BlockEntry, Content, Edit};
 
 use crate::*;
 use anyhow::bail;
@@ -10,11 +7,10 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use yrs::updates::decoder::Decode as _;
 use yrs::{
-    Array as _, ArrayRef, GetString as _, Map as _, MapRef, Out, Text as _, TextRef, Transact as _,
-    Update,
+    Array as _, ArrayRef, GetString as _, Map as _, MapPrelim, MapRef, Out, Text as _, TextPrelim,
+    TextRef, Transact as _, TransactionMut, Update,
 };
 
-/// One top-level block: the original stores each as Markdown under its `kind`.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Block {
     pub id: String,
@@ -22,18 +18,13 @@ pub(crate) struct Block {
     pub markdown: String,
 }
 
-/// An open room: dropping it closes the socket.
 pub(crate) struct Connection {
     pub room: bridge::Room,
     pub frames: async_channel::Receiver<String>,
-    /// The token's `granted_scope` is `write`.
     pub writable: bool,
 }
 
-/// Asks for a `write` token, else a `read` one, opens the room and sends `sync_step_1`.
-/// Blocks: call off the UI thread.
 pub(crate) fn connect(host: &dyn host::Host, page_id: &str) -> Result<Connection> {
-    // The original's `Bt`: the room is routed by the Page ID through the subprotocol.
     ensure!(
         (1..=200).contains(&page_id.len())
             && page_id
@@ -41,7 +32,6 @@ pub(crate) fn connect(host: &dyn host::Host, page_id: &str) -> Result<Connection
                 .all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b)),
         "invalid Page ID for realtime routing"
     );
-    // Only a refused write (403) falls back to read; other errors reach `open`'s retry.
     let grant = token(host, page_id, "write").or_else(|error| {
         if format!("{error:#}").contains("status 403") {
             token(host, page_id, "read")
@@ -76,7 +66,6 @@ pub(crate) fn connect(host: &dyn host::Host, page_id: &str) -> Result<Connection
     })
 }
 
-/// `POST /pages/{id}/realtime-token` with the original's body and edge headers.
 fn token(host: &dyn host::Host, page_id: &str, scope: &str) -> Result<Value> {
     let mut request = super::request(
         "POST",
@@ -91,9 +80,32 @@ fn token(host: &dyn host::Host, page_id: &str, scope: &str) -> Result<Value> {
     host::json_body(&host.fetch(&request)?)
 }
 
-/// Shows Page `id` in the Space screen from its room, live while it stays the open Page.
-/// A `resync_required` reconnects, as the original's room does; any other failure shows the
-/// `connectionFailed` heading.
+fn send_document_update(room: &bridge::Room, update: String) -> Result<()> {
+    room.send(
+        json!({
+            "type": "document_update",
+            "client_update_id": uuid::Uuid::new_v4().to_string(),
+            "update": update,
+        })
+        .to_string(),
+    )
+}
+
+fn ready_content(document: &Document, edit: Option<async_channel::Sender<Edit>>) -> Content {
+    Content::Ready {
+        title: document.title(),
+        blocks: document
+            .blocks()
+            .into_iter()
+            .map(|b| BlockEntry {
+                id: b.id,
+                markdown: b.markdown,
+            })
+            .collect(),
+        edit,
+    }
+}
+
 pub(super) fn open(root: &Root, page: Entity<SpacePage>, id: String, cx: &mut Context<Root>) {
     let host = root.host.clone();
     let page = page.downgrade();
@@ -108,8 +120,7 @@ pub(super) fn open(root: &Root, page: Entity<SpacePage>, id: String, cx: &mut Co
             page.update(cx, |page, cx| page.set_document(&id, content, cx))
                 .ok();
         };
-        // Held here so the channel never closes while the room runs.
-        let (edit, edits) = async_channel::unbounded::<String>();
+        let (edit, edits) = async_channel::unbounded::<Edit>();
         loop {
             let (host, page_id) = (host.clone(), id.clone());
             let connection = cx
@@ -130,13 +141,13 @@ pub(super) fn open(root: &Root, page: Entity<SpacePage>, id: String, cx: &mut Co
             let error = loop {
                 enum Next {
                     Frame(Result<String, async_channel::RecvError>),
-                    Title(String),
+                    Local(Edit),
                     Tick,
                 }
                 let tick = cx.background_executor().timer(Duration::from_secs(1));
                 let next = futures_lite::future::or(
                     futures_lite::future::or(async { Next::Frame(frames.recv().await) }, async {
-                        edits.recv().await.map_or(Next::Tick, Next::Title)
+                        edits.recv().await.map_or(Next::Tick, Next::Local)
                     }),
                     async {
                         tick.await;
@@ -152,29 +163,33 @@ pub(super) fn open(root: &Root, page: Entity<SpacePage>, id: String, cx: &mut Co
                     Next::Frame(frame) => frame
                         .map_err(anyhow::Error::from)
                         .and_then(|frame| document.receive(&frame)),
-                    // The original sends each local change as a `document_update`.
-                    Next::Title(title) if writable && document.sequence.is_some() => room
-                        .send(
-                            json!({
-                                "type": "document_update",
-                                "client_update_id": uuid::Uuid::new_v4().to_string(),
-                                "update": document.set_title(&title),
-                            })
-                            .to_string(),
-                        )
-                        .map(|()| false),
-                    Next::Title(_) => Ok(false),
+                    Next::Local(local) if writable && document.sequence.is_some() => {
+                        let (update, refresh) = match local {
+                            Edit::Title(title) => (Some(document.set_title(&title)), false),
+                            Edit::Block { id, markdown } => {
+                                (document.set_block(&id, &markdown), false)
+                            }
+                            Edit::InsertBlock { after, markdown } => {
+                                let (_, update) =
+                                    document.insert_block(after.as_deref(), &markdown);
+                                (Some(update), true)
+                            }
+                            Edit::RemoveBlock { id } => (document.remove_block(&id), true),
+                            Edit::MoveBlock { id, up } => (document.move_block(&id, up), true),
+                            Edit::InsertTemplate { blocks } => {
+                                (Some(document.insert_blocks(&blocks)), true)
+                            }
+                        };
+                        match update {
+                            Some(update) => send_document_update(&room, update).map(|()| refresh),
+                            None => Ok(false),
+                        }
+                    }
+                    Next::Local(_) => Ok(false),
                 };
                 match received {
                     Ok(false) => {}
-                    Ok(true) => show(
-                        Content::Ready {
-                            title: document.title(),
-                            blocks: document.blocks().into_iter().map(|b| b.markdown).collect(),
-                            edit: writable.then(|| edit.clone()),
-                        },
-                        cx,
-                    ),
+                    Ok(true) => show(ready_content(&document, writable.then(|| edit.clone())), cx),
                     Err(error) => break error,
                 }
             };
@@ -182,20 +197,17 @@ pub(super) fn open(root: &Root, page: Entity<SpacePage>, id: String, cx: &mut Co
                 eprintln!("codex-gpui: page room ended: {error:#}");
                 return show(Content::Failed, cx);
             }
-            // shortcut: fixed 1 s pause, no backoff; add one if a room repeats resync_required.
             cx.background_executor().timer(Duration::from_secs(1)).await;
         }
     })
     .detach();
 }
 
-/// The Page's Yjs document: `title`, `topLevelBlockIds` and `blocksById`.
 pub(crate) struct Document {
     doc: yrs::Doc,
     title: TextRef,
     order: ArrayRef,
     blocks: MapRef,
-    /// `committed_sequence` of the last applied server update; `None` until `sync_step_2`.
     sequence: Option<u64>,
 }
 
@@ -212,15 +224,34 @@ impl Default for Document {
     }
 }
 
+fn replace_diff(text: &TextRef, txn: &mut TransactionMut, value: &str) {
+    let old = text.get_string(txn);
+    let same = |a: &mut dyn Iterator<Item = char>, b: &mut dyn Iterator<Item = char>| {
+        a.zip(b)
+            .take_while(|(a, b)| a == b)
+            .map(|(c, _)| c.len_utf8())
+            .sum::<usize>()
+    };
+    let prefix = same(&mut old.chars(), &mut value.chars());
+    let suffix = same(
+        &mut old[prefix..].chars().rev(),
+        &mut value[prefix..].chars().rev(),
+    );
+    let removed = old.len() - prefix - suffix;
+    if removed > 0 {
+        text.remove_range(txn, prefix as u32, removed as u32);
+    }
+    let inserted = &value[prefix..value.len() - suffix];
+    if !inserted.is_empty() {
+        text.insert(txn, prefix as u32, inserted);
+    }
+}
+
 impl Document {
-    /// Applies one server frame; returns whether the content changed.
-    /// An `Err` means the room must be dropped: an `error` frame, a sequence gap or a bad update.
     pub(crate) fn receive(&mut self, frame: &str) -> Result<bool> {
         let frame: Value = serde_json::from_str(frame)?;
         match frame["type"].as_str() {
             Some("sync_step_2") => {
-                // The live room (2026-12-05) omits `document_type` for Pages; only a different
-                // type is rejected, as the original's bootstrap check does.
                 let kind = &frame["document_type"];
                 ensure!(
                     kind.is_null() || kind == "page",
@@ -261,35 +292,89 @@ impl Document {
         self.title.get_string(&self.doc.transact())
     }
 
-    /// Replaces the title and returns the change as a base64 Yjs v1 update for the room.
-    /// Only the differing middle is replaced, so a collaborator's concurrent edit merges.
     pub(crate) fn set_title(&mut self, title: &str) -> String {
         let mut txn = self.doc.transact_mut();
-        let old = self.title.get_string(&txn);
-        let same = |a: &mut dyn Iterator<Item = char>, b: &mut dyn Iterator<Item = char>| {
-            a.zip(b)
-                .take_while(|(a, b)| a == b)
-                .map(|(c, _)| c.len_utf8())
-                .sum::<usize>()
+        replace_diff(&self.title, &mut txn, title);
+        BASE64.encode(txn.encode_update_v1())
+    }
+
+    pub(crate) fn set_block(&mut self, id: &str, markdown: &str) -> Option<String> {
+        let mut txn = self.doc.transact_mut();
+        let Out::YMap(block) = self.blocks.get(&txn, id)? else {
+            return None;
         };
-        let prefix = same(&mut old.chars(), &mut title.chars());
-        let suffix = same(
-            &mut old[prefix..].chars().rev(),
-            &mut title[prefix..].chars().rev(),
-        );
-        let removed = old.len() - prefix - suffix;
-        if removed > 0 {
-            self.title
-                .remove_range(&mut txn, prefix as u32, removed as u32);
+        match block.get(&txn, "markdown") {
+            Some(Out::YText(text)) => replace_diff(&text, &mut txn, markdown),
+            _ => {
+                block.insert(&mut txn, "markdown", TextPrelim::new(markdown));
+            }
         }
-        let inserted = &title[prefix..title.len() - suffix];
-        if !inserted.is_empty() {
-            self.title.insert(&mut txn, prefix as u32, inserted);
+        Some(BASE64.encode(txn.encode_update_v1()))
+    }
+
+    pub(crate) fn insert_block(&mut self, after: Option<&str>, markdown: &str) -> (String, String) {
+        let mut txn = self.doc.transact_mut();
+        let id = uuid::Uuid::new_v4().to_string();
+        let index = after
+            .and_then(|target| {
+                self.order
+                    .iter(&txn)
+                    .position(|value| value.to_string(&txn) == target)
+                    .map(|pos| pos as u32 + 1)
+            })
+            .unwrap_or_else(|| self.order.len(&txn));
+        self.order.insert(&mut txn, index, id.as_str());
+        let block = self
+            .blocks
+            .insert(&mut txn, id.as_str(), MapPrelim::default());
+        block.insert(&mut txn, "kind", "markdown");
+        block.insert(&mut txn, "markdown", TextPrelim::new(markdown));
+        (id, BASE64.encode(txn.encode_update_v1()))
+    }
+
+    pub(crate) fn insert_blocks(&mut self, blocks: &[String]) -> String {
+        let mut txn = self.doc.transact_mut();
+        for markdown in blocks {
+            let id = uuid::Uuid::new_v4().to_string();
+            let index = self.order.len(&txn);
+            self.order.insert(&mut txn, index, id.as_str());
+            let block = self
+                .blocks
+                .insert(&mut txn, id.as_str(), MapPrelim::default());
+            block.insert(&mut txn, "kind", "markdown");
+            block.insert(&mut txn, "markdown", TextPrelim::new(markdown.as_str()));
         }
         BASE64.encode(txn.encode_update_v1())
     }
 
-    /// The blocks in `topLevelBlockIds` order; ids with no block map are skipped.
+    pub(crate) fn remove_block(&mut self, id: &str) -> Option<String> {
+        let mut txn = self.doc.transact_mut();
+        let index = self
+            .order
+            .iter(&txn)
+            .position(|value| value.to_string(&txn) == id)?;
+        self.order.remove(&mut txn, index as u32);
+        self.blocks.remove(&mut txn, id);
+        Some(BASE64.encode(txn.encode_update_v1()))
+    }
+
+    pub(crate) fn move_block(&mut self, id: &str, up: bool) -> Option<String> {
+        let mut txn = self.doc.transact_mut();
+        let len = self.order.len(&txn) as usize;
+        let index = self
+            .order
+            .iter(&txn)
+            .position(|value| value.to_string(&txn) == id)?;
+        let target = if up {
+            index.checked_sub(1)?
+        } else {
+            (index + 1 < len).then_some(index + 1)?
+        };
+        self.order.remove(&mut txn, index as u32);
+        self.order.insert(&mut txn, target as u32, id);
+        Some(BASE64.encode(txn.encode_update_v1()))
+    }
+
     pub(crate) fn blocks(&self) -> Vec<Block> {
         let txn = self.doc.transact();
         self.order
@@ -321,9 +406,8 @@ fn sequence(value: &Value) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use yrs::{Doc, MapPrelim, ReadTxn as _, StateVector, TextPrelim, WriteTxn as _};
+    use yrs::{Doc, ReadTxn as _, StateVector, WriteTxn as _};
 
-    /// A server-side copy of a Page, built the way the original's `Ugr` adds a block.
     struct Server(Doc);
 
     impl Server {
@@ -363,7 +447,7 @@ mod tests {
         let frame = |sequence: u64| {
             json!({"type": "committed_update", "sequence": sequence, "update": second}).to_string()
         };
-        assert!(!page.receive(&frame(4))?, "an old sequence is ignored");
+        assert!(!page.receive(&frame(4))?);
         assert!(page.receive(&frame(5))?);
         assert_eq!(page.title(), "Plan");
         assert_eq!(
@@ -374,7 +458,7 @@ mod tests {
                 markdown: markdown.into(),
             })
         );
-        assert!(page.receive(&frame(7)).is_err(), "a gap needs a resync");
+        assert!(page.receive(&frame(7)).is_err());
         Ok(())
     }
 
@@ -388,7 +472,6 @@ mod tests {
         page.receive(
             &json!({"type": "sync_step_2", "committed_sequence": 0, "update": first}).to_string(),
         )?;
-        // A collaborator types " B" before the app's " A" reaches the room.
         server.update(|txn| txn.get_or_insert_text("title").insert(txn, 4, " B"));
         let update = BASE64.decode(page.set_title("Plan A"))?;
         assert_eq!(page.title(), "Plan A");
@@ -400,6 +483,88 @@ mod tests {
         let merged = title.get_string(&server.0.transact());
         assert!(
             matches!(merged.as_str(), "Plan A B" | "Plan B A"),
+            "{merged}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn block_insert_edit_move_and_remove_keep_order_consistent() -> Result<()> {
+        let mut page = Document::default();
+        let (first_id, _) = page.insert_block(None, "First");
+        let (second_id, _) = page.insert_block(Some(&first_id), "Second");
+        assert_eq!(
+            page.blocks()
+                .iter()
+                .map(|b| b.markdown.as_str())
+                .collect::<Vec<_>>(),
+            vec!["First", "Second"]
+        );
+
+        assert!(page.set_block(&second_id, "Second updated").is_some());
+        assert!(page.set_block("missing", "Ignored").is_none());
+        assert!(page.move_block(&second_id, true).is_some());
+        assert_eq!(
+            page.blocks()
+                .iter()
+                .map(|b| b.markdown.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Second updated", "First"]
+        );
+        assert!(page.move_block(&second_id, true).is_none());
+
+        assert!(page.remove_block(&first_id).is_some());
+        assert_eq!(
+            page.blocks()
+                .iter()
+                .map(|b| b.id.as_str())
+                .collect::<Vec<_>>(),
+            vec![second_id.as_str()]
+        );
+
+        page.insert_blocks(&["## Template".to_owned(), "- Item".to_owned()]);
+        assert_eq!(
+            page.blocks()
+                .iter()
+                .map(|b| b.markdown.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Second updated", "## Template", "- Item"]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn concurrent_block_edits_merge_on_server_update() -> Result<()> {
+        let server = Server(Doc::new());
+        let first = server.update(|txn| Server::add_block(txn, "b1", "Notes"));
+        let mut page = Document::default();
+        page.receive(
+            &json!({"type": "sync_step_2", "committed_sequence": 0, "update": first}).to_string(),
+        )?;
+        server.update(|txn| {
+            if let Some(Out::YMap(block)) = txn.get_or_insert_map("blocksById").get(txn, "b1")
+                && let Some(Out::YText(text)) = block.get(txn, "markdown")
+            {
+                text.insert(txn, 5, " B");
+            }
+        });
+        let encoded = page.set_block("b1", "Notes A").unwrap();
+        let update = BASE64.decode(encoded)?;
+        server
+            .0
+            .transact_mut()
+            .apply_update(Update::decode_v1(&update)?)?;
+        let blocks = server.0.get_or_insert_map("blocksById");
+        let txn = server.0.transact();
+        let Out::YMap(block) = blocks.get(&txn, "b1").unwrap() else {
+            panic!("missing block");
+        };
+        let Out::YText(text) = block.get(&txn, "markdown").unwrap() else {
+            panic!("missing markdown");
+        };
+        let merged = text.get_string(&txn);
+        assert!(
+            matches!(merged.as_str(), "Notes A B" | "Notes B A"),
             "{merged}"
         );
         Ok(())
@@ -419,7 +584,6 @@ mod tests {
 
     #[test]
     fn connect_asks_for_write_then_read_with_the_original_headers() {
-        /// Refuses `write` with 403; records every request.
         struct Grant(std::sync::Mutex<Vec<Value>>);
         impl host::Host for Grant {
             fn fetch(&self, request: &host::Request) -> Result<Value> {
@@ -430,7 +594,6 @@ mod tests {
                 if http["body"].as_str().unwrap().contains("\"write\"") {
                     return Ok(json!({"status": 403, "body": "{}"}));
                 }
-                // A plain endpoint off loopback is refused before any network use.
                 Ok(
                     json!({"status": 200, "body": r#"{"endpoint":"ws://example.com/ws","token":"t"}"#}),
                 )
