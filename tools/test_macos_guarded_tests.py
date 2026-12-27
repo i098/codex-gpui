@@ -56,6 +56,11 @@ class Verification(unittest.TestCase):
         self.assertIn("demo: expected 2 passed, got 0", errors)
         self.assertIn("demo: 1 failed", errors)
 
+    def test_fails_when_a_panicking_test_stops_the_target_process(self):
+        output = "test a ... ok\ntest b ... panicked at demo.rs:1:1:\n"
+        errors = mg.verify_target("demo", output, ["a", "b"], set())
+        self.assertIn("demo::b: panicked", errors)
+
     def test_fails_when_cargo_reports_zero_tests(self):
         output = cargo_output({}, 0, 0, 0)
         errors = mg.verify_target("demo", output, ["a"], set())
@@ -108,6 +113,9 @@ class Verification(unittest.TestCase):
                 "s035::suggestion_hover_matches_original",
                 "settings_actions::a_failed_instruction_save_keeps_the_draft_for_retry",
                 "settings_actions::an_override_notice_keeps_the_personal_document_editable",
+                "s016::header_interactions_match_the_original",
+                "s023::stop_interrupts_only_the_active_turn",
+                "settings_actions::deleting_memory_requires_confirmation_and_cancel_sends_no_reset",
             },
         )
         self.assertEqual(
@@ -176,6 +184,30 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("demo::b: did not run", out.getvalue())
             self.assertIn("expected 2 passed, got 1", out.getvalue())
+
+    def test_run_suite_reports_all_failures_after_a_panic_stops_its_target(self):
+        with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
+            root = self.make_root(tmp)
+            (root / "crates" / "app" / "tests" / "demo.rs").write_text(
+                '#[test]\nfn a() { if !cfg!(target_os = "macos") { return; } }\n'
+                '#[test]\nfn b() { if !cfg!(target_os = "macos") { return; } }\n'
+                '#[test]\nfn c() { if !cfg!(target_os = "macos") { return; } }\n'
+            )
+            bin_dir = self.fake_cargo(
+                tmp,
+                'case "$*" in\n'
+                '  *--test\\ flows*) echo "PASS launch (0.0 s) "; echo "1 flows, 1 passed, 0 failed" ;;\n'
+                '  *--exact*) echo "test c ... ok"; echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s" ;;\n'
+                '  *) echo "test a ... ok"; echo "test b ... panicked at demo.rs:1:1:"; exit 101 ;;\n'
+                'esac\n',
+            )
+            env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
+                rc = mg.run_suite(root, [], "", 5, None)
+            self.assertEqual(rc, 1)
+            self.assertIn("demo::b: panicked", out.getvalue())
+            self.assertNotIn("demo::c: did not run", out.getvalue())
 
     def test_run_suite_passes_when_every_listed_test_and_flow_runs(self):
         with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:

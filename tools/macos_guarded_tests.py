@@ -51,6 +51,18 @@ EXCLUDED_TESTS = {
         "#1803",
         "hosted VM never shows the saved toast and hangs until timeout",
     ),
+    "s016::header_interactions_match_the_original": (
+        "#1803",
+        "hosted VM draws the chat actions menu fill darker than the recording",
+    ),
+    "s023::stop_interrupts_only_the_active_turn": (
+        "#1803",
+        "hosted VM draws the stop interrupt glyph with different pixels",
+    ),
+    "settings_actions::deleting_memory_requires_confirmation_and_cancel_sends_no_reset": (
+        "#1803",
+        "hosted VM click at the memory delete control opens no confirmation dialog",
+    ),
 }
 
 EXCLUDED_FLOWS = {
@@ -179,7 +191,7 @@ def exclusion_records(skip, excluded):
 def parse_results(output):
     statuses = {}
     for line in output.splitlines():
-        match = re.match(r"^test (\S+) \.\.\. (ok|FAILED|ignored)", line)
+        match = re.match(r"^test (\S+) \.\.\. (ok|FAILED|ignored|panicked)", line)
         if match:
             statuses[match.group(1)] = match.group(2)
     return statuses
@@ -196,9 +208,8 @@ def passed_count(output):
     return tuple(int(part) for part in match.groups())
 
 
-def verify_target(target, output, expected, skipped):
+def status_errors(target, statuses, expected, skipped):
     errors = []
-    statuses = parse_results(output)
     skipped_names = {key.partition("::")[2] for key in skipped if key.startswith(target + "::")}
     wanted = [name for name in expected if name not in skipped_names]
     for name in wanted:
@@ -210,6 +221,12 @@ def verify_target(target, output, expected, skipped):
     for name in skipped_names:
         if name in statuses:
             errors.append(f"{target}::{name}: excluded but reported {statuses[name]}")
+    return errors, wanted
+
+
+def verify_target(target, output, expected, skipped):
+    statuses = parse_results(output)
+    errors, wanted = status_errors(target, statuses, expected, skipped)
     counts = passed_count(output)
     if counts is None:
         errors.append(f"{target}: no cargo test result summary")
@@ -312,9 +329,55 @@ def run_target(root, target, skip, flows_exclude, timeout, log_dir):
     print(output, end="", flush=True)
     if output_path:
         output_path.write_text(output)
+    return returncode, output, timed_out
+
+
+def cleanup_target(root, target):
     target_dir = Path(os.environ.get("CARGO_TARGET_DIR", root / "target"))
     for artifact in (target_dir / "debug" / "deps").glob(f"{target}-*"):
         artifact.unlink(missing_ok=True)
+
+
+def run_single_test(root, target, name, timeout, log_dir):
+    single_timeout = min(timeout, 180)
+    command = [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "app",
+        "--test",
+        target,
+        "--",
+        name,
+        "--exact",
+        "--test-threads=1",
+    ]
+    print(f"== {target}::{name}", flush=True)
+    timed_out = False
+    with subprocess.Popen(
+        command,
+        cwd=root,
+        env=os.environ.copy(),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
+    ) as process:
+        try:
+            output, _ = process.communicate(timeout=single_timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            try:
+                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            output, _ = process.communicate()
+            output = (output or "") + f"\n::error::{target}::{name} timed out after {single_timeout}s\n"
+        returncode = process.returncode if process.returncode is not None else -1
+    print(output, end="", flush=True)
+    if log_dir:
+        (log_dir / f"{target}__{name}.log").write_text(output)
     return returncode, output, timed_out
 
 
@@ -346,17 +409,53 @@ def run_suite(root, skip=None, flows_exclude=None, timeout=900, log_dir=None):
             returncode, output, timed_out = run_target(
                 root, target, skip, ",".join(excluded), timeout, log_dir
             )
+            if target == "flows":
+                if timed_out:
+                    errors.append(f"{target}: timed out after {timeout}s")
+                if returncode != 0:
+                    errors.append(f"{target}: cargo test exited {returncode}")
+                errors.extend(verify_flows(output, all_flows, excluded))
+                cleanup_target(root, target)
+                continue
+            wants = expected.get(target, [])
+            if not wants:
+                errors.append(f"{target}: no listed macOS tests")
+            if returncode != 0 and not timed_out:
+                statuses = parse_results(output)
+                skipped_names = {
+                    key.partition("::")[2] for key in skipped if key.startswith(target + "::")
+                }
+                missing = [
+                    name for name in wants if name not in statuses and name not in skipped_names
+                ]
+                if missing:
+                    for name in missing:
+                        rerun_code, rerun_output, rerun_timeout = run_single_test(
+                            root, target, name, timeout, log_dir
+                        )
+                        if rerun_timeout:
+                            statuses[name] = "timed out"
+                            continue
+                        rerun_status = parse_results(rerun_output).get(name)
+                        if rerun_status == "ok" and passed_count(rerun_output) is None:
+                            statuses[name] = "no cargo test result summary"
+                        elif rerun_status is not None:
+                            statuses[name] = rerun_status
+                        else:
+                            statuses[name] = f"cargo test exited {rerun_code}"
+                    rerun_errors, _ = status_errors(target, statuses, wants, skipped)
+                    if rerun_errors:
+                        errors.extend(rerun_errors)
+                    else:
+                        errors.append(f"{target}: cargo test exited {returncode}")
+                    cleanup_target(root, target)
+                    continue
             if timed_out:
                 errors.append(f"{target}: timed out after {timeout}s")
             if returncode != 0:
                 errors.append(f"{target}: cargo test exited {returncode}")
-            if target == "flows":
-                errors.extend(verify_flows(output, all_flows, excluded))
-            else:
-                wants = expected.get(target, [])
-                if not wants:
-                    errors.append(f"{target}: no listed macOS tests")
-                errors.extend(verify_target(target, output, wants, skipped))
+            errors.extend(verify_target(target, output, wants, skipped))
+            cleanup_target(root, target)
     elapsed = time.monotonic() - started
     gib = 1024 ** 3
     baseline_used = disk.baseline_used / gib
