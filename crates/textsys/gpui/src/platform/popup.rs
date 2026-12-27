@@ -107,7 +107,7 @@ bitflags! {
     /// How a popup may be adjusted by the platform if the requested placement would put it
     /// off-screen. If no flags are set, the popup is placed exactly as requested and may be
     /// clipped.
-    #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+    #[derive(Copy, Debug, Default, PartialEq, Eq)]
     pub struct PopupConstraintAdjustment: u32 {
         /// The popup may be slid horizontally to stay on-screen.
         const SLIDE_X = 1;
@@ -121,6 +121,12 @@ bitflags! {
         const RESIZE_X = 16;
         /// The popup may be shrunk vertically to stay on-screen.
         const RESIZE_Y = 32;
+    }
+}
+
+impl Clone for PopupConstraintAdjustment {
+    fn clone(&self) -> Self {
+        Self::from_bits_retain(self.bits())
     }
 }
 
