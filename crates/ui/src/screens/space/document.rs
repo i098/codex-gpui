@@ -7,6 +7,9 @@ use gpui::{
 };
 use theme::{ActiveTheme as _, Theme};
 
+#[path = "visualizations.rs"]
+pub mod visualizations;
+
 #[derive(Clone, Debug)]
 pub struct OpenPage(pub String);
 
@@ -217,6 +220,7 @@ pub struct Document {
     pub title: String,
     pub content: Content,
     pub ui: EditorUi,
+    pub visualizations: visualizations::State,
 }
 
 impl Document {
@@ -313,6 +317,7 @@ impl SpacePage {
             title,
             content: Content::Loading,
             ui: EditorUi::default(),
+            visualizations: visualizations::State::default(),
         });
         self.title_field
             .update(cx, |field, cx| field.set_text("", cx));
@@ -792,6 +797,116 @@ impl SpacePage {
                         .min_w_0()
                         .child(text(document.title(), 24., 28.8, 500., t.text).truncate())
                 };
+                let mut block_elements = Vec::new();
+                let mut idx = 0;
+                while idx < blocks.len() {
+                    let block = &blocks[idx];
+                    let is_active = writable && active_block.as_deref() == Some(block.id.as_str());
+                    if is_active {
+                        block_elements.push(
+                            self.active_block_row(idx, blocks.len(), &block.id, window, cx)
+                                .into_any_element(),
+                        );
+                        idx += 1;
+                    } else if let Some(kind) = visualizations::parse(&block.markdown) {
+                        let next_pair = blocks
+                            .get(idx + 1)
+                            .filter(|next| {
+                                !(writable && active_block.as_deref() == Some(next.id.as_str()))
+                            })
+                            .and_then(|next| visualizations::parse(&next.markdown))
+                            .filter(|next_kind| {
+                                matches!(
+                                    (kind, *next_kind),
+                                    (visualizations::Kind::Savings, visualizations::Kind::Solar)
+                                        | (
+                                            visualizations::Kind::Solar,
+                                            visualizations::Kind::Savings
+                                        )
+                                )
+                            });
+                        if let Some(next_kind) = next_pair {
+                            block_elements.push(
+                                div()
+                                    .flex()
+                                    .items_stretch()
+                                    .gap(px(12.))
+                                    .child(div().flex_1().min_w_0().child(visualizations::render(
+                                        kind,
+                                        &document.visualizations,
+                                        window,
+                                        cx,
+                                    )))
+                                    .child(div().flex_1().min_w_0().child(visualizations::render(
+                                        next_kind,
+                                        &document.visualizations,
+                                        window,
+                                        cx,
+                                    )))
+                                    .into_any_element(),
+                            );
+                            idx += 2;
+                        } else {
+                            block_elements.push(
+                                visualizations::render(kind, &document.visualizations, window, cx)
+                                    .into_any_element(),
+                            );
+                            idx += 1;
+                        }
+                    } else {
+                        let block_id = block.id.clone();
+                        let rendered = match callout(&block.markdown) {
+                            Some((emoji, body)) => div()
+                                .flex()
+                                .items_start()
+                                .gap(px(12.))
+                                .px(px(20.))
+                                .py(px(16.))
+                                .rounded(Theme::RADIUS_XL_BASE)
+                                .bg(t.text.opacity(0.05))
+                                .when_some(emoji, |d, emoji| {
+                                    d.child(
+                                        div()
+                                            .flex_none()
+                                            .size(px(28.))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .text_size(px(22.))
+                                            .line_height(px(22.))
+                                            .child(emoji.to_owned()),
+                                    )
+                                })
+                                .child(div().flex_1().min_w_0().self_center().child(
+                                    crate::screens::thread::view::render_markdown(
+                                        &body, window, &t,
+                                    ),
+                                )),
+                            None => crate::screens::thread::view::render_markdown(
+                                &block.markdown,
+                                window,
+                                &t,
+                            ),
+                        };
+                        block_elements.push(
+                            div()
+                                .id(SharedString::from(format!("page-block-{}", block.id)))
+                                .px(px(8.))
+                                .py(px(4.))
+                                .rounded(px(8.))
+                                .when(writable, |d| {
+                                    d.cursor_pointer()
+                                        .hover(|s| s.bg(t.ghost_hover.opacity(0.5)))
+                                        .on_click(cx.listener(move |page, _, _, cx| {
+                                            page.activate_block(block_id.clone(), cx)
+                                        }))
+                                })
+                                .child(rendered)
+                                .into_any_element(),
+                        );
+                        idx += 1;
+                    }
+                }
                 div()
                     .relative()
                     .flex()
@@ -839,63 +954,7 @@ impl SpacePage {
                                 )),
                         )
                     })
-                    .children(blocks.iter().enumerate().map(|(idx, block)| {
-                        let is_active =
-                            writable && active_block.as_deref() == Some(block.id.as_str());
-                        if is_active {
-                            self.active_block_row(idx, blocks.len(), &block.id, window, cx)
-                                .into_any_element()
-                        } else {
-                            let block_id = block.id.clone();
-                            let rendered = match callout(&block.markdown) {
-                                Some((emoji, body)) => div()
-                                    .flex()
-                                    .items_start()
-                                    .gap(px(12.))
-                                    .px(px(20.))
-                                    .py(px(16.))
-                                    .rounded(Theme::RADIUS_XL_BASE)
-                                    .bg(t.text.opacity(0.05))
-                                    .when_some(emoji, |d, emoji| {
-                                        d.child(
-                                            div()
-                                                .flex_none()
-                                                .size(px(28.))
-                                                .flex()
-                                                .items_center()
-                                                .justify_center()
-                                                .text_size(px(22.))
-                                                .line_height(px(22.))
-                                                .child(emoji.to_owned()),
-                                        )
-                                    })
-                                    .child(div().flex_1().min_w_0().self_center().child(
-                                        crate::screens::thread::view::render_markdown(
-                                            &body, window, &t,
-                                        ),
-                                    )),
-                                None => crate::screens::thread::view::render_markdown(
-                                    &block.markdown,
-                                    window,
-                                    &t,
-                                ),
-                            };
-                            div()
-                                .id(SharedString::from(format!("page-block-{}", block.id)))
-                                .px(px(8.))
-                                .py(px(4.))
-                                .rounded(px(8.))
-                                .when(writable, |d| {
-                                    d.cursor_pointer()
-                                        .hover(|s| s.bg(t.ghost_hover.opacity(0.5)))
-                                        .on_click(cx.listener(move |page, _, _, cx| {
-                                            page.activate_block(block_id.clone(), cx)
-                                        }))
-                                })
-                                .child(rendered)
-                                .into_any_element()
-                        }
-                    }))
+                    .children(block_elements)
                     .when(document.ui.share_menu.is_visible(), |d| {
                         d.child(animated_panel(
                             "page-share-menu",
