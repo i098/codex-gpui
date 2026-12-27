@@ -275,7 +275,7 @@ fn toggle_prefix(markdown: &str, prefix: &str) -> String {
 fn animated_panel(
     id: impl Into<SharedString>,
     state: Overlay,
-    content: Div,
+    content: gpui::Stateful<Div>,
     cx: &App,
 ) -> impl IntoElement {
     let id = id.into();
@@ -915,7 +915,7 @@ impl SpacePage {
         block_id: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> gpui::Stateful<Div> {
         let t = cx.theme().clone();
         let id_up = block_id.to_owned();
         let id_down = block_id.to_owned();
@@ -1013,7 +1013,11 @@ impl SpacePage {
             )
     }
 
-    fn formatting_toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn formatting_toolbar(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let t = cx.theme().clone();
         let tool = |id: &'static str,
                     label: &'static str,
@@ -1060,7 +1064,11 @@ impl SpacePage {
             )
     }
 
-    fn insert_menu_panel(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn insert_menu_panel(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let t = cx.theme().clone();
         div()
             .id("page-insert-menu-panel")
@@ -1081,7 +1089,11 @@ impl SpacePage {
             }))
     }
 
-    fn template_menu_panel(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn template_menu_panel(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
         let t = cx.theme().clone();
         div()
             .id("page-template-menu-panel")
@@ -1107,7 +1119,7 @@ impl SpacePage {
         document: &Document,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> gpui::Stateful<Div> {
         let t = cx.theme().clone();
         let copy_label = if document.ui.copied {
             "Copied"
