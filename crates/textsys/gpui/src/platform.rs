@@ -140,12 +140,18 @@ pub enum DisplayEvent {
 
 bitflags::bitflags! {
     /// The properties of a display that a [`DisplayEvent::Changed`] reports.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    #[derive(Debug, Copy, PartialEq, Eq, Hash)]
     pub struct DisplayChanges: u8 {
         /// [`PlatformDisplay::bounds`] changed.
         const BOUNDS = 1 << 0;
         /// [`PlatformDisplay::refresh_interval`] changed.
         const REFRESH_INTERVAL = 1 << 1;
+    }
+}
+
+impl Clone for DisplayChanges {
+    fn clone(&self) -> Self {
+        Self::from_bits_retain(self.bits())
     }
 }
 
@@ -348,7 +354,7 @@ impl GraphicalEnvironment {
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 bitflags::bitflags! {
     /// The windowing modes a platform may start in or switch to.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    #[derive(Copy, Debug, PartialEq, Eq)]
     pub struct WindowingModes: u8 {
         /// Connected to a Wayland compositor.
         const WAYLAND = 1 << 0;
@@ -356,6 +362,13 @@ bitflags::bitflags! {
         const X11 = 1 << 1;
         /// No display server. Windows lay out and handle input but draw nothing.
         const HEADLESS = 1 << 2;
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+impl Clone for WindowingModes {
+    fn clone(&self) -> Self {
+        Self::from_bits_retain(self.bits())
     }
 }
 

@@ -25,7 +25,7 @@ bitflags! {
     /// Screen anchor point for layer_shell surfaces. These can be used in any combination, e.g.
     /// specifying `Anchor::LEFT | Anchor::RIGHT` will stretch the surface across the width of the
     /// screen.
-    #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+    #[derive(Copy, Debug, Default, PartialEq, Eq)]
     pub struct Anchor: u32 {
         /// Anchor to the top edge of the screen.
         const TOP = 1;
@@ -35,6 +35,12 @@ bitflags! {
         const LEFT = 4;
         /// Anchor to the right edge of the screen.
         const RIGHT = 8;
+    }
+}
+
+impl Clone for Anchor {
+    fn clone(&self) -> Self {
+        Self::from_bits_retain(self.bits())
     }
 }
 
