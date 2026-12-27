@@ -6,7 +6,7 @@ Details: [Build and run](docs/build-and-run.md) and [Contributing](CONTRIBUTING.
 ## 1. Tools
 
 1. Install `git` and [`rustup`](https://rustup.rs). `rust-toolchain.toml` pins Rust 1.98.1 with `rustfmt` and `clippy`, so `rustup` installs them on the first build.
-2. Install [blaze](https://github.com/indexable-inc/blaze). It is the build tool for Rust commands here: `blaze build|check|run|test`. Use `cargo` for `fmt` and `clippy`.
+2. Install [blaze](https://github.com/indexable-inc/blaze). It is the build tool for Rust commands here: `blaze build|check|run|test`. Use `cargo` for `fmt` and `clippy`. If a shared blaze daemon leaves a stale `serve.lock` or `v2/profile/owner.lock` naming a dead or zombie process, run `scripts/blaze-daemon-recover.sh` to back them up and remove them.
 3. On Ubuntu, install the system packages that CI uses:
 
    ```sh
