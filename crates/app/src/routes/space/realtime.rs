@@ -554,13 +554,9 @@ mod tests {
             .0
             .transact_mut()
             .apply_update(Update::decode_v1(&update)?)?;
+        let blocks = server.0.get_or_insert_map("blocksById");
         let txn = server.0.transact();
-        let Out::YMap(block) = server
-            .0
-            .get_or_insert_map("blocksById")
-            .get(&txn, "b1")
-            .unwrap()
-        else {
+        let Out::YMap(block) = blocks.get(&txn, "b1").unwrap() else {
             panic!("missing block");
         };
         let Out::YText(text) = block.get(&txn, "markdown").unwrap() else {
