@@ -140,7 +140,7 @@ def run_suite(root, skip=None, timeout=240, log_dir=None, shard=1, shards=1, req
                 missing = [
                     name for name in wants if name not in statuses and name not in skipped_names
                 ]
-                if missing:
+                if missing and statuses:
                     for name in missing:
                         rerun_code, rerun_output, rerun_timeout = guarded.run_single_test(
                             root, target, name, min(timeout, 90), log_dir

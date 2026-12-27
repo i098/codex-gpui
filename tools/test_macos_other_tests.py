@@ -162,6 +162,25 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("skip_demo: skip_demo returned early with skip_unless_macos", out.getvalue())
             self.assertIn("crate_demo::c: did not run", out.getvalue())
 
+    def test_run_suite_reports_a_compile_error_without_rerunning_each_test(self):
+        with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
+            root = self.make_root(tmp)
+            bin_dir = self.fake_cargo(
+                tmp,
+                'case "$*" in\n'
+                '  *--exact*) echo "UNEXPECTED PER-TEST RERUN"; exit 2 ;;\n'
+                '  *--test\\ crate_demo*) echo "error[E0425]: cannot find value" >&2; exit 101 ;;\n'
+                '  *) echo "test a ... ok"; echo "test b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                'esac\n',
+            )
+            env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
+                rc = mo.run_suite(root, [], 5, None, 1, 1, require_macos=False)
+            self.assertEqual(rc, 1)
+            self.assertIn("crate_demo: cargo test exited 101", out.getvalue())
+            self.assertNotIn("UNEXPECTED PER-TEST RERUN", out.getvalue())
+
     def test_run_suite_reports_failures_after_a_panic_stops_its_target(self):
         with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
             root = Path(tmp)
