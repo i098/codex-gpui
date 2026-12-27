@@ -39,6 +39,8 @@ pub(crate) struct VoiceChat {
     status: Status,
     lines: Vec<Entry>,
     media: Option<media::Session>,
+    controls: Arc<media::Controls>,
+    started_at: std::time::Instant,
     request_sent: bool,
 }
 
@@ -49,6 +51,8 @@ impl VoiceChat {
             status: Status::Starting,
             lines: Vec::new(),
             media: None,
+            controls: Arc::new(media::Controls::default()),
+            started_at: std::time::Instant::now(),
             request_sent: false,
         }
     }
@@ -168,15 +172,79 @@ impl VoiceChat {
 impl Root {
     /// Pushes the session state into the open thread view when it shows the session's thread.
     pub(crate) fn sync_voice(&mut self, cx: &mut Context<Self>) {
-        let Some(view) = self.thread.clone() else {
-            return;
+        if let Some(view) = self.thread.clone() {
+            let card = self
+                .voice_chat
+                .as_ref()
+                .filter(|voice| voice.thread_id == view.read(cx).id())
+                .map(VoiceChat::card);
+            view.update(cx, |view, cx| view.set_voice(card, cx));
+        }
+        crate::hotkey::sync_voice_control(cx);
+    }
+
+    pub(crate) fn voice_control_snapshot(&self) -> crate::hotkey::voice_control::Snapshot {
+        let Some(voice) = &self.voice_chat else {
+            return crate::hotkey::voice_control::Snapshot::idle();
         };
-        let card = self
-            .voice_chat
-            .as_ref()
-            .filter(|voice| voice.thread_id == view.read(cx).id())
-            .map(VoiceChat::card);
-        view.update(cx, |view, cx| view.set_voice(card, cx));
+        let (phase, detail) = match &voice.status {
+            Status::Starting => (
+                crate::hotkey::voice_control::Phase::Starting,
+                "Connecting…".to_owned(),
+            ),
+            Status::Live => (
+                crate::hotkey::voice_control::Phase::Live,
+                if voice.controls.is_mic_muted() {
+                    "Microphone muted".to_owned()
+                } else {
+                    "Listening…".to_owned()
+                },
+            ),
+            Status::Failed(message) => {
+                (crate::hotkey::voice_control::Phase::Failed, message.clone())
+            }
+            Status::Closed(reason) => (
+                crate::hotkey::voice_control::Phase::Idle,
+                reason
+                    .clone()
+                    .unwrap_or_else(|| "Voice chat ended".to_owned()),
+            ),
+        };
+        crate::hotkey::voice_control::Snapshot {
+            phase,
+            detail: detail.into(),
+            thread_id: Some(voice.thread_id.clone()),
+            mic_muted: voice.controls.is_mic_muted(),
+            output_muted: voice.controls.is_output_muted(),
+            elapsed_secs: if voice.is_live() {
+                voice.started_at.elapsed().as_secs()
+            } else {
+                0
+            },
+            level: if voice.is_live() {
+                voice.controls.level()
+            } else {
+                0.0
+            },
+        }
+    }
+
+    pub(crate) fn voice_active(&self) -> bool {
+        self.voice_chat.as_ref().is_some_and(VoiceChat::is_live)
+    }
+
+    pub(crate) fn toggle_voice_mic_mute(&mut self, cx: &mut Context<Self>) {
+        if let Some(voice) = &self.voice_chat {
+            voice.controls.toggle_mic_mute();
+            self.sync_voice(cx);
+        }
+    }
+
+    pub(crate) fn toggle_voice_output_mute(&mut self, cx: &mut Context<Self>) {
+        if let Some(voice) = &self.voice_chat {
+            voice.controls.toggle_output_mute();
+            self.sync_voice(cx);
+        }
     }
 
     pub(crate) fn start_voice_chat(&mut self, cx: &mut Context<Self>) {
@@ -188,7 +256,7 @@ impl Root {
             return;
         }
         let mut voice = VoiceChat::new(&id);
-        let (media, events) = match media::Session::start() {
+        let (media, events) = match media::Session::start(voice.controls.clone()) {
             Ok(session) => session,
             Err(error) => {
                 voice.status = Status::Failed(error.to_string());

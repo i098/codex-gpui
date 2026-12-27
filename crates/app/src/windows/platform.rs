@@ -185,7 +185,7 @@ mod native {
                         let _: () = msg_send![native, setContentMinSize: size];
                     }
                 }
-                let _: () = msg_send![native, setHasShadow: matches!(kind, Kind::Hud | Kind::HotkeyHome | Kind::HotkeyThread)];
+                let _: () = msg_send![native, setHasShadow: matches!(kind, Kind::Hud | Kind::HotkeyHome | Kind::HotkeyThread | Kind::VoiceControl)];
                 let level: isize = if matches!(
                     kind,
                     Kind::HotkeyHome | Kind::HotkeyThread | Kind::BrowserCommentPopup
@@ -198,7 +198,11 @@ mod native {
             }
             if matches!(
                 kind,
-                Kind::Spotlight | Kind::AvatarOverlay | Kind::ScreenOverlay | Kind::GlobalDictation
+                Kind::Spotlight
+                    | Kind::AvatarOverlay
+                    | Kind::ScreenOverlay
+                    | Kind::GlobalDictation
+                    | Kind::VoiceControl
             ) {
                 let _: () = msg_send![native, setCollectionBehavior: (1usize << 0) | (1usize << 8)];
             }
