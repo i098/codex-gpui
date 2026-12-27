@@ -30,6 +30,13 @@ pub(super) fn page(root: &mut Root, cx: &mut Context<Root>) -> Entity<Shell> {
         realtime::open(root, page, open.0.clone(), cx)
     })
     .detach();
+    cx.subscribe(
+        &page,
+        |root, page, share: &space::document::ShareRequest, cx| {
+            on_share(root, page, share.page_id.clone(), share.email.clone(), cx)
+        },
+    )
+    .detach();
     load(root, page.clone(), cx);
     load_pages(root, page.clone(), cx);
     root.space_page = Some(page);
@@ -134,6 +141,57 @@ fn create_page(host: &dyn host::Host, idempotency_key: &str) -> Result<space::Pa
 }
 
 /// `GET /spaces/v2?limit=100`, following `next_cursor`, newest `updated_at` first.
+fn on_share(
+    root: &Root,
+    page: Entity<SpacePage>,
+    page_id: String,
+    email: String,
+    cx: &mut Context<Root>,
+) {
+    let host = root.host.clone();
+    let page = page.downgrade();
+    cx.spawn(async move |_, cx| {
+        let result = cx
+            .background_spawn({
+                let (page_id, email) = (page_id.clone(), email.clone());
+                async move { share_page(&*host, &page_id, &email) }
+            })
+            .await;
+        let outcome = match result {
+            Ok(()) => Ok(email),
+            Err(error) => {
+                eprintln!("codex-gpui: cannot share page: {error:#}");
+                Err("Could not send invite".to_owned())
+            }
+        };
+        page.update(cx, |page, cx| page.set_share_result(&page_id, outcome, cx))
+            .ok();
+    })
+    .detach();
+}
+
+fn share_page(host: &dyn host::Host, page_id: &str, email: &str) -> Result<()> {
+    ensure!(
+        (1..=200).contains(&page_id.len())
+            && page_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._~-".contains(&b)),
+        "invalid Page ID"
+    );
+    let email = email.trim();
+    ensure!(
+        email.contains('@') && !email.contains(char::is_whitespace),
+        "invalid email address"
+    );
+    let body = json!({"email": email, "role": "editor"});
+    host::json_body(&host.fetch(&request(
+        "POST",
+        &format!("/pages/{page_id}/share"),
+        Some(body),
+    ))?)?;
+    Ok(())
+}
+
 fn list(host: &dyn host::Host) -> Result<Vec<Space>> {
     let mut items = Vec::new();
     let mut cursor: Option<String> = None;
@@ -222,6 +280,22 @@ mod tests {
             })
         );
         assert_eq!(page.id, "p1");
+        Ok(())
+    }
+
+    #[test]
+    fn share_page_validates_and_posts_editor_invite() -> Result<()> {
+        let host = Recorder(Mutex::default());
+        assert!(share_page(&host, "p1/../bad", "maya@example.com").is_err());
+        assert!(share_page(&host, "p1", "not-an-email").is_err());
+        assert!(host.0.lock().unwrap().is_empty());
+
+        share_page(&host, "p1", "  maya@example.com  ")?;
+        let sent = host.0.lock().unwrap();
+        assert_eq!(sent[0]["method"], "POST");
+        assert_eq!(sent[0]["url"], "/pages/p1/share");
+        let body: Value = serde_json::from_str(sent[0]["body"].as_str().unwrap())?;
+        assert_eq!(body, json!({"email": "maya@example.com", "role": "editor"}));
         Ok(())
     }
 }

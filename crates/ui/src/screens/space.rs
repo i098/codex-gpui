@@ -135,8 +135,9 @@ pub struct SpacePage {
     pub library: Option<library::Library>,
     /// A Page row's Page replaces the landing while it is `Some`.
     pub document: Option<document::Document>,
-    /// The open Page's title when the room granted `write`.
     title_field: Entity<Composer>,
+    body_field: Entity<Composer>,
+    invite_field: Entity<Composer>,
     confirmation: Option<Entity<Confirmation>>,
     focus: FocusHandle,
 }
@@ -145,6 +146,7 @@ impl EventEmitter<Retry> for SpacePage {}
 impl EventEmitter<PageRetry> for SpacePage {}
 impl EventEmitter<library::Action> for SpacePage {}
 impl EventEmitter<document::OpenPage> for SpacePage {}
+impl EventEmitter<document::ShareRequest> for SpacePage {}
 impl Focusable for SpacePage {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -246,6 +248,15 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
             page.title_edited(cx)
         })
         .detach();
+        let body_field =
+            cx.new(|cx| Composer::embedded_field("Type / for blocks", "", px(14.), px(22.), cx));
+        cx.observe(&body_field, |page: &mut SpacePage, _, cx| {
+            page.block_edited(cx)
+        })
+        .detach();
+        let invite_field =
+            cx.new(|cx| Composer::embedded_field("Invite by email", "", px(13.), px(18.), cx));
+        cx.observe(&invite_field, |_, _, cx| cx.notify()).detach();
         SpacePage {
             spaces: Spaces::Loading,
             pages: Pages::Loading,
@@ -255,6 +266,8 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
             library: None,
             document: None,
             title_field,
+            body_field,
+            invite_field,
             confirmation: None,
             focus: cx.focus_handle(),
         }
