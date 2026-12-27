@@ -9,7 +9,7 @@ use app::Route;
 use app::host::ReplayHost;
 use common::Fx;
 use std::sync::Arc;
-use ui::screens::sites::{Detail, Load, Site};
+use ui::screens::sites::{Detail, Load, Site, Tab};
 
 /// The rail's pinned `Sites` item (refs/home/dark@1280x832.spec.json).
 const RAIL_SITES: (f32, f32) = (26., 343.);
@@ -100,5 +100,116 @@ fn site_row_opens_details() -> Result<()> {
         prompt == format!("[@Launch page](sites-project://{LAUNCH}) "),
         "prompt {prompt:?}"
     );
+    Ok(())
+}
+
+#[test]
+fn site_detail_tabs_paging_and_actions() -> Result<()> {
+    let mut fx = Fx::new()?;
+    let host = ReplayHost::from_recording(include_str!("../../../fixtures/site-detail-tabs.json"))?;
+    fx.root
+        .update(&mut fx.cx, |root, cx| root.set_host(Arc::new(host), cx));
+    fx.click(RAIL_SITES)?;
+    fx.wait("sites listed", |fx| {
+        matches!(load(fx), Some(Load::Ready(_)))
+    })?;
+    fx.click(FIRST_ROW)?;
+    fx.wait(
+        "site loaded",
+        |fx| matches!(detail(fx), Some(Load::Ready(site)) if site.title == "Launch page"),
+    )?;
+    ensure!(fx.read(|root, cx| {
+        root.sites_page()
+            .and_then(|page| page.read(cx).detail.as_ref().map(|d| d.tab))
+            == Some(Tab::Overview)
+    }));
+    fx.capture_evidence("CGX_SITES_SHOTS", "site-detail-overview")?;
+
+    fx.click_id("site-tab-database")?;
+    fx.wait("database page 1 loaded", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| {
+                    matches!(&d.database, Load::Ready(db) if db.items.len() == 3 && d.database_paging.page == 1)
+                })
+        })
+    })?;
+    fx.capture_evidence("CGX_SITES_SHOTS", "site-detail-database")?;
+
+    fx.click_id("site-db-next")?;
+    fx.wait("database page 2 loaded", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| {
+                    matches!(&d.database, Load::Ready(db) if db.items.len() == 1 && db.items[0].name == "audit_logs" && d.database_paging.page == 2)
+                })
+        })
+    })?;
+
+    fx.click_id("site-db-prev")?;
+    fx.wait("database page 1 restored", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| {
+                    matches!(&d.database, Load::Ready(db) if db.items.len() == 3 && db.items[0].name == "users" && d.database_paging.page == 1)
+                })
+        })
+    })?;
+
+    fx.click_id("site-tab-plugins")?;
+    fx.wait("plugins loaded", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| matches!(&d.plugins, Load::Ready(items) if items.len() == 2))
+        })
+    })?;
+    fx.capture_evidence("CGX_SITES_SHOTS", "site-detail-plugins")?;
+
+    fx.click_id("site-tab-scheduled")?;
+    fx.wait("automations loaded", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| matches!(&d.automations, Load::Ready(items) if items.len() == 1))
+        })
+    })?;
+    fx.capture_evidence("CGX_SITES_SHOTS", "site-detail-scheduled")?;
+
+    fx.click_id("site-auto-run-auto-1")?;
+    fx.wait("run notice shown", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .and_then(|d| d.notice.as_ref())
+                .is_some_and(|n| !n.is_error && n.message == "Scheduled task started.")
+        })
+    })?;
+
+    fx.click_id("site-auto-toggle-auto-1")?;
+    fx.wait("automation paused", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(
+                    |d| matches!(&d.automations, Load::Ready(items) if items[0].is_paused()),
+                )
+        })
+    })?;
+
+    fx.click_id("site-auto-toggle-auto-1")?;
+    fx.wait("automation resumed", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(
+                    |d| matches!(&d.automations, Load::Ready(items) if !items[0].is_paused()),
+                )
+        })
+    })?;
+
     Ok(())
 }

@@ -7,6 +7,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 ## [Unreleased]
 
 ### Added
+- Sites detail now has Overview, Database, Plugins, and Scheduled tabs. Database lists tables with row counts and paging. Scheduled lists site automations with Run now and Pause/Resume (#984).
 - Settings ▸ Parental controls: edit Quiet hours and Study hours schedules (enabled state, days of the week, and start/end times) and view the teen's age verification status row with a Manage action (#1051).
 - Settings ▸ Agreements for ChatGPT for Healthcare workspaces: view the OpenAI Services Agreement, and agree to the Business Associate Agreement in a HIPAA-eligible workspace. Settings ▸ Account shows the Medical credentials form (NPI, degree, license state and number, CME eligibility) when the account has a CME profile (#1056).
 - Settings ▸ Cloud computer: view and delete the cloud browser's saved cookies by site or host, clear all of them, and delete its passkeys. Open it with `codex://settings/cloud-computer`; the settings list still hides it, as in the original (#1053).
