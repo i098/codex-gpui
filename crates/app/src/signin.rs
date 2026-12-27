@@ -414,6 +414,9 @@ impl Root {
             cx.set_global(LoginService(std::rc::Rc::new(ServerLogin)));
         }
         let login = cx.new(Login::new);
+        if crate::qa::ENABLED {
+            login.update(cx, |login, cx| login.enable_qa_skip(cx));
+        }
         cx.subscribe_in(
             &login,
             window,
@@ -481,6 +484,8 @@ impl Root {
                         cx.notify();
                     }
                     LoginEvent::Authenticated => this.finish_sign_in(window, cx),
+                    LoginEvent::Skip if crate::qa::ENABLED => this.skip_sign_in(window, cx),
+                    LoginEvent::Skip => {}
                 }
             },
         )

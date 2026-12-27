@@ -115,3 +115,26 @@ fn normal_profile_keeps_existing_state_and_settings() -> Result<()> {
     assert!(!app::user_data::user_data_dir("codex-gpui-qa").exists());
     Ok(())
 }
+
+#[test]
+fn skip_signin_obeys_compile_time_qa_flag() -> Result<()> {
+    if std::env::var_os("QA_SKIP_CHILD").is_none() {
+        let status = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--exact",
+                "skip_signin_obeys_compile_time_qa_flag",
+                "--nocapture",
+                app::qa::SKIP_SIGNIN_ARG,
+            ])
+            .env("QA_SKIP_CHILD", "1")
+            .env(app::qa::SKIP_SIGNIN_ENV, "1")
+            .status()?;
+        assert!(status.success());
+        return Ok(());
+    }
+    assert_eq!(app::qa::build_info()["qa"], app::qa::ENABLED);
+    assert_eq!(app::qa::skip_signin_requested(), app::qa::ENABLED);
+    assert_eq!(app::qa::skip_signin_active(true), app::qa::ENABLED);
+    assert!(!app::qa::skip_signin_active(false));
+    Ok(())
+}
