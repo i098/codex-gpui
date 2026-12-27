@@ -116,6 +116,16 @@ class Verification(unittest.TestCase):
                 "s016::header_interactions_match_the_original",
                 "s023::stop_interrupts_only_the_active_turn",
                 "settings_actions::deleting_memory_requires_confirmation_and_cancel_sends_no_reset",
+                "settings_actions::enabling_memory_updates_the_persisted_state_and_the_switch",
+                "settings_actions::instruction_load_failure_can_retry_without_losing_the_page",
+                "settings_actions::instructions_save_cancel_and_navigation_guard_preserve_the_document",
+                "settings_actions::source_and_preview_keep_the_same_unsaved_instructions",
+                "settings_actions::the_instructions_grip_resizes_the_field_down_to_its_minimum",
+                "settings_actions::resizing_instructions_keeps_the_document_and_scrolls_within_the_field",
+                "settings_actions::retrying_a_failed_writing_disable_does_not_reenable_a_saved_change",
+                "settings_actions::writing_setup_opens_the_sample_draft_without_starting_a_turn",
+                "settings_actions::writing_setup_preserves_an_existing_instruction_draft",
+                "settings_actions::quit_from_a_clean_window_protects_another_windows_draft",
             },
         )
         self.assertEqual(

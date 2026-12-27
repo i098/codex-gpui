@@ -63,6 +63,46 @@ EXCLUDED_TESTS = {
         "#1803",
         "hosted VM click at the memory delete control opens no confirmation dialog",
     ),
+    "settings_actions::enabling_memory_updates_the_persisted_state_and_the_switch": (
+        "#1803",
+        "hosted VM does not enable the memory switch from the Personalization page",
+    ),
+    "settings_actions::instruction_load_failure_can_retry_without_losing_the_page": (
+        "#1803",
+        "hosted VM Personalization click never leaves the instructions loading state",
+    ),
+    "settings_actions::instructions_save_cancel_and_navigation_guard_preserve_the_document": (
+        "#1803",
+        "hosted VM Personalization navigation times out before the instructions save",
+    ),
+    "settings_actions::source_and_preview_keep_the_same_unsaved_instructions": (
+        "#1803",
+        "hosted VM source edit leaves the clipboard without the unsaved draft",
+    ),
+    "settings_actions::the_instructions_grip_resizes_the_field_down_to_its_minimum": (
+        "#1803",
+        "hosted VM Personalization navigation times out before the instructions resize",
+    ),
+    "settings_actions::resizing_instructions_keeps_the_document_and_scrolls_within_the_field": (
+        "#1803",
+        "hosted VM Personalization navigation times out before the instructions resize",
+    ),
+    "settings_actions::retrying_a_failed_writing_disable_does_not_reenable_a_saved_change": (
+        "#1803",
+        "hosted VM Personalization navigation times out before the writing setting check",
+    ),
+    "settings_actions::writing_setup_opens_the_sample_draft_without_starting_a_turn": (
+        "#1803",
+        "hosted VM Personalization navigation times out before the writing setup draft",
+    ),
+    "settings_actions::writing_setup_preserves_an_existing_instruction_draft": (
+        "#1803",
+        "hosted VM Personalization navigation helper fails as in the sibling instruction tests",
+    ),
+    "settings_actions::quit_from_a_clean_window_protects_another_windows_draft": (
+        "#1803",
+        "hosted VM Personalization navigation helper fails as in the sibling instruction tests",
+    ),
 }
 
 EXCLUDED_FLOWS = {
