@@ -22,9 +22,10 @@ mod dictation;
 mod mini;
 mod platform;
 pub(crate) mod policy;
+pub(crate) mod voice_control;
 use platform::{Native, Shortcut, ShortcutEvent};
 
-const GLOBAL_COMMANDS: [(&str, Shortcut, Option<&str>); 7] = [
+const GLOBAL_COMMANDS: [(&str, Shortcut, Option<&str>); 8] = [
     ("spotlightSearch", Shortcut::Spotlight, Some("Alt+K")),
     ("openAvatarOverlay", Shortcut::Mini, Some("Alt+Space")),
     (
@@ -40,6 +41,7 @@ const GLOBAL_COMMANDS: [(&str, Shortcut, Option<&str>); 7] = [
     ("hotkeyWindow", Shortcut::Popout, None),
     ("globalDictationHold", Shortcut::DictationHold, None),
     ("globalDictationSingleTap", Shortcut::DictationToggle, None),
+    ("realtimeVoice", Shortcut::Voice, None),
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -179,6 +181,7 @@ actions!(
         OpenPopout,
         OpenSpotlight,
         OpenMiniFromHotkey,
+        OpenControlWindow,
         Collapse,
         Dismiss,
         OpenInMainWindow,
@@ -194,6 +197,7 @@ struct Runtime {
     popout: Option<WindowHandle<Root>>,
     spotlight: Option<WindowHandle<Root>>,
     mini: Option<WindowHandle<Root>>,
+    voice_control: Option<WindowHandle<voice_control::View>>,
     native: Option<Native>,
     listener: Option<gpui::Task<()>>,
     bindings: Vec<platform::Binding>,
@@ -229,6 +233,20 @@ pub(crate) fn init(cx: &mut App) {
     cx.on_action(|_: &ScreenshotNew, cx| screenshot(true, cx));
     cx.on_action(|_: &ui::OpenMini, cx| cx.defer(|cx| mini::toggle(false, cx)));
     cx.on_action(|_: &OpenMiniFromHotkey, cx| cx.defer(|cx| mini::toggle(true, cx)));
+    cx.on_action(|_: &OpenControlWindow, cx| cx.defer(voice_control::open));
+}
+
+pub(crate) fn sync_voice_control(cx: &mut App) {
+    voice_control::sync(cx);
+}
+
+pub(crate) fn voice_hotkey_label(cx: &App) -> Option<String> {
+    cx.try_global::<KeyboardState>()?
+        .preferences
+        .bindings
+        .get("realtimeVoice")?
+        .first()
+        .cloned()
 }
 
 pub(crate) fn primary(handle: WindowHandle<Root>, cx: &mut App) {
@@ -412,6 +430,7 @@ fn install_bindings(bindings: Vec<platform::Binding>, cx: &mut App) -> Result<()
                 Shortcut::Popout if event.pressed => launch(Target::Home, cx),
                 Shortcut::ScreenshotCurrent if event.pressed => screenshot(false, cx),
                 Shortcut::ScreenshotNew if event.pressed => screenshot(true, cx),
+                Shortcut::Voice if event.pressed => voice_control::toggle_from_hotkey(cx),
                 Shortcut::DictationHold | Shortcut::DictationToggle => {
                     #[cfg(target_os = "macos")]
                     dictation::event(event, cx);
@@ -1350,6 +1369,19 @@ mod tests {
                 .iter()
                 .any(|binding| matches!(binding.1, Some(8 | 9)))
         );
+        Ok(())
+    }
+
+    #[test]
+    fn realtime_voice_binding_registers_and_clears_independently() -> Result<()> {
+        let mut overrides = BTreeMap::new();
+        overrides.insert("realtimeVoice".into(), vec!["Alt+Cmd+V".into()]);
+        let bindings = configured_bindings(&overrides)?;
+        assert!(bindings.contains(&(Shortcut::Voice, Some(9), 0x0900)));
+
+        overrides.insert("realtimeVoice".into(), Vec::new());
+        let cleared = configured_bindings(&overrides)?;
+        assert!(!cleared.iter().any(|binding| binding.0 == Shortcut::Voice));
         Ok(())
     }
     #[test]

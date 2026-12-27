@@ -26,6 +26,7 @@ pub enum Kind {
     AvatarOverlay,
     ScreenOverlay,
     GlobalDictation,
+    VoiceControl,
     BrowserCommentPopup,
 }
 
@@ -40,6 +41,7 @@ impl Kind {
                 | Self::AvatarOverlay
                 | Self::ScreenOverlay
                 | Self::GlobalDictation
+                | Self::VoiceControl
                 | Self::BrowserCommentPopup
         )
     }
@@ -53,6 +55,7 @@ impl Kind {
                 | Self::AvatarOverlay
                 | Self::ScreenOverlay
                 | Self::GlobalDictation
+                | Self::VoiceControl
         )
     }
 
@@ -88,6 +91,7 @@ impl Kind {
             Self::AvatarOverlay => (356., 320.),
             Self::ScreenOverlay => (display.size.width.into(), display.size.height.into()),
             Self::GlobalDictation => (720., 180.),
+            Self::VoiceControl => (360., 264.),
             Self::BrowserCommentPopup => (294., 208.),
         };
         let mut extent = size(px(width), px(height));
@@ -101,7 +105,10 @@ impl Kind {
                 .min(owner.size.height)
                 .min((display.size.height * 0.8).round());
         }
-        if matches!(self, Self::HotkeyHome | Self::HotkeyThread) {
+        if matches!(
+            self,
+            Self::HotkeyHome | Self::HotkeyThread | Self::VoiceControl
+        ) {
             extent.width = extent.width.min(display.size.width);
             extent.height = extent.height.min(display.size.height);
         }
@@ -738,10 +745,13 @@ mod tests {
         let dictation = Kind::GlobalDictation.bounds(display, owner);
         assert_eq!(display.bottom() - dictation.bottom(), px(16.));
         let small = Bounds::new(point(px(0.), px(0.)), size(px(300.), px(220.)));
-        for kind in [Kind::HotkeyHome, Kind::HotkeyThread] {
+        for kind in [Kind::HotkeyHome, Kind::HotkeyThread, Kind::VoiceControl] {
             let bounds = kind.bounds(small, small);
             assert_eq!(small.intersect(&bounds), bounds);
         }
+        assert!(Kind::VoiceControl.panel());
+        assert!(Kind::VoiceControl.retained());
+        assert!(!Kind::VoiceControl.passive());
     }
     #[test]
     fn new_window_state_always_starts_on_home() {
