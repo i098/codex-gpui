@@ -11,7 +11,7 @@ RUNNERS = "./.github/workflows/runners.yml"
 SETUP = "./.github/actions/setup-rust"
 SETUP_FROM_MAIN = "i098/codex-gpui/.github/actions/setup-rust@main"
 RUNS_ON = re.compile(r"^\$\{\{ fromJSON\(needs\.runners\.outputs\.([\w-]+)\) \}\}$")
-BUILDS_RUST = re.compile(r"\b(cargo|blaze) (build|check|clippy|fmt|nextest|run|test)\b|tools/(bundle\.sh|package-)")
+BUILDS_RUST = re.compile(r"\b(cargo|blaze) (build|check|clippy|fmt|nextest|run|test)\b|tools/(bundle\.sh|package-|macos_guarded_tests\.py)")
 INLINE_SETUP = re.compile(r"dtolnay/rust-toolchain|actions-rust-lang/|Swatinem/rust-cache|sh\.rustup\.rs|\brustup (show|toolchain|target|component|default)\b|sccache|build-essential")
 
 
@@ -66,7 +66,7 @@ class SharedSetup(unittest.TestCase):
                     setup = [i for i, step in enumerate(steps) if step.get("uses") in (SETUP, SETUP_FROM_MAIN)]
                     self.assertTrue(setup, "builds Rust without the shared setup")
                     self.assertLess(setup[0], builds[0])
-        self.assertEqual(rust_jobs, 9)
+        self.assertEqual(rust_jobs, 10)
 
     def test_no_job_repeats_the_shared_setup_inline(self):
         for file, workflow in workflows().items():
