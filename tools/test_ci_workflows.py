@@ -12,7 +12,7 @@ RUNNERS = "./.github/workflows/runners.yml"
 SETUP = "./.github/actions/setup-rust"
 SETUP_FROM_MAIN = "i098/codex-gpui/.github/actions/setup-rust@main"
 RUNS_ON = re.compile(r"^\$\{\{ fromJSON\(needs\.runners\.outputs\.([\w-]+)\) \}\}$")
-BUILDS_RUST = re.compile(r"\b(cargo|blaze) (build|check|clippy|fmt|nextest|run|test)\b|tools/(bundle\.sh|package-|macos_guarded_tests\.py)")
+BUILDS_RUST = re.compile(r"\b(cargo|blaze) (build|check|clippy|fmt|nextest|run|test)\b|tools/(bundle\.sh|package-|macos_guarded_tests\.py|macos_other_tests\.py)")
 INLINE_SETUP = re.compile(
     r"dtolnay/rust-toolchain|actions-rust-lang/|Swatinem/rust-cache|sh\.rustup\.rs"
     r"|\brustup (show|toolchain|target|component|default)\b|sccache|build-essential"
