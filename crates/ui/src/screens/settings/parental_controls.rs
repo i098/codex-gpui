@@ -14,6 +14,7 @@ use crate::{
     composer::Composer,
     confirmation::{Confirmation, Outcome},
     icon::icon,
+    motion::{self, HoverFade},
     text,
 };
 use gpui::{
@@ -22,12 +23,200 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, StyledText, Window, deferred, div,
     prelude::FluentBuilder as _, px,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::time::{Duration, Instant};
 use theme::{ActiveTheme as _, Theme};
 
 const FAQ: &str = "https://help.openai.com/articles/12315553-parental-controls-on-chatgpt-faq";
 const ACTION_ERROR: &str = "Something went wrong. Try again.";
+const DAY_LABELS: [&str; 7] = ["M", "T", "W", "T", "F", "S", "S"];
+const DAY_NAMES: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const MINUTES_PER_DAY: u16 = 24 * 60;
+const TIME_STEP_MINUTES: u16 = 30;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScheduleKind {
+    Quiet,
+    Study,
+}
+
+impl ScheduleKind {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Quiet => "quiet",
+            Self::Study => "study",
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::Quiet => "Quiet hours",
+            Self::Study => "Study hours",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+struct ScheduleWindow {
+    enabled: bool,
+    days: [bool; 7],
+    start_minute: u16,
+    end_minute: u16,
+}
+
+impl ScheduleWindow {
+    fn default_quiet() -> Self {
+        Self {
+            enabled: true,
+            days: [true, true, true, true, true, false, false],
+            start_minute: 21 * 60,
+            end_minute: 7 * 60,
+        }
+    }
+
+    fn default_study() -> Self {
+        Self {
+            enabled: true,
+            days: [true, true, true, true, true, false, false],
+            start_minute: 15 * 60,
+            end_minute: 17 * 60,
+        }
+    }
+}
+
+impl Default for ScheduleWindow {
+    fn default() -> Self {
+        Self::default_quiet()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+struct TimeLimits {
+    quiet_hours: ScheduleWindow,
+    study_hours: ScheduleWindow,
+}
+
+impl Default for TimeLimits {
+    fn default() -> Self {
+        Self {
+            quiet_hours: ScheduleWindow::default_quiet(),
+            study_hours: ScheduleWindow::default_study(),
+        }
+    }
+}
+
+impl TimeLimits {
+    fn get(&self, kind: ScheduleKind) -> &ScheduleWindow {
+        match kind {
+            ScheduleKind::Quiet => &self.quiet_hours,
+            ScheduleKind::Study => &self.study_hours,
+        }
+    }
+
+    fn set(&mut self, kind: ScheduleKind, window: ScheduleWindow) {
+        match kind {
+            ScheduleKind::Quiet => self.quiet_hours = window,
+            ScheduleKind::Study => self.study_hours = window,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum AgeVerificationStatus {
+    Verified,
+    Pending,
+    #[default]
+    Unverified,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+struct AgeVerification {
+    status: AgeVerificationStatus,
+    manage_url: Option<String>,
+}
+
+struct ScheduleEditor {
+    kind: ScheduleKind,
+    draft: ScheduleWindow,
+    error: Option<String>,
+    closing: bool,
+    fade: HoverFade,
+}
+
+fn step_minute(minute: u16, delta: i32) -> u16 {
+    (i32::from(minute) + delta).rem_euclid(i32::from(MINUTES_PER_DAY)) as u16
+}
+
+fn format_minute(minute: u16) -> String {
+    let clamped = minute % MINUTES_PER_DAY;
+    let hour24 = clamped / 60;
+    let mins = clamped % 60;
+    let period = if hour24 < 12 { "AM" } else { "PM" };
+    let hour12 = match hour24 % 12 {
+        0 => 12,
+        h => h,
+    };
+    format!("{hour12}:{mins:02} {period}")
+}
+
+fn format_days_summary(days: &[bool; 7]) -> String {
+    if days.iter().all(|d| *d) {
+        return "Every day".to_owned();
+    }
+    if *days == [true, true, true, true, true, false, false] {
+        return "Mon–Fri".to_owned();
+    }
+    if *days == [false, false, false, false, false, true, true] {
+        return "Weekends".to_owned();
+    }
+    let selected: Vec<&str> = days
+        .iter()
+        .enumerate()
+        .filter_map(|(i, active)| active.then_some(DAY_NAMES[i]))
+        .collect();
+    if selected.is_empty() {
+        "No days".to_owned()
+    } else {
+        selected.join(", ")
+    }
+}
+
+fn schedule_summary(window: &ScheduleWindow, include_days: bool) -> String {
+    if !window.enabled {
+        return "Off".to_owned();
+    }
+    let range = format!(
+        "{} – {}",
+        format_minute(window.start_minute),
+        format_minute(window.end_minute)
+    );
+    if include_days {
+        format!("{} · {range}", format_days_summary(&window.days))
+    } else {
+        range
+    }
+}
+
+fn validate_schedule(window: &ScheduleWindow) -> Option<&'static str> {
+    if !window.enabled {
+        return None;
+    }
+    if !window.days.iter().any(|d| *d) {
+        return Some("Select at least one day.");
+    }
+    if window.start_minute >= MINUTES_PER_DAY || window.end_minute >= MINUTES_PER_DAY {
+        return Some("Choose a valid start and end time.");
+    }
+    if window.start_minute == window.end_minute {
+        return Some("Start and end time must be different.");
+    }
+    None
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 struct Group {
@@ -44,6 +233,8 @@ struct Member {
     account_identifier: Option<String>,
     role: String,
     status: String,
+    time_limits: Option<TimeLimits>,
+    age_verification: Option<AgeVerification>,
 }
 
 impl Member {
@@ -134,6 +325,8 @@ pub struct ParentalControls {
     generation: u64,
     /// The member whose page is open.
     detail: Option<Member>,
+    editor: Option<ScheduleEditor>,
+    motion_epoch: Instant,
     form: Option<AddForm>,
     busy: bool,
     message: Option<(SharedString, bool)>,
@@ -157,6 +350,8 @@ impl ParentalControls {
             loaded_for: None,
             generation: 0,
             detail: None,
+            editor: None,
+            motion_epoch: cx.background_executor().now(),
             form: None,
             busy: false,
             message: None,
@@ -742,13 +937,158 @@ impl ParentalControls {
 
     fn open_member(&mut self, member: Member, cx: &mut Context<Self>) {
         self.detail = Some(member);
+        self.editor = None;
         self.message = None;
         cx.notify();
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
         self.detail = None;
+        self.editor = None;
         self.message = None;
+        cx.notify();
+    }
+
+    fn motion_now(&self, cx: &App) -> Duration {
+        cx.background_executor().now() - self.motion_epoch
+    }
+
+    fn member_time_limits(&self, member: &Member) -> TimeLimits {
+        if let Some(members) = self.members()
+            && let Some(fresh) = members
+                .iter()
+                .find(|m| m.user_id.is_some() && m.user_id == member.user_id)
+            && let Some(limits) = &fresh.time_limits
+        {
+            return limits.clone();
+        }
+        member.time_limits.clone().unwrap_or_default()
+    }
+
+    fn member_age_verification(&self, member: &Member) -> AgeVerification {
+        if let Some(members) = self.members()
+            && let Some(fresh) = members
+                .iter()
+                .find(|m| m.user_id.is_some() && m.user_id == member.user_id)
+            && let Some(age) = &fresh.age_verification
+        {
+            return age.clone();
+        }
+        member.age_verification.clone().unwrap_or_default()
+    }
+
+    fn edit_schedule(&mut self, kind: ScheduleKind, member: &Member, cx: &mut Context<Self>) {
+        if let Some(current) = &self.editor
+            && !current.closing
+            && current.kind == kind
+        {
+            self.close_schedule_editor(cx);
+            return;
+        }
+        let limits = self.member_time_limits(member);
+        let draft = limits.get(kind).clone();
+        let now = self.motion_now(cx);
+        let duration = if motion::reduced(cx) {
+            Duration::ZERO
+        } else {
+            motion::MODERATE
+        };
+        let mut fade = HoverFade::settled(0.0);
+        fade.transition(1.0, now, duration, motion::EASE_ENTER);
+        self.editor = Some(ScheduleEditor {
+            kind,
+            draft,
+            error: None,
+            closing: false,
+            fade,
+        });
+        self.message = None;
+        cx.notify();
+    }
+
+    fn close_schedule_editor(&mut self, cx: &mut Context<Self>) {
+        let now = self.motion_now(cx);
+        let reduced = motion::reduced(cx);
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        editor.closing = true;
+        editor.error = None;
+        if reduced {
+            self.editor = None;
+        } else {
+            editor
+                .fade
+                .transition(0.0, now, motion::MODERATE, motion::EASE_EXIT);
+        }
+        cx.notify();
+    }
+
+    fn save_schedule(&mut self, member: Member, cx: &mut Context<Self>) {
+        let (kind, draft) = match &mut self.editor {
+            Some(editor) if !editor.closing => {
+                if let Some(err) = validate_schedule(&editor.draft) {
+                    editor.error = Some(err.to_owned());
+                    cx.notify();
+                    return;
+                }
+                editor.error = None;
+                (editor.kind, editor.draft.clone())
+            }
+            _ => return,
+        };
+        if self.busy {
+            return;
+        }
+        let Some(group_id) = self.group().and_then(|g| g.id.clone()) else {
+            return;
+        };
+        let Some(user_id) = member.user_id.clone() else {
+            return;
+        };
+        let mut updated = self.member_time_limits(&member);
+        updated.set(kind, draft);
+        let body = serde_json::to_value(&updated).unwrap_or_else(|_| json!({}));
+        let path = format!(
+            "/amphora/{}/members/{}/time_limits",
+            encode(&group_id),
+            encode(&user_id)
+        );
+        self.busy = true;
+        self.message = None;
+        backend::request(
+            Call::new("PUT", path, Some(body)),
+            cx,
+            move |this, result, cx| {
+                this.busy = false;
+                match result {
+                    Ok(response) if response.ok() => {
+                        if let Family::Ready {
+                            members: Some(members),
+                            ..
+                        } = &mut this.family
+                            && let Some(item) = members
+                                .iter_mut()
+                                .find(|m| m.user_id.as_deref() == Some(user_id.as_str()))
+                        {
+                            item.time_limits = Some(updated.clone());
+                        }
+                        if let Some(detail) = &mut this.detail
+                            && detail.user_id.as_deref() == Some(user_id.as_str())
+                        {
+                            detail.time_limits = Some(updated.clone());
+                        }
+                        this.close_schedule_editor(cx);
+                        this.message = Some((format!("{} updated.", kind.title()).into(), false));
+                    }
+                    other => {
+                        if let Some(editor) = &mut this.editor {
+                            editor.error = Some(error_text(&other));
+                        }
+                    }
+                }
+            },
+        );
         cx.notify();
     }
 }
@@ -1217,7 +1557,384 @@ impl ParentalControls {
         out
     }
 
-    fn detail_view(&self, member: &Member, t: &Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn day_chip(label: &'static str, active: bool, size: f32, t: &Theme) -> gpui::Div {
+        let (fill, border, fg) = if active {
+            (t.background_accent, t.accent, gpui::rgba(0xffffffff).into())
+        } else {
+            (t.list_hover, t.border, t.text_secondary)
+        };
+        div()
+            .size(px(size))
+            .flex_none()
+            .rounded_full()
+            .bg(fill)
+            .border_1()
+            .border_color(border)
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(text(label, 11., 13., 500., fg))
+    }
+
+    fn time_stepper(
+        id_prefix: String,
+        label: &'static str,
+        minute: u16,
+        t: &Theme,
+        cx: &mut Context<Self>,
+        on_step: impl Fn(&mut ScheduleWindow, i32) + 'static + Copy,
+    ) -> gpui::Div {
+        let dec_id: SharedString = format!("{id_prefix}-dec").into();
+        let inc_id: SharedString = format!("{id_prefix}-inc").into();
+        let value_id: SharedString = format!("{id_prefix}-value").into();
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .child(text(label, 12., 16., 500., t.text_secondary))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .id(dec_id.clone())
+                            .debug_selector(move || dec_id.to_string())
+                            .size(px(24.))
+                            .rounded_full()
+                            .bg(t.button_secondary)
+                            .border_1()
+                            .border_color(t.border)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .child(text("−", 13., 16., 500., t.text))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(editor) = &mut this.editor
+                                    && !editor.closing
+                                {
+                                    on_step(&mut editor.draft, -i32::from(TIME_STEP_MINUTES));
+                                    editor.error = None;
+                                    cx.notify();
+                                }
+                            })),
+                    )
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .flex()
+                            .justify_center()
+                            .debug_selector(move || value_id.to_string())
+                            .child(text(format_minute(minute), 12., 16., 500., t.text)),
+                    )
+                    .child(
+                        div()
+                            .id(inc_id.clone())
+                            .debug_selector(move || inc_id.to_string())
+                            .size(px(24.))
+                            .rounded_full()
+                            .bg(t.button_secondary)
+                            .border_1()
+                            .border_color(t.border)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .child(text("+", 13., 16., 500., t.text))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(editor) = &mut this.editor
+                                    && !editor.closing
+                                {
+                                    on_step(&mut editor.draft, i32::from(TIME_STEP_MINUTES));
+                                    editor.error = None;
+                                    cx.notify();
+                                }
+                            })),
+                    ),
+            )
+    }
+
+    fn schedule_editor_view(
+        &self,
+        editor: &ScheduleEditor,
+        progress: f32,
+        member: Member,
+        t: &Theme,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let key = editor.kind.key();
+        let editor_id = format!("parental-controls-{key}-editor");
+        let toggle_id: SharedString = format!("parental-controls-{key}-toggle").into();
+        let cancel_id: SharedString = format!("parental-controls-{key}-cancel").into();
+        let save_id: SharedString = format!("parental-controls-{key}-save").into();
+        let enabled = editor.draft.enabled;
+        let can_save = !self.busy && !editor.closing;
+        div()
+            .debug_selector(move || editor_id.clone())
+            .opacity(progress.clamp(0.0, 1.0))
+            .pt(px(12. * progress))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .border_t_1()
+            .border_color(t.border)
+            .mt(px(12. * progress))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(text("Enabled", 12., 16., 500., t.text_secondary))
+                    .child(
+                        div()
+                            .id(toggle_id.clone())
+                            .debug_selector(move || toggle_id.to_string())
+                            .h(px(24.))
+                            .px(px(10.))
+                            .rounded_full()
+                            .bg(if enabled {
+                                t.background_accent
+                            } else {
+                                t.button_secondary
+                            })
+                            .border_1()
+                            .border_color(if enabled { t.accent } else { t.border })
+                            .flex()
+                            .items_center()
+                            .cursor_pointer()
+                            .child(text(
+                                if enabled { "On" } else { "Off" },
+                                12.,
+                                16.,
+                                500.,
+                                if enabled {
+                                    gpui::rgba(0xffffffff).into()
+                                } else {
+                                    t.text_secondary
+                                },
+                            ))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if let Some(editor) = &mut this.editor
+                                    && !editor.closing
+                                {
+                                    editor.draft.enabled = !editor.draft.enabled;
+                                    editor.error = None;
+                                    cx.notify();
+                                }
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .child(text("Days", 12., 16., 500., t.text_secondary))
+                    .child(div().flex().items_center().gap(px(4.)).children(
+                        DAY_LABELS.iter().enumerate().map(|(index, label)| {
+                            let active = editor.draft.days[index];
+                            let day_id: SharedString =
+                                format!("parental-controls-{key}-day-{index}").into();
+                            div()
+                                .id(day_id.clone())
+                                .debug_selector(move || day_id.to_string())
+                                .cursor_pointer()
+                                .child(Self::day_chip(label, active, 24., t))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if let Some(editor) = &mut this.editor
+                                        && !editor.closing
+                                    {
+                                        editor.draft.days[index] = !editor.draft.days[index];
+                                        editor.error = None;
+                                        cx.notify();
+                                    }
+                                }))
+                        }),
+                    )),
+            )
+            .child(Self::time_stepper(
+                format!("parental-controls-{key}-start"),
+                "Start",
+                editor.draft.start_minute,
+                t,
+                cx,
+                |draft, delta| draft.start_minute = step_minute(draft.start_minute, delta),
+            ))
+            .child(Self::time_stepper(
+                format!("parental-controls-{key}-end"),
+                "End",
+                editor.draft.end_minute,
+                t,
+                cx,
+                |draft, delta| draft.end_minute = step_minute(draft.end_minute, delta),
+            ))
+            .children(editor.error.clone().map(|err| status(err, true, t)))
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(px(8.))
+                    .child(
+                        action(cancel_id, "Cancel", Kind::Secondary, self.busy, t).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                if !this.busy {
+                                    this.close_schedule_editor(cx);
+                                }
+                            }),
+                        ),
+                    )
+                    .child(action(save_id, "Save", Kind::Primary, !can_save, t).when(
+                        can_save,
+                        |b| {
+                            let target = member.clone();
+                            b.on_click(cx.listener(move |this, _, _, cx| {
+                                this.save_schedule(target.clone(), cx)
+                            }))
+                        },
+                    )),
+            )
+    }
+
+    fn schedule_card(
+        &self,
+        kind: ScheduleKind,
+        member: &Member,
+        schedule: &ScheduleWindow,
+        editor_progress: f32,
+        t: &Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let key = kind.key();
+        let card_id = format!("parental-controls-{key}-card");
+        let edit_id: SharedString = format!("parental-controls-{key}-edit").into();
+        let is_editing = self.editor.as_ref().is_some_and(|e| e.kind == kind);
+        let subtitle = schedule_summary(schedule, kind == ScheduleKind::Study);
+        let edit_target = member.clone();
+        let edit_label = if is_editing && self.editor.as_ref().is_some_and(|e| !e.closing) {
+            "Done"
+        } else {
+            "Edit"
+        };
+        let row = div()
+            .px(px(16.))
+            .py(px(12.))
+            .debug_selector(move || card_id.clone())
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(text(kind.title(), 13., 18., 600., t.text))
+                            .child(text(subtitle, 12., 16., 430., t.text_secondary)),
+                    )
+                    .when(kind == ScheduleKind::Quiet, |d| {
+                        d.child(div().flex().items_center().gap(px(3.)).children(
+                            DAY_LABELS.iter().enumerate().map(|(index, label)| {
+                                Self::day_chip(
+                                    label,
+                                    schedule.enabled && schedule.days[index],
+                                    20.,
+                                    t,
+                                )
+                            }),
+                        ))
+                    })
+                    .child(
+                        action(edit_id, edit_label, Kind::Secondary, self.busy, t).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                if !this.busy {
+                                    this.edit_schedule(kind, &edit_target, cx);
+                                }
+                            }),
+                        ),
+                    ),
+            )
+            .when_some(
+                self.editor.as_ref().filter(|e| e.kind == kind),
+                |d, editor| {
+                    d.child(self.schedule_editor_view(
+                        editor,
+                        editor_progress,
+                        member.clone(),
+                        t,
+                        cx,
+                    ))
+                },
+            );
+        card(vec![row], Some(&self.layer), t).into_any_element()
+    }
+
+    fn age_verification_card(&self, age: &AgeVerification, t: &Theme) -> AnyElement {
+        let (dot_color, label, text_color) = match age.status {
+            AgeVerificationStatus::Verified => (t.text_success, "Verified", t.text_success),
+            AgeVerificationStatus::Pending => (t.accent_yellow, "Pending", t.accent_yellow),
+            AgeVerificationStatus::Unverified => {
+                (t.text_tertiary, "Not verified", t.text_secondary)
+            }
+        };
+        let manage_url: SharedString = age
+            .manage_url
+            .clone()
+            .unwrap_or_else(|| FAQ.to_owned())
+            .into();
+        let row = div()
+            .px(px(16.))
+            .py(px(12.))
+            .debug_selector(|| "parental-controls-age-card".into())
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(12.))
+            .child(text("Age verification", 13., 18., 500., t.text))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .debug_selector(|| "parental-controls-age-status".into())
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(div().size(px(8.)).rounded_full().bg(dot_color))
+                            .child(text(label, 12., 16., 500., text_color)),
+                    )
+                    .child(
+                        action(
+                            "parental-controls-age-manage",
+                            "Manage",
+                            Kind::Secondary,
+                            false,
+                            t,
+                        )
+                        .on_click(move |_, _, cx| cx.open_url(&manage_url)),
+                    ),
+            );
+        card(vec![row], Some(&self.layer), t).into_any_element()
+    }
+
+    fn detail_view(
+        &self,
+        member: &Member,
+        editor_progress: f32,
+        t: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let owner = self.role() == "owner";
         let teen = matches!(self.role(), "member_role" | "child");
         let back = div()
@@ -1249,7 +1966,75 @@ impl ParentalControls {
             );
             return out;
         }
-        out.push(card(vec![profile(member, t)], Some(&self.layer), t).into_any_element());
+        let me = member.user_id.as_deref() == self.me();
+        let teen_page = !member.invited() && member.role != "owner" && (owner || me);
+        if teen_page {
+            let email = member.identifier().unwrap_or_default().to_owned();
+            out.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(text(member.label("Member"), 20., 26., 600., t.text))
+                            .child(
+                                div()
+                                    .px(px(8.))
+                                    .py(px(2.))
+                                    .rounded_full()
+                                    .bg(t.list_hover)
+                                    .border_1()
+                                    .border_color(t.border)
+                                    .child(text("Teen", 11., 14., 500., t.text_secondary)),
+                            ),
+                    )
+                    .when(!email.is_empty(), |d| {
+                        d.child(text(email, 12., 16., 430., t.text_secondary))
+                    })
+                    .into_any_element(),
+            );
+            let limits = self.member_time_limits(member);
+            out.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(text("Time limits", 14., 21., 500., t.text))
+                    .child(self.schedule_card(
+                        ScheduleKind::Quiet,
+                        member,
+                        &limits.quiet_hours,
+                        editor_progress,
+                        t,
+                        cx,
+                    ))
+                    .child(self.schedule_card(
+                        ScheduleKind::Study,
+                        member,
+                        &limits.study_hours,
+                        editor_progress,
+                        t,
+                        cx,
+                    ))
+                    .into_any_element(),
+            );
+            let age = self.member_age_verification(member);
+            out.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(text("Age verification", 14., 21., 500., t.text))
+                    .child(self.age_verification_card(&age, t))
+                    .into_any_element(),
+            );
+        } else {
+            out.push(card(vec![profile(member, t)], Some(&self.layer), t).into_any_element());
+        }
         if member.invited() {
             let (resend, cancel) = (member.clone(), member.clone());
             out.push(
@@ -1293,9 +2078,6 @@ impl ParentalControls {
             }
             return out;
         }
-        let me = member.user_id.as_deref() == self.me();
-        // `ge` for a teen opened by its parent or by itself; else the parent's own page.
-        let teen_page = member.role != "owner" && (owner || me);
         let show_unlink = teen_page || !(teen && member.role != "owner");
         if show_unlink {
             // The original says `Remove from family` only on the parent's own page.
@@ -1569,8 +2351,28 @@ impl Render for ParentalControls {
                 .into_any_element(),
             );
         }
+        let now = self.motion_now(cx);
+        let editor_progress = if let Some(editor) = &self.editor {
+            let animating = editor.fade.is_animating(now);
+            if animating {
+                window.request_animation_frame();
+            } else if editor.closing {
+                let page = cx.entity();
+                window.defer(cx, move |_, cx| {
+                    page.update(cx, |this, cx| {
+                        if this.editor.as_ref().is_some_and(|e| e.closing) {
+                            this.editor = None;
+                            cx.notify();
+                        }
+                    });
+                });
+            }
+            editor.fade.value(now)
+        } else {
+            0.0
+        };
         match self.detail.clone() {
-            Some(member) => content.extend(self.detail_view(&member, &t, cx)),
+            Some(member) => content.extend(self.detail_view(&member, editor_progress, &t, cx)),
             None => content.extend(self.main_view(&t, cx)),
         }
         if let Some((message, error)) = self.message.clone() {
@@ -1696,5 +2498,82 @@ mod tests {
         };
         assert_eq!(accepted.label("Member"), "kid@example.com");
         assert_eq!(Member::default().label("Member"), "Member");
+    }
+
+    #[test]
+    fn format_minute_covers_all_minutes_in_day() {
+        assert_eq!(format_minute(0), "12:00 AM");
+        assert_eq!(format_minute(60 * 7), "7:00 AM");
+        assert_eq!(format_minute(60 * 12), "12:00 PM");
+        assert_eq!(format_minute(60 * 15 + 30), "3:30 PM");
+        assert_eq!(format_minute(60 * 21), "9:00 PM");
+        assert_eq!(format_minute(MINUTES_PER_DAY - 1), "11:59 PM");
+        for minute in 0..MINUTES_PER_DAY {
+            let formatted = format_minute(minute);
+            assert!(
+                formatted.ends_with(" AM") || formatted.ends_with(" PM"),
+                "minute {minute} formatted as {formatted}"
+            );
+            let next = step_minute(minute, i32::from(TIME_STEP_MINUTES));
+            let prev = step_minute(minute, -i32::from(TIME_STEP_MINUTES));
+            assert!(next < MINUTES_PER_DAY);
+            assert!(prev < MINUTES_PER_DAY);
+        }
+    }
+
+    #[test]
+    fn schedule_summary_matches_expected_labels() {
+        let quiet = ScheduleWindow::default_quiet();
+        assert_eq!(schedule_summary(&quiet, false), "9:00 PM – 7:00 AM");
+        let study = ScheduleWindow::default_study();
+        assert_eq!(
+            schedule_summary(&study, true),
+            "Mon–Fri · 3:00 PM – 5:00 PM"
+        );
+        let off = ScheduleWindow {
+            enabled: false,
+            ..quiet
+        };
+        assert_eq!(schedule_summary(&off, false), "Off");
+        assert_eq!(format_days_summary(&[true; 7]), "Every day");
+        assert_eq!(
+            format_days_summary(&[false, false, false, false, false, true, true]),
+            "Weekends"
+        );
+        assert_eq!(
+            format_days_summary(&[true, false, true, false, false, false, false]),
+            "Mon, Wed"
+        );
+    }
+
+    #[test]
+    fn validate_schedule_enforces_days_and_distinct_times() {
+        assert_eq!(validate_schedule(&ScheduleWindow::default_quiet()), None);
+        assert_eq!(validate_schedule(&ScheduleWindow::default_study()), None);
+        let no_days = ScheduleWindow {
+            enabled: true,
+            days: [false; 7],
+            start_minute: 21 * 60,
+            end_minute: 7 * 60,
+        };
+        assert_eq!(
+            validate_schedule(&no_days),
+            Some("Select at least one day.")
+        );
+        let same_time = ScheduleWindow {
+            enabled: true,
+            days: [true; 7],
+            start_minute: 9 * 60,
+            end_minute: 9 * 60,
+        };
+        assert_eq!(
+            validate_schedule(&same_time),
+            Some("Start and end time must be different.")
+        );
+        let disabled_empty = ScheduleWindow {
+            enabled: false,
+            ..no_days
+        };
+        assert_eq!(validate_schedule(&disabled_empty), None);
     }
 }
