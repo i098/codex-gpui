@@ -175,9 +175,10 @@ jobs:
         shell: bash
         run: python3 tools/macos_guarded_tests.py
   # App test binaries that use skip_unless_macos! or a crate-level macOS guard, split over three
-  # jobs chained by needs so at most one shard runs beside the macos job and no shard runs long.
+  # jobs chained behind the macos job and each other so the workflow uses one Mac runner at a time
+  # and no single Mac job runs long.
   macos-other-1:
-    needs: [runners, changes]
+    needs: [runners, changes, macos]
     if: ${{ needs.changes.outputs.code == 'true' && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft) }}
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
     timeout-minutes: 45
