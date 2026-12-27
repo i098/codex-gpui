@@ -1,43 +1,225 @@
-//! A Page opened from the Space landing, as the original's row opens `/space/{page_id}`:
-//! its title and Markdown blocks. The app keeps it live from the Page's realtime room while
-//! it stays open; with `write` access the title is editable.
-
 use super::{SpacePage, button};
-use crate::{icon::icon, text};
+use crate::{icon::icon, motion, text};
 use gpui::{
-    Context, Div, ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder as _, px,
+    Animation, AnimationExt as _, App, ClipboardItem, Context, Div, InteractiveElement,
+    IntoElement, KeyDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 use theme::{ActiveTheme as _, Theme};
 
-/// A Page row was pressed: the app opens the Page's realtime room.
 #[derive(Clone, Debug)]
 pub struct OpenPage(pub String);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShareRequest {
+    pub page_id: String,
+    pub email: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlockEntry {
+    pub id: String,
+    pub markdown: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Edit {
+    Title(String),
+    Block {
+        id: String,
+        markdown: String,
+    },
+    InsertBlock {
+        after: Option<String>,
+        markdown: String,
+    },
+    RemoveBlock {
+        id: String,
+    },
+    MoveBlock {
+        id: String,
+        up: bool,
+    },
+    InsertTemplate {
+        blocks: Vec<String>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    Bold,
+    Italic,
+    Heading,
+    Bullet,
+    Checklist,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockKind {
+    Text,
+    Heading,
+    Bullet,
+    Checklist,
+    Callout,
+    Code,
+    Divider,
+}
+
+impl BlockKind {
+    const ALL: [BlockKind; 7] = [
+        BlockKind::Text,
+        BlockKind::Heading,
+        BlockKind::Bullet,
+        BlockKind::Checklist,
+        BlockKind::Callout,
+        BlockKind::Code,
+        BlockKind::Divider,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            BlockKind::Text => "Text",
+            BlockKind::Heading => "Heading",
+            BlockKind::Bullet => "Bullet list",
+            BlockKind::Checklist => "Checklist",
+            BlockKind::Callout => "Callout",
+            BlockKind::Code => "Code block",
+            BlockKind::Divider => "Divider",
+        }
+    }
+
+    fn markdown(self) -> &'static str {
+        match self {
+            BlockKind::Text => "",
+            BlockKind::Heading => "## Heading",
+            BlockKind::Bullet => "- Item",
+            BlockKind::Checklist => "- [ ] Task",
+            BlockKind::Callout => "> [!CALLOUT] 💡\n> Note",
+            BlockKind::Code => "```\n\n```",
+            BlockKind::Divider => "---",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Template {
+    MeetingNotes,
+    ProjectBrief,
+    WeeklyPlan,
+    DecisionLog,
+}
+
+impl Template {
+    const ALL: [Template; 4] = [
+        Template::MeetingNotes,
+        Template::ProjectBrief,
+        Template::WeeklyPlan,
+        Template::DecisionLog,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Template::MeetingNotes => "Meeting notes",
+            Template::ProjectBrief => "Project brief",
+            Template::WeeklyPlan => "Weekly plan",
+            Template::DecisionLog => "Decision log",
+        }
+    }
+
+    pub fn blocks(self) -> Vec<String> {
+        let items: &[&str] = match self {
+            Template::MeetingNotes => &[
+                "## Meeting notes",
+                "- Attendees:\n- Date:",
+                "### Agenda\n- Topic 1\n- Topic 2",
+                "### Action items\n- [ ] Follow up",
+            ],
+            Template::ProjectBrief => &[
+                "## Project brief",
+                "> [!CALLOUT] 🎯\n> Goal and scope summary.",
+                "### Milestones\n- [ ] Design\n- [ ] Build\n- [ ] Verify",
+                "### Risks\n- Open questions",
+            ],
+            Template::WeeklyPlan => &[
+                "## Weekly plan",
+                "### Priorities\n- [ ] Priority 1\n- [ ] Priority 2",
+                "### Notes\nKey updates for the week.",
+            ],
+            Template::DecisionLog => &[
+                "## Decision log",
+                "### Context\nWhat prompted this decision.",
+                "### Decision\nChosen path and trade-offs.",
+                "### Consequences\n- Expected impact",
+            ],
+        };
+        items.iter().map(|s| (*s).to_owned()).collect()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Overlay {
+    #[default]
+    Closed,
+    Open(u64),
+    Closing(u64),
+}
+
+impl Overlay {
+    fn is_open(self) -> bool {
+        matches!(self, Overlay::Open(_))
+    }
+
+    fn is_visible(self) -> bool {
+        !matches!(self, Overlay::Closed)
+    }
+
+    fn generation(self) -> u64 {
+        match self {
+            Overlay::Closed => 0,
+            Overlay::Open(g) | Overlay::Closing(g) => g,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Collaborator {
+    pub email: String,
+    pub role: String,
+}
 
 #[derive(Clone, Debug, Default)]
 pub enum Content {
     #[default]
     Loading,
-    /// The synced document: each top-level block's Markdown, in order.
     Ready {
         title: String,
-        blocks: Vec<String>,
-        /// Takes each new title when the room granted `write`.
-        edit: Option<async_channel::Sender<String>>,
+        blocks: Vec<BlockEntry>,
+        edit: Option<async_channel::Sender<Edit>>,
     },
     Failed,
 }
 
-/// The open Page.
+#[derive(Clone, Debug, Default)]
+pub struct EditorUi {
+    pub active_block: Option<String>,
+    pub insert_menu: Overlay,
+    pub template_menu: Overlay,
+    pub share_menu: Overlay,
+    pub collaborators: Vec<Collaborator>,
+    pub share_status: Option<String>,
+    pub share_error: bool,
+    pub copied: bool,
+}
+
 #[derive(Clone, Debug)]
 pub struct Document {
     pub id: String,
-    /// The list row's title until the room syncs.
     pub title: String,
     pub content: Content,
+    pub ui: EditorUi,
 }
 
 impl Document {
-    /// The synced title, else the row's; an empty title reads `Untitled` as the list does.
     fn title(&self) -> SharedString {
         let title = match &self.content {
             Content::Ready { title, .. } => title,
@@ -51,9 +233,78 @@ impl Document {
     }
 }
 
+pub fn apply_format(markdown: &str, format: Format) -> String {
+    match format {
+        Format::Bold => {
+            if markdown.is_empty() {
+                "**bold**".to_owned()
+            } else if markdown.starts_with("**") && markdown.ends_with("**") && markdown.len() >= 4
+            {
+                markdown[2..markdown.len() - 2].to_owned()
+            } else {
+                format!("**{markdown}**")
+            }
+        }
+        Format::Italic => {
+            if markdown.is_empty() {
+                "*italic*".to_owned()
+            } else if markdown.starts_with('*')
+                && markdown.ends_with('*')
+                && !markdown.starts_with("**")
+                && markdown.len() >= 2
+            {
+                markdown[1..markdown.len() - 1].to_owned()
+            } else {
+                format!("*{markdown}*")
+            }
+        }
+        Format::Heading => toggle_prefix(markdown, "# "),
+        Format::Bullet => toggle_prefix(markdown, "- "),
+        Format::Checklist => toggle_prefix(markdown, "- [ ] "),
+    }
+}
+
+fn toggle_prefix(markdown: &str, prefix: &str) -> String {
+    if let Some(rest) = markdown.strip_prefix(prefix) {
+        rest.to_owned()
+    } else {
+        format!("{prefix}{markdown}")
+    }
+}
+
+fn animated_panel(
+    id: impl Into<SharedString>,
+    state: Overlay,
+    content: Div,
+    cx: &App,
+) -> impl IntoElement {
+    let id = id.into();
+    let generation = state.generation();
+    let closing = matches!(state, Overlay::Closing(_));
+    let reduced = motion::reduced(cx);
+    if reduced {
+        return content.into_any_element();
+    }
+    let easing = if closing {
+        motion::EASE_EXIT_SNAPPY
+    } else {
+        motion::EASE_ENTER_SNAPPY
+    };
+    content
+        .with_animation(
+            SharedString::from(format!("{id}-{closing}-{generation}")),
+            Animation::new(motion::BASIC).with_easing(easing),
+            move |el, delta| {
+                let progress = if closing { 1.0 - delta } else { delta };
+                el.opacity(progress.clamp(0.0, 1.0))
+                    .mt(px((1.0 - progress) * -6.0))
+            },
+        )
+        .into_any_element()
+}
+
 impl SpacePage {
     pub(super) fn open_document(&mut self, id: String, title: String, cx: &mut Context<Self>) {
-        // The open Page's room already runs; a second click must not open another.
         if self.document.as_ref().is_some_and(|d| d.id == id) {
             return;
         }
@@ -61,14 +312,18 @@ impl SpacePage {
             id: id.clone(),
             title,
             content: Content::Loading,
+            ui: EditorUi::default(),
         });
         self.title_field
+            .update(cx, |field, cx| field.set_text("", cx));
+        self.body_field
+            .update(cx, |field, cx| field.set_text("", cx));
+        self.invite_field
             .update(cx, |field, cx| field.set_text("", cx));
         cx.emit(OpenPage(id));
         cx.notify();
     }
 
-    /// Shows `content` when Page `id` is still the open one.
     pub fn set_document(&mut self, id: &str, content: Content, cx: &mut Context<Self>) {
         let Some(document) = self.document.as_mut().filter(|d| d.id == id) else {
             return;
@@ -77,18 +332,76 @@ impl SpacePage {
             Content::Ready { title, .. } => title.as_str(),
             _ => "",
         };
-        // A title the user is typing stays; an untouched field follows the room.
         let follow = self.title_field.read(cx).field_text() == shown;
+        let active_id = document.ui.active_block.clone();
+        let active_old = active_id
+            .as_deref()
+            .and_then(|aid| match &document.content {
+                Content::Ready { blocks, .. } => blocks
+                    .iter()
+                    .find(|b| b.id == aid)
+                    .map(|b| b.markdown.as_str()),
+                _ => None,
+            });
+        let follow_body =
+            active_old.is_some_and(|old| self.body_field.read(cx).field_text() == old);
         document.content = content;
         if let (true, Content::Ready { title, .. }) = (follow, &document.content) {
             let title = title.clone();
             self.title_field
                 .update(cx, |field, cx| field.set_text(&title, cx));
         }
+        if let (Some(aid), Content::Ready { blocks, .. }) = (&active_id, &document.content) {
+            match blocks.iter().find(|b| &b.id == aid) {
+                Some(block) if follow_body => {
+                    let markdown = block.markdown.clone();
+                    self.body_field
+                        .update(cx, |field, cx| field.set_text(&markdown, cx));
+                }
+                None => {
+                    document.ui.active_block = None;
+                }
+                _ => {}
+            }
+        }
         cx.notify();
     }
 
-    /// Sends the title field's text to the room when it differs from the synced title.
+    pub fn set_share_result(
+        &mut self,
+        id: &str,
+        result: Result<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(document) = self.document.as_mut().filter(|d| d.id == id) else {
+            return;
+        };
+        match result {
+            Ok(email) => {
+                let exists = document
+                    .ui
+                    .collaborators
+                    .iter()
+                    .any(|c| c.email.eq_ignore_ascii_case(&email));
+                if !exists {
+                    document.ui.collaborators.push(Collaborator {
+                        email: email.clone(),
+                        role: "can edit".to_owned(),
+                    });
+                }
+                document.ui.share_status = Some(format!("Invited {email}"));
+                document.ui.share_error = false;
+                self.invite_field
+                    .update(cx, |field, cx| field.set_text("", cx));
+            }
+            Err(message) => {
+                document.ui.share_status = Some(message);
+                document.ui.share_error = true;
+            }
+        }
+        cx.notify();
+    }
+
     pub(super) fn title_edited(&mut self, cx: &mut Context<Self>) {
         let text = self.title_field.read(cx).field_text().to_owned();
         let Some(Document {
@@ -103,10 +416,277 @@ impl SpacePage {
         else {
             return;
         };
-        if *title != text && edit.try_send(text.clone()).is_ok() {
+        if *title != text && edit.try_send(Edit::Title(text.clone())).is_ok() {
             *title = text;
             cx.notify();
         }
+    }
+
+    pub(super) fn block_edited(&mut self, cx: &mut Context<Self>) {
+        let text = self.body_field.read(cx).field_text().to_owned();
+        let mut open_insert = false;
+        let Some(document) = self.document.as_mut() else {
+            return;
+        };
+        let Some(active_id) = document.ui.active_block.clone() else {
+            return;
+        };
+        let Content::Ready {
+            blocks,
+            edit: Some(edit),
+            ..
+        } = &mut document.content
+        else {
+            return;
+        };
+        let Some(block) = blocks.iter_mut().find(|b| b.id == active_id) else {
+            return;
+        };
+        if block.markdown != text
+            && edit
+                .try_send(Edit::Block {
+                    id: active_id,
+                    markdown: text.clone(),
+                })
+                .is_ok()
+        {
+            if text == "/" {
+                open_insert = true;
+            }
+            block.markdown = text;
+            cx.notify();
+        }
+        let need_open = open_insert && !document.ui.insert_menu.is_open();
+        if need_open {
+            self.set_overlay(OverlayKind::Insert, true, cx);
+        }
+    }
+
+    fn activate_block(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(document) = self.document.as_mut() else {
+            return;
+        };
+        let markdown = match &document.content {
+            Content::Ready {
+                blocks,
+                edit: Some(_),
+                ..
+            } => blocks
+                .iter()
+                .find(|b| b.id == id)
+                .map(|b| b.markdown.clone()),
+            _ => None,
+        };
+        if let Some(markdown) = markdown {
+            document.ui.active_block = Some(id);
+            self.body_field
+                .update(cx, |field, cx| field.set_text(&markdown, cx));
+            cx.notify();
+        }
+    }
+
+    fn send_edit(&mut self, edit: Edit, cx: &mut Context<Self>) {
+        let Some(Document {
+            content: Content::Ready {
+                edit: Some(sender), ..
+            },
+            ..
+        }) = self.document.as_ref()
+        else {
+            return;
+        };
+        let _ = sender.try_send(edit);
+        cx.notify();
+    }
+
+    fn apply_toolbar_format(&mut self, format: Format, cx: &mut Context<Self>) {
+        let Some(document) = self.document.as_ref() else {
+            return;
+        };
+        let Content::Ready {
+            blocks,
+            edit: Some(_),
+            ..
+        } = &document.content
+        else {
+            return;
+        };
+        if let Some(active_id) = document.ui.active_block.clone() {
+            if let Some(block) = blocks.iter().find(|b| b.id == active_id) {
+                let next = apply_format(&block.markdown, format);
+                self.body_field
+                    .update(cx, |field, cx| field.set_text(&next, cx));
+                self.send_edit(
+                    Edit::Block {
+                        id: active_id,
+                        markdown: next,
+                    },
+                    cx,
+                );
+                return;
+            }
+        }
+        let next = apply_format("", format);
+        self.send_edit(
+            Edit::InsertBlock {
+                after: blocks.last().map(|b| b.id.clone()),
+                markdown: next,
+            },
+            cx,
+        );
+    }
+
+    fn insert_block_kind(&mut self, kind: BlockKind, cx: &mut Context<Self>) {
+        let after = self.document.as_ref().and_then(|d| {
+            d.ui.active_block.clone().or_else(|| match &d.content {
+                Content::Ready { blocks, .. } => blocks.last().map(|b| b.id.clone()),
+                _ => None,
+            })
+        });
+        let clear_slash = self
+            .document
+            .as_ref()
+            .and_then(|d| d.ui.active_block.clone())
+            .filter(|_| self.body_field.read(cx).field_text() == "/");
+        if let Some(id) = clear_slash {
+            let markdown = kind.markdown().to_owned();
+            self.body_field
+                .update(cx, |field, cx| field.set_text(&markdown, cx));
+            self.send_edit(Edit::Block { id, markdown }, cx);
+        } else {
+            self.send_edit(
+                Edit::InsertBlock {
+                    after,
+                    markdown: kind.markdown().to_owned(),
+                },
+                cx,
+            );
+        }
+        self.set_overlay(OverlayKind::Insert, false, cx);
+    }
+
+    fn apply_template(&mut self, template: Template, cx: &mut Context<Self>) {
+        self.send_edit(
+            Edit::InsertTemplate {
+                blocks: template.blocks(),
+            },
+            cx,
+        );
+        self.set_overlay(OverlayKind::Template, false, cx);
+    }
+
+    fn submit_invite(&mut self, cx: &mut Context<Self>) {
+        let email = self.invite_field.read(cx).field_text().trim().to_owned();
+        let Some(document) = self.document.as_mut() else {
+            return;
+        };
+        if !email.contains('@') || email.contains(char::is_whitespace) {
+            document.ui.share_status = Some("Enter a valid email address".to_owned());
+            document.ui.share_error = true;
+            cx.notify();
+            return;
+        }
+        let page_id = document.id.clone();
+        document.ui.share_status = Some("Sending invite...".to_owned());
+        document.ui.share_error = false;
+        cx.emit(ShareRequest { page_id, email });
+        cx.notify();
+    }
+
+    fn copy_share_link(&mut self, cx: &mut Context<Self>) {
+        let Some(document) = self.document.as_mut() else {
+            return;
+        };
+        let url = format!("https://chatgpt.com/space/{}", document.id);
+        cx.write_to_clipboard(ClipboardItem::new_string(url));
+        document.ui.copied = true;
+        document.ui.share_status = Some("Link copied".to_owned());
+        document.ui.share_error = false;
+        let id = document.id.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
+            this.update(cx, |page, cx| {
+                if let Some(doc) = page.document.as_mut().filter(|d| d.id == id) {
+                    doc.ui.copied = false;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn toggle_overlay(&mut self, kind: OverlayKind, cx: &mut Context<Self>) {
+        let open = match self.document.as_ref() {
+            Some(d) => match kind {
+                OverlayKind::Insert => d.ui.insert_menu.is_open(),
+                OverlayKind::Template => d.ui.template_menu.is_open(),
+                OverlayKind::Share => d.ui.share_menu.is_open(),
+            },
+            None => false,
+        };
+        if !open {
+            for other in [
+                OverlayKind::Insert,
+                OverlayKind::Template,
+                OverlayKind::Share,
+            ] {
+                if other != kind {
+                    self.set_overlay(other, false, cx);
+                }
+            }
+        }
+        self.set_overlay(kind, !open, cx);
+    }
+
+    fn set_overlay(&mut self, kind: OverlayKind, open: bool, cx: &mut Context<Self>) {
+        let Some(document) = self.document.as_mut() else {
+            return;
+        };
+        let slot = match kind {
+            OverlayKind::Insert => &mut document.ui.insert_menu,
+            OverlayKind::Template => &mut document.ui.template_menu,
+            OverlayKind::Share => &mut document.ui.share_menu,
+        };
+        let next_gen = slot.generation().wrapping_add(1);
+        if open {
+            *slot = Overlay::Open(next_gen);
+            cx.notify();
+            return;
+        }
+        if matches!(slot, Overlay::Closed | Overlay::Closing(_)) {
+            return;
+        }
+        if motion::reduced(cx) {
+            *slot = Overlay::Closed;
+            cx.notify();
+            return;
+        }
+        *slot = Overlay::Closing(next_gen);
+        let id = document.id.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(motion::BASIC).await;
+            this.update(cx, |page, cx| {
+                let Some(doc) = page.document.as_mut().filter(|d| d.id == id) else {
+                    return;
+                };
+                let slot = match kind {
+                    OverlayKind::Insert => &mut doc.ui.insert_menu,
+                    OverlayKind::Template => &mut doc.ui.template_menu,
+                    OverlayKind::Share => &mut doc.ui.share_menu,
+                };
+                if *slot == Overlay::Closing(next_gen) {
+                    *slot = Overlay::Closed;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     pub fn close_document(&mut self, cx: &mut Context<Self>) {
@@ -114,7 +694,6 @@ impl SpacePage {
         cx.notify();
     }
 
-    /// `Space › {title}`, the Library's breadcrumb style.
     pub(super) fn document_header(
         &self,
         document: &Document,
@@ -122,27 +701,68 @@ impl SpacePage {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = cx.theme().clone();
+        let writable = matches!(document.content, Content::Ready { edit: Some(_), .. });
         div()
             .h(px(32.))
-            .mb(px(24.))
+            .mb(px(20.))
             .flex()
             .items_center()
-            .gap(px(4.))
+            .justify_between()
+            .gap(px(12.))
             .min_w_0()
-            .child(button(
-                "document-space",
-                "Space",
-                window,
-                cx,
-                |page, _, cx| page.close_document(cx),
-            ))
-            .child(icon("chevron-right", 16., t.text_tertiary))
-            .child(match &document.content {
-                Content::Ready { edit: Some(_), .. } => {
-                    div().flex_1().min_w_0().child(self.title_field.clone())
-                }
-                _ => text(document.title(), 24., 28.8, 500., t.text).truncate(),
-            })
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .min_w_0()
+                    .child(button(
+                        "document-space",
+                        "Space",
+                        window,
+                        cx,
+                        |page, _, cx| page.close_document(cx),
+                    ))
+                    .child(icon("chevron-right", 16., t.text_tertiary))
+                    .child(text("Pages", 13., 18., 500., t.text_secondary)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .border_1()
+                            .border_color(t.border_subtle)
+                            .rounded_full()
+                            .bg(t.surface_elevated)
+                            .child(button(
+                                "document-share",
+                                "Share",
+                                window,
+                                cx,
+                                |page, _, cx| page.toggle_overlay(OverlayKind::Share, cx),
+                            )),
+                    )
+                    .when(writable, |d| {
+                        d.child(
+                            div()
+                                .border_1()
+                                .border_color(t.border_subtle)
+                                .rounded_full()
+                                .bg(t.surface_elevated)
+                                .child(button(
+                                    "document-template",
+                                    "Use template ▾",
+                                    window,
+                                    cx,
+                                    |page, _, cx| page.toggle_overlay(OverlayKind::Template, cx),
+                                )),
+                        )
+                    }),
+            )
     }
 
     pub(super) fn document_body(
@@ -154,7 +774,6 @@ impl SpacePage {
         let t = cx.theme().clone();
         match &document.content {
             Content::Loading => div(),
-            // `codex.space.page.connectionFailed`
             Content::Failed => text(
                 "We’re having trouble loading this page",
                 14.,
@@ -162,58 +781,453 @@ impl SpacePage {
                 400.,
                 t.text_secondary,
             ),
-            Content::Ready { blocks, .. } => {
+            Content::Ready { blocks, edit, .. } => {
+                let writable = edit.is_some();
+                let active_block = document.ui.active_block.clone();
+                let title_row = if writable {
+                    div().w_full().min_w_0().child(self.title_field.clone())
+                } else {
+                    div()
+                        .w_full()
+                        .min_w_0()
+                        .child(text(document.title(), 24., 28.8, 500., t.text).truncate())
+                };
                 div()
+                    .relative()
                     .flex()
                     .flex_col()
+                    .gap(px(12.))
                     .max_w(px(768.))
-                    .children(blocks.iter().map(|markdown| {
-                        match callout(markdown) {
-                            // `[data-page-callout]`: a tinted box, the emoji in a 28 px cell beside the text.
-                            Some((emoji, body)) => div()
-                                .flex()
-                                .items_start()
-                                .gap(px(12.))
-                                .px(px(20.))
-                                .py(px(16.))
+                    .child(title_row)
+                    .when(writable, |d| d.child(self.formatting_toolbar(window, cx)))
+                    .when(writable && document.ui.insert_menu.is_visible(), |d| {
+                        d.child(animated_panel(
+                            "page-insert-menu",
+                            document.ui.insert_menu,
+                            self.insert_menu_panel(window, cx),
+                            cx,
+                        ))
+                    })
+                    .when(writable && document.ui.template_menu.is_visible(), |d| {
+                        d.child(animated_panel(
+                            "page-template-menu",
+                            document.ui.template_menu,
+                            self.template_menu_panel(window, cx),
+                            cx,
+                        ))
+                    })
+                    .when(blocks.is_empty() && writable, |d| {
+                        d.child(
+                            div()
+                                .id("document-empty-add")
+                                .px(px(12.))
+                                .py(px(10.))
                                 .rounded(Theme::RADIUS_XL_BASE)
-                                .bg(t.text.opacity(0.05))
-                                .when_some(emoji, |d, emoji| {
-                                    d.child(
-                                        div()
-                                            .flex_none()
-                                            .size(px(28.))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            // `--control-icon-size-xl`
-                                            .text_size(px(22.))
-                                            .line_height(px(22.))
-                                            .child(emoji.to_owned()),
-                                    )
-                                })
-                                .child(div().flex_1().min_w_0().self_center().child(
-                                    crate::screens::thread::view::render_markdown(
-                                        &body, window, &t,
-                                    ),
+                                .border_1()
+                                .border_color(t.border_subtle)
+                                .cursor_pointer()
+                                .hover(|s| s.bg(t.ghost_hover))
+                                .on_click(cx.listener(|page, _, _, cx| {
+                                    page.insert_block_kind(BlockKind::Text, cx)
+                                }))
+                                .child(text(
+                                    "Click to add a block or press + Block",
+                                    14.,
+                                    20.,
+                                    400.,
+                                    t.text_secondary,
                                 )),
-                            None => {
-                                crate::screens::thread::view::render_markdown(markdown, window, &t)
-                            }
+                        )
+                    })
+                    .children(blocks.iter().enumerate().map(|(idx, block)| {
+                        let is_active =
+                            writable && active_block.as_deref() == Some(block.id.as_str());
+                        if is_active {
+                            self.active_block_row(idx, blocks.len(), &block.id, window, cx)
+                                .into_any_element()
+                        } else {
+                            let block_id = block.id.clone();
+                            let rendered = match callout(&block.markdown) {
+                                Some((emoji, body)) => div()
+                                    .flex()
+                                    .items_start()
+                                    .gap(px(12.))
+                                    .px(px(20.))
+                                    .py(px(16.))
+                                    .rounded(Theme::RADIUS_XL_BASE)
+                                    .bg(t.text.opacity(0.05))
+                                    .when_some(emoji, |d, emoji| {
+                                        d.child(
+                                            div()
+                                                .flex_none()
+                                                .size(px(28.))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .text_size(px(22.))
+                                                .line_height(px(22.))
+                                                .child(emoji.to_owned()),
+                                        )
+                                    })
+                                    .child(div().flex_1().min_w_0().self_center().child(
+                                        crate::screens::thread::view::render_markdown(
+                                            &body, window, &t,
+                                        ),
+                                    )),
+                                None => crate::screens::thread::view::render_markdown(
+                                    &block.markdown,
+                                    window,
+                                    &t,
+                                ),
+                            };
+                            div()
+                                .id(SharedString::from(format!("page-block-{}", block.id)))
+                                .px(px(8.))
+                                .py(px(4.))
+                                .rounded(px(8.))
+                                .when(writable, |d| {
+                                    d.cursor_pointer()
+                                        .hover(|s| s.bg(t.ghost_hover.opacity(0.5)))
+                                        .on_click(cx.listener(move |page, _, _, cx| {
+                                            page.activate_block(block_id.clone(), cx)
+                                        }))
+                                })
+                                .child(rendered)
+                                .into_any_element()
                         }
                     }))
+                    .when(document.ui.share_menu.is_visible(), |d| {
+                        d.child(animated_panel(
+                            "page-share-menu",
+                            document.ui.share_menu,
+                            self.share_popover_panel(document, window, cx),
+                            cx,
+                        ))
+                    })
             }
         }
     }
+
+    fn active_block_row(
+        &self,
+        index: usize,
+        total: usize,
+        block_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let t = cx.theme().clone();
+        let id_up = block_id.to_owned();
+        let id_down = block_id.to_owned();
+        let id_delete = block_id.to_owned();
+        let id_insert = block_id.to_owned();
+        let accent: gpui::Hsla = gpui::rgb(0x0285ff).into();
+        div()
+            .id(SharedString::from(format!("page-block-edit-{block_id}")))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .px(px(12.))
+            .py(px(10.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(accent)
+            .bg(t.surface_elevated)
+            .child(self.body_field.clone())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(6.))
+                    .child(text("Type / for blocks", 11., 16., 400., t.text_tertiary))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .when(index > 0, |d| {
+                                d.child(button(
+                                    SharedString::from(format!("block-up-{block_id}")),
+                                    "Up",
+                                    window,
+                                    cx,
+                                    move |page, _, cx| {
+                                        page.send_edit(
+                                            Edit::MoveBlock {
+                                                id: id_up.clone(),
+                                                up: true,
+                                            },
+                                            cx,
+                                        )
+                                    },
+                                ))
+                            })
+                            .when(index + 1 < total, |d| {
+                                d.child(button(
+                                    SharedString::from(format!("block-down-{block_id}")),
+                                    "Down",
+                                    window,
+                                    cx,
+                                    move |page, _, cx| {
+                                        page.send_edit(
+                                            Edit::MoveBlock {
+                                                id: id_down.clone(),
+                                                up: false,
+                                            },
+                                            cx,
+                                        )
+                                    },
+                                ))
+                            })
+                            .child(button(
+                                SharedString::from(format!("block-add-after-{block_id}")),
+                                "+ Below",
+                                window,
+                                cx,
+                                move |page, _, cx| {
+                                    page.send_edit(
+                                        Edit::InsertBlock {
+                                            after: Some(id_insert.clone()),
+                                            markdown: String::new(),
+                                        },
+                                        cx,
+                                    )
+                                },
+                            ))
+                            .child(button(
+                                SharedString::from(format!("block-delete-{block_id}")),
+                                "Delete",
+                                window,
+                                cx,
+                                move |page, _, cx| {
+                                    page.send_edit(
+                                        Edit::RemoveBlock {
+                                            id: id_delete.clone(),
+                                        },
+                                        cx,
+                                    )
+                                },
+                            )),
+                    ),
+            )
+    }
+
+    fn formatting_toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let t = cx.theme().clone();
+        let tool = |id: &'static str,
+                    label: &'static str,
+                    format: Format,
+                    window: &mut Window,
+                    cx: &mut Context<Self>| {
+            div()
+                .rounded(px(6.))
+                .border_1()
+                .border_color(t.border_subtle)
+                .child(button(id, label, window, cx, move |page, _, cx| {
+                    page.apply_toolbar_format(format, cx)
+                }))
+        };
+        div()
+            .id("page-formatting-toolbar")
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .px(px(8.))
+            .py(px(6.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(t.border_subtle)
+            .bg(t.surface_elevated)
+            .child(tool("fmt-bold", "B", Format::Bold, window, cx))
+            .child(tool("fmt-italic", "I", Format::Italic, window, cx))
+            .child(tool("fmt-h1", "H1", Format::Heading, window, cx))
+            .child(tool("fmt-bullet", "•", Format::Bullet, window, cx))
+            .child(tool("fmt-check", "☐", Format::Checklist, window, cx))
+            .child(
+                div()
+                    .rounded(px(6.))
+                    .border_1()
+                    .border_color(t.border_subtle)
+                    .child(button(
+                        "toolbar-add-block",
+                        "+ Block",
+                        window,
+                        cx,
+                        |page, _, cx| page.toggle_overlay(OverlayKind::Insert, cx),
+                    )),
+            )
+    }
+
+    fn insert_menu_panel(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let t = cx.theme().clone();
+        div()
+            .id("page-insert-menu-panel")
+            .w(px(220.))
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .p(px(6.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(t.border_strong)
+            .bg(t.surface_elevated)
+            .children(BlockKind::ALL.into_iter().map(|kind| {
+                let id = SharedString::from(format!("insert-block-{}", kind.label()));
+                button(id, kind.label(), window, cx, move |page, _, cx| {
+                    page.insert_block_kind(kind, cx)
+                })
+            }))
+    }
+
+    fn template_menu_panel(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let t = cx.theme().clone();
+        div()
+            .id("page-template-menu-panel")
+            .w(px(220.))
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .p(px(6.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(t.border_strong)
+            .bg(t.surface_elevated)
+            .children(Template::ALL.into_iter().map(|template| {
+                let id = SharedString::from(format!("template-{}", template.label()));
+                button(id, template.label(), window, cx, move |page, _, cx| {
+                    page.apply_template(template, cx)
+                })
+            }))
+    }
+
+    fn share_popover_panel(
+        &self,
+        document: &Document,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let t = cx.theme().clone();
+        let copy_label = if document.ui.copied {
+            "Copied"
+        } else {
+            "Copy link"
+        };
+        div()
+            .id("page-share-popover")
+            .w(px(280.))
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .p(px(14.))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(t.border_strong)
+            .bg(t.surface_elevated)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(text("Share page", 14., 20., 600., t.text))
+                    .child(button("share-close", "Close", window, cx, |page, _, cx| {
+                        page.set_overlay(OverlayKind::Share, false, cx)
+                    })),
+            )
+            .when(document.ui.collaborators.is_empty(), |d| {
+                d.child(text(
+                    "Only you have access",
+                    12.,
+                    18.,
+                    400.,
+                    t.text_secondary,
+                ))
+            })
+            .children(document.ui.collaborators.iter().map(|collab| {
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(text(collab.email.clone(), 12., 18., 500., t.text))
+                    .child(text(collab.role.clone(), 12., 18., 400., t.text_secondary))
+            }))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(30.))
+                            .px(px(8.))
+                            .flex()
+                            .items_center()
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_color(t.border_subtle)
+                            .bg(t.surface)
+                            .on_key_down(cx.listener(|page, event: &KeyDownEvent, _, cx| {
+                                if event.keystroke.key.as_str() == "enter" {
+                                    page.submit_invite(cx);
+                                    cx.stop_propagation();
+                                }
+                            }))
+                            .child(self.invite_field.clone()),
+                    )
+                    .child(
+                        div()
+                            .border_1()
+                            .border_color(t.border_subtle)
+                            .rounded(px(8.))
+                            .child(button(
+                                "share-invite-send",
+                                "Invite",
+                                window,
+                                cx,
+                                |page, _, cx| page.submit_invite(cx),
+                            )),
+                    ),
+            )
+            .when_some(document.ui.share_status.clone(), |d, status| {
+                let color = if document.ui.share_error {
+                    t.text_error
+                } else {
+                    t.text_secondary
+                };
+                d.child(text(status, 12., 16., 400., color))
+            })
+            .child(
+                div().flex().items_center().child(
+                    div()
+                        .border_1()
+                        .border_color(t.border_subtle)
+                        .rounded(px(8.))
+                        .child(button(
+                            "share-copy-link",
+                            copy_label,
+                            window,
+                            cx,
+                            |page, _, cx| page.copy_share_link(cx),
+                        )),
+                ),
+            )
+    }
 }
 
-/// A `> [!CALLOUT] 💡` quote, which the original parses into its `callout` node: the optional
-/// emoji and the quote's inner Markdown. Any other block is `None`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OverlayKind {
+    Insert,
+    Template,
+    Share,
+}
+
 fn callout(markdown: &str) -> Option<(Option<&str>, String)> {
     let mut lines = markdown.lines();
     let emoji = match lines.next()?.strip_prefix("> [!CALLOUT]")? {
         "" => None,
-        // The original accepts one emoji only; other text keeps the block a plain quote.
         rest => Some(
             rest.strip_prefix(' ')
                 .filter(|e| !e.contains(char::is_whitespace))?,
@@ -227,7 +1241,7 @@ fn callout(markdown: &str) -> Option<(Option<&str>, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::callout;
+    use super::{BlockKind, Format, Template, apply_format, callout};
 
     #[test]
     fn callout_parses_the_original_marker() {
@@ -243,5 +1257,29 @@ mod tests {
         assert_eq!(callout("> [!CALLOUT] not an emoji\n> text"), None);
         assert_eq!(callout("> a quote\n> text"), None);
         assert_eq!(callout("> [!CALLOUT] 💡\nlazy line"), None);
+    }
+
+    #[test]
+    fn apply_format_wraps_and_toggles_markdown_markers() {
+        assert_eq!(apply_format("hello", Format::Bold), "**hello**");
+        assert_eq!(apply_format("**hello**", Format::Bold), "hello");
+        assert_eq!(apply_format("", Format::Bold), "**bold**");
+        assert_eq!(apply_format("hello", Format::Italic), "*hello*");
+        assert_eq!(apply_format("*hello*", Format::Italic), "hello");
+        assert_eq!(apply_format("Title", Format::Heading), "# Title");
+        assert_eq!(apply_format("# Title", Format::Heading), "Title");
+        assert_eq!(apply_format("Item", Format::Bullet), "- Item");
+        assert_eq!(apply_format("- Item", Format::Bullet), "Item");
+        assert_eq!(apply_format("Task", Format::Checklist), "- [ ] Task");
+        assert_eq!(apply_format("- [ ] Task", Format::Checklist), "Task");
+    }
+
+    #[test]
+    fn templates_and_block_kinds_provide_non_empty_content() {
+        for template in Template::ALL {
+            assert!(!template.blocks().is_empty(), "{}", template.label());
+        }
+        assert_eq!(BlockKind::Callout.markdown(), "> [!CALLOUT] 💡\n> Note");
+        assert_eq!(BlockKind::Checklist.markdown(), "- [ ] Task");
     }
 }
