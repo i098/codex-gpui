@@ -364,7 +364,7 @@ pub struct HomeSidebar {
     /// spinner started.
     running: HashMap<String, Instant>,
     /// Threads whose active status carries `waitingOnApproval`: their rows show the green
-    /// `Awaiting approval` pill and the blue dot in place of the spinner.
+    /// `Needs approval` pill and the blue dot in place of the spinner.
     awaiting_approval: HashSet<String>,
     /// Recents rows shown: grows by [`PAGE`] while the list's end is in view.
     limit: usize,
@@ -1139,6 +1139,19 @@ impl HomeSidebar {
         cx.notify();
     }
 
+    pub fn open_chat_options(
+        &mut self,
+        submenu: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_options_capture(submenu, window, cx);
+    }
+
+    pub fn open_mode(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_mode_menu(window, cx);
+    }
+
     /// A turn is running in thread `id` (`thread/status/changed` active): its row shows the
     /// spinner in place of the unread dot until the status goes idle.
     pub fn set_running(&mut self, id: &str, running: bool, cx: &mut Context<Self>) {
@@ -1595,12 +1608,37 @@ impl HomeSidebar {
     }
 }
 
+pub const GREETING_THREAD: &str = "01a13de9-c48a-7b20-8382-db900881cb99";
+pub const SUBTRACT_THREAD: &str = "01a13de9-6fff-78e1-84fc-ebb3a2dc873f";
+pub const EXPLAIN_THREAD: &str = "01a13de9-35ed-7c72-a36a-68eeb2f4e1ee";
+
+pub fn fixture_sidebar(
+    cx: &mut App,
+    order: &[&str],
+    selected_thread: Option<&str>,
+) -> gpui::Entity<HomeSidebar> {
+    let list: ThreadListResponse = fixture::response("readback.jsonl", "thread/list", 0);
+    let threads: Vec<Thread> = order
+        .iter()
+        .filter_map(|id| {
+            list.data
+                .iter()
+                .find(|thread| thread.id.as_str() == *id)
+                .cloned()
+        })
+        .collect();
+    cx.new(|_| HomeSidebar::new(&threads, selected_thread))
+}
+
 /// The Home sidebar with Recents from the fixture `thread/list`; `selected_thread` is the id of
 /// the open thread, highlighted in Recents.
 pub fn home_sidebar(cx: &mut App, selected_thread: Option<&str>) -> AnyView {
-    let list: ThreadListResponse = fixture::response("readback.jsonl", "thread/list", 0);
-    cx.new(|_| HomeSidebar::new(&list.data, selected_thread))
-        .into()
+    fixture_sidebar(
+        cx,
+        &[GREETING_THREAD, SUBTRACT_THREAD, EXPLAIN_THREAD],
+        selected_thread,
+    )
+    .into()
 }
 
 impl Render for HomeSidebar {
@@ -1840,7 +1878,7 @@ enum RowEnd {
 /// Hover or focus within the row shows `Pin chat` and `Archive chat`.
 /// A running row ends in the 16 px `Working` spinner, an unread one in a blue dot
 /// ([`RowEnd`]); either takes 28 px off the label and hides on hover. A row awaiting approval
-/// shows the green `Awaiting approval` pill (`localTaskRow` chip) after its title.
+/// shows the green `Needs approval` pill (`localTaskRow` chip) after its title.
 fn thread_row(
     id: &str,
     (label, indent): (SharedString, f32),
@@ -2084,7 +2122,7 @@ fn awaiting_approval_pill(t: &Theme) -> Div {
                         })),
                 )
                 .child(
-                    text("Awaiting approval", 13., 18.571_428, 430., t.text_success)
+                    text("Needs approval", 13., 18.571_428, 430., t.text_success)
                         .min_w_0()
                         .truncate(),
                 ),
@@ -5149,6 +5187,42 @@ fn menu_row(
                     )
                 }),
         )
+}
+
+fn chat_options_screen(window: &mut Window, cx: &mut App, submenu: Option<usize>) -> AnyView {
+    let sidebar = fixture_sidebar(
+        cx,
+        &[GREETING_THREAD, SUBTRACT_THREAD, EXPLAIN_THREAD],
+        None,
+    );
+    sidebar.update(cx, |sidebar, cx| {
+        sidebar.open_chat_options(submenu, window, cx);
+    });
+    let main = super::home::home_main(window, cx);
+    cx.new(|_| Shell::new(sidebar.into(), main)).into()
+}
+
+pub fn build_options(window: &mut Window, cx: &mut App) -> AnyView {
+    chat_options_screen(window, cx, None)
+}
+
+pub fn build_options_organize(window: &mut Window, cx: &mut App) -> AnyView {
+    chat_options_screen(window, cx, Some(1))
+}
+
+pub fn build_options_sort(window: &mut Window, cx: &mut App) -> AnyView {
+    chat_options_screen(window, cx, Some(2))
+}
+
+pub fn build_mode_menu(window: &mut Window, cx: &mut App) -> AnyView {
+    let sidebar = fixture_sidebar(
+        cx,
+        &[GREETING_THREAD, SUBTRACT_THREAD, EXPLAIN_THREAD],
+        None,
+    );
+    sidebar.update(cx, |sidebar, cx| sidebar.open_mode(window, cx));
+    let main = super::home::home_main(window, cx);
+    cx.new(|_| Shell::new(sidebar.into(), main)).into()
 }
 
 /// Home with the sidebar `Search` command menu open and `math` typed.

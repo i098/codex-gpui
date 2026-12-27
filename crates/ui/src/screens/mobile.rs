@@ -1042,3 +1042,10 @@ mod tests {
         );
     }
 }
+
+pub fn build_continuation(_window: &mut Window, cx: &mut App) -> AnyView {
+    let (shell, page) = shell(cx);
+    shell.update(cx, |shell, _| shell.can_go_back = true);
+    page.update(cx, |page, cx| page.set_step(SetupStep::AllowHost, cx));
+    shell.into()
+}

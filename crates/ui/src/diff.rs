@@ -413,6 +413,16 @@ pub struct DiffPanel {
 }
 
 impl DiffPanel {
+    pub fn open_options_capture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_menu(
+            0,
+            menu::Kind::Options,
+            gpui::point(window.viewport_size().width - px(228.), px(92.)),
+            window,
+            cx,
+        );
+    }
+
     pub fn file_tree_open(&self) -> bool {
         self.show_tree
     }
@@ -3148,6 +3158,18 @@ impl FileView {
     fn request_open_targets(&mut self, cx: &mut Context<Self>) {
         self.open_menu_requested = true;
         cx.emit(FileTreeRequest::OpenTargets);
+    }
+
+    pub fn show_open_targets_menu(
+        &mut self,
+        catalog: Result<context::OpenTargets, String>,
+        bounds: gpui::Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_bounds = bounds;
+        self.open_menu_requested = true;
+        self.show_open_targets(catalog, window, cx);
     }
 
     /// The host's open-in catalog: the `Open` button shows the preferred target; after a
