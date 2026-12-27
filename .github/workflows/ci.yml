@@ -148,36 +148,65 @@ jobs:
       - run: cargo test --locked --workspace --features app/test-support --all-targets --no-run --target x86_64-pc-windows-msvc
       - run: cargo test --locked --no-fail-fast --workspace --features app/test-support --lib --bins --target x86_64-pc-windows-msvc
   macos:
-    # Self-hosted Mac (mac-codex-gpui); compile check plus the macOS-guarded app tests (#1510).
-    # Without CGX_MAC_CI no Mac runner is registered, and a queued job would never end.
+    # GitHub-hosted macOS arm64 runner from runners.yml; compile check plus the macOS-guarded app tests (#1510).
     needs: [runners, changes]
-    if: ${{ needs.changes.outputs.code == 'true' && vars.CGX_MAC_CI == '1' && !github.event.pull_request.draft }}
+    if: ${{ needs.changes.outputs.code == 'true' && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft) }}
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
     timeout-minutes: 60
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_STRIP: symbols
+      CARGO_PROFILE_TEST_STRIP: symbols
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
       CARGO_INCREMENTAL: "0"
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@v7
+      - name: Free disk space
+        run: |
+          echo '== disk before'
+          df -h /
+          current=$(xcode-select -p)
+          current_app=$(cd "${current%%/Contents/Developer}" && pwd -P)
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            app_real=$(cd "$app" && pwd -P)
+            if [ "$app_real" != "$current_app" ]; then
+              echo "Removing $app"
+              sudo rm -rf -- "$app"
+            fi
+          done
+          sudo rm -rf -- \
+            /Library/Developer/CoreSimulator \
+            /Library/Developer/Xcode/DerivedData \
+            "$HOME/Library/Developer/CoreSimulator" \
+            "$HOME/Library/Developer/Xcode/DerivedData" \
+            /usr/local/lib/android \
+            /usr/local/share/dotnet \
+            /usr/local/.ghcup \
+            /opt/ghc \
+            "/Applications/Android Studio.app" \
+            "$HOME/Library/Caches/Homebrew" \
+            "$HOME/Library/Caches/CocoaPods" \
+            "$HOME/.cocoapods" \
+            "$HOME/Library/Caches/pip" \
+            "$HOME/.cache/pip"
+          echo '== disk after'
+          df -h /
       - uses: ./.github/actions/setup-rust
         with:
           rust-cache: true
       # The runner PATH lacks Homebrew; opusic-sys needs cmake from there.
       - run: echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+      - name: Check the Metal compiler
+        run: xcrun --find metal || { echo "::error::Missing Metal compiler"; exit 1; }
       # shortcut: the full workspace (cmake/opusic-sys) is not built on macOS here; widen when it is fixed.
       - run: cargo check --locked -p textsys -p gpui_macos -p ui
-      # Run only the app test targets whose tests return early off macOS (Metal replay), so each really executes here.
-      # `replay::recordings` re-runs every recorded-interaction adapter through a nested `cargo test` (48 min, 28 targets
-      # fail today); it is split out and tracked in #1644, which brings those adapters back as a required check.
       - name: macOS-guarded app tests
         shell: bash
-        env:
-          # Strict whole-window pixel parity flows that fail today, by exact name (no wildcard), each tracked by an issue:
-          # parity_screenshot #1637, parity_settings #1638, parity_diff #1639, parity_terminal #1640, parity_sidebar #1641.
-          FLOWS_EXCLUDE: parity_screenshot,parity_settings,parity_diff,parity_terminal,parity_sidebar
-        run: |
-          grep -lF 'cfg!(target_os = "macos")' crates/app/tests/*.rs | xargs -n1 basename | sed 's/\.rs$//' | grep -vx replay | .github/scripts/macos-app-tests.sh
-          cargo test --locked -p app --test replay -- --test-threads=1 --skip recordings
+        run: python3 tools/macos_guarded_tests.py
   # The one check the main branch rules require. Add every new required job to needs here, and
   # rename or move jobs freely: the rules name only ci-ok. always() makes it run and report
   # failure when a needed job fails or is cancelled, instead of being skipped, which rules treat

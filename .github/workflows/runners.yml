@@ -9,7 +9,7 @@ on:
         description: GitHub-hosted Windows
         value: ${{ jobs.labels.outputs.windows }}
       mac-ci:
-        description: Self-hosted Mac for the macOS CI checks
+        description: GitHub-hosted macOS arm64 for the macOS CI checks
         value: ${{ jobs.labels.outputs.mac-ci }}
       mac-mini:
         description: Self-hosted Apple-silicon Mac mini for releases and the parity gate
@@ -21,7 +21,7 @@ jobs:
     outputs:
       linux: '"ubuntu-24.04"'
       windows: '"windows-latest"'
-      mac-ci: '["self-hosted", "macOS", "mac-codex-gpui"]'
+      mac-ci: '["macos-15"]'
       mac-mini: '["self-hosted", "macOS", "ARM64", "macmini-arm64"]'
     steps:
       - run: echo "The runner labels are this job's outputs."
