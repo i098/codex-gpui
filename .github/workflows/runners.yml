@@ -1,0 +1,27 @@
+name: runners
+on:
+  workflow_call:
+    outputs:
+      linux:
+        description: GitHub-hosted Ubuntu
+        value: ${{ jobs.labels.outputs.linux }}
+      windows:
+        description: GitHub-hosted Windows
+        value: ${{ jobs.labels.outputs.windows }}
+      mac-ci:
+        description: Self-hosted Mac for the macOS CI checks
+        value: ${{ jobs.labels.outputs.mac-ci }}
+      mac-mini:
+        description: Self-hosted Apple-silicon Mac mini for releases and the parity gate
+        value: ${{ jobs.labels.outputs.mac-mini }}
+jobs:
+  labels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      linux: '"ubuntu-24.04"'
+      windows: '"windows-latest"'
+      mac-ci: '["self-hosted", "macOS", "mac-codex-gpui"]'
+      mac-mini: '["self-hosted", "macOS", "ARM64", "macmini-arm64"]'
+    steps:
+      - run: echo "The runner labels are this job's outputs."
