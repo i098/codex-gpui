@@ -2105,6 +2105,16 @@ impl Host for LocalHost {
                 })?;
                 layout
             }
+            "sidebar-more-menu-mark-seen" => {
+                self.update_global_state(|state| {
+                    crate::destinations::mark_destination_seen(
+                        &mut state["electron-persisted-atom-state"],
+                        &params,
+                    )?;
+                    Ok(true)
+                })?;
+                json!({})
+            }
             "list-automations" => self.automations()?,
             "automation-create" => self.create_automation(&params)?,
             "automation-delete" => self.delete_automation(&params)?,
