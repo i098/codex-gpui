@@ -8,7 +8,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use yrs::updates::decoder::Decode as _;
 use yrs::{
     Array as _, ArrayRef, GetString as _, Map as _, MapPrelim, MapRef, Out, Text as _, TextPrelim,
-    TextRef, Transact as _, TransactionMut, Update, WriteTxn as _,
+    TextRef, Transact as _, TransactionMut, Update,
 };
 
 #[derive(Debug, PartialEq)]
@@ -406,7 +406,7 @@ fn sequence(value: &Value) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use yrs::{Doc, ReadTxn as _, StateVector};
+    use yrs::{Doc, ReadTxn as _, StateVector, WriteTxn as _};
 
     struct Server(Doc);
 
