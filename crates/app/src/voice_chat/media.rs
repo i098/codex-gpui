@@ -9,6 +9,10 @@ use std::{
     future::poll_fn,
     io::ErrorKind,
     net::{IpAddr, SocketAddr, UdpSocket},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU32, Ordering},
+    },
     task::Poll,
     time::{Duration, Instant},
 };
@@ -30,10 +34,53 @@ pub(super) enum Update {
     Failed(String),
 }
 
+#[derive(Default)]
+pub(super) struct Controls {
+    mic_muted: AtomicBool,
+    output_muted: AtomicBool,
+    level: AtomicU32,
+}
+
+impl Controls {
+    pub(super) fn is_mic_muted(&self) -> bool {
+        self.mic_muted.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn is_output_muted(&self) -> bool {
+        self.output_muted.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn toggle_mic_mute(&self) -> bool {
+        !self.mic_muted.fetch_xor(true, Ordering::Relaxed)
+    }
+
+    pub(super) fn toggle_output_mute(&self) -> bool {
+        !self.output_muted.fetch_xor(true, Ordering::Relaxed)
+    }
+
+    pub(super) fn level(&self) -> f32 {
+        f32::from_bits(self.level.load(Ordering::Relaxed))
+    }
+
+    fn set_level(&self, samples: &[f32]) {
+        if samples.is_empty() {
+            return;
+        }
+        let sum_sq: f32 = samples.iter().map(|sample| sample * sample).sum();
+        let rms = (sum_sq / samples.len() as f32).sqrt();
+        let scaled = (rms * 4.0).clamp(0.0, 1.0);
+        self.level.store(scaled.to_bits(), Ordering::Relaxed);
+    }
+
+    fn clear_level(&self) {
+        self.level.store(0.0f32.to_bits(), Ordering::Relaxed);
+    }
+}
+
 pub(super) struct Session(Sender<String>);
 
 impl Session {
-    pub(super) fn start() -> Result<(Self, Receiver<Update>)> {
+    pub(super) fn start(controls: Arc<Controls>) -> Result<(Self, Receiver<Update>)> {
         let (answer, answers) = async_channel::bounded(1);
         let (updates, events) = async_channel::bounded(2);
         std::thread::Builder::new()
@@ -43,8 +90,9 @@ impl Session {
                     tokio::runtime::Builder::new_current_thread()
                         .enable_all()
                         .build()?
-                        .block_on(run(&answers, &updates))
+                        .block_on(run(&answers, &updates, &controls))
                 })();
+                controls.clear_level();
                 if let Err(error) = result {
                     let _ = updates.send_blocking(Update::Failed(format!("{error:#}")));
                 }
@@ -73,7 +121,11 @@ impl Drop for Session {
     }
 }
 
-async fn run(answers: &Receiver<String>, updates: &Sender<Update>) -> Result<()> {
+async fn run(
+    answers: &Receiver<String>,
+    updates: &Sender<Update>,
+    controls: &Controls,
+) -> Result<()> {
     let mut peer = Peer::bind(
         if_addrs::get_if_addrs()?
             .into_iter()
@@ -119,14 +171,26 @@ async fn run(answers: &Receiver<String>, updates: &Sender<Update>) -> Result<()>
             event = peer.next_event() => match event? {
                 Event::MediaData(data) if data.mid == mid => {
                     let count = decoder.decode_float(&data.data, &mut decoded, false)?;
-                    devices.speaker.push(&decoded[..count]);
+                    if !controls.is_output_muted() {
+                        devices.speaker.push(&decoded[..count]);
+                        controls.set_level(&decoded[..count]);
+                    }
                 }
                 Event::IceConnectionStateChange(IceConnectionState::Disconnected) => {
                     bail!("Voice connection closed")
                 }
                 _ => {}
             },
-            frame = devices.microphone.recv() => peer.write(mid, &mut encoder, &frame?)?,
+            frame = devices.microphone.recv() => {
+                let frame = frame?;
+                if controls.is_mic_muted() {
+                    let silence = [0.; FRAME_SAMPLES];
+                    peer.write(mid, &mut encoder, &silence)?;
+                } else {
+                    controls.set_level(&frame);
+                    peer.write(mid, &mut encoder, &frame)?;
+                }
+            }
         }
     }
 }
