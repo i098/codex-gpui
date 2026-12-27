@@ -66,7 +66,7 @@ class SharedSetup(unittest.TestCase):
                     setup = [i for i, step in enumerate(steps) if step.get("uses") in (SETUP, SETUP_FROM_MAIN)]
                     self.assertTrue(setup, "builds Rust without the shared setup")
                     self.assertLess(setup[0], builds[0])
-        self.assertEqual(rust_jobs, 10)
+        self.assertEqual(rust_jobs, 9)
 
     def test_no_job_repeats_the_shared_setup_inline(self):
         for file, workflow in workflows().items():

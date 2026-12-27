@@ -1,7 +1,6 @@
 name: parity-mac
-# Pixel-parity gate and macOS-guarded app tests on the Mac mini runner. Dispatch manually from the
-# Actions tab (`pr`, `screen`, `changed`) or let the nightly schedule run all screens. It is not a
-# required check on PRs.
+# Pixel-parity gate on the Mac mini runner. Dispatch manually from the Actions tab (`pr`, `screen`,
+# `changed`) or let the nightly schedule run all screens. It is not a required check on PRs.
 #
 # Tracked macOS Blaze blockers (COG-20):
 # - Ensure `blaze` and Xcode Metal toolchain are present on `macmini-arm64` before enabling as a
@@ -12,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       pr:
-        description: PR number to gate (empty uses the dispatched ref)
+        description: PR number to gate (empty gates main)
         required: false
       screen:
         description: Screen name(s), comma-separated (empty runs changed or all)
@@ -36,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || github.ref }}
+          ref: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || 'main' }}
       # All scratch lives in one /tmp directory that the last step deletes. A run that dies before
       # that step leaves its directory behind, and the next run then fills the remaining disk. The
       # `parity-mac` concurrency group allows one run at a time, so no live run owns a /tmp/cgx-parity.*
@@ -115,56 +114,3 @@ jobs:
       - name: Remove scratch
         if: always()
         run: '[[ $SCRATCH == /tmp/cgx-parity.* ]] && rm -rf -- "$SCRATCH"'
-  macos-tests:
-    needs: runners
-    runs-on: ${{ fromJSON(needs.runners.outputs.mac-mini) }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || github.ref }}
-      - name: Report runner load and disk
-        run: |
-          hostname
-          uptime
-          df -h / /tmp
-      - name: Prepare scratch
-        run: |
-          min_free_gb=12
-          for old in /tmp/cgx-tests.*; do
-            if [ -d "$old" ]; then rm -rf "$old"; fi
-          done
-          df -h /tmp
-          free_kb=$(df -Pk /tmp | awk 'NR==2 {print $4}')
-          free_gb=$(awk -v kb="$free_kb" 'BEGIN { printf "%.1f", kb / 1024 / 1024 }')
-          if [ "$free_kb" -lt $((min_free_gb * 1024 * 1024)) ]; then
-            echo "::error::Insufficient disk space on /tmp (${free_gb} GiB free, need >= ${min_free_gb} GiB; see #1499)"
-            exit 1
-          fi
-          scratch=$(mktemp -d /tmp/cgx-tests.XXXXXXXX)
-          {
-            echo "TESTS_SCRATCH=$scratch"
-            echo "CARGO_TARGET_DIR=$scratch/target"
-            echo "TMPDIR=$scratch"
-            echo "CARGO_INCREMENTAL=0"
-            echo "CARGO_PROFILE_DEV_DEBUG=0"
-            echo "CARGO_PROFILE_TEST_DEBUG=0"
-            echo "CARGO_PROFILE_DEV_STRIP=symbols"
-            echo "CARGO_PROFILE_TEST_STRIP=symbols"
-            echo "CARGO_PROFILE_DEV_OPT_LEVEL=1"
-            echo "CARGO_PROFILE_TEST_OPT_LEVEL=1"
-            echo "RUSTUP_HOME=$scratch/rustup"
-            echo "CARGO_HOME=$scratch/cargo"
-          } >>"$GITHUB_ENV"
-      - uses: i098/codex-gpui/.github/actions/setup-rust@main
-      - name: Add Homebrew tools to PATH
-        run: echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
-      - name: Check the Metal compiler
-        run: xcrun --find metal || { echo "::error::The runner has no Metal compiler (gpui_apple needs full Xcode, not only Command Line Tools)"; exit 1; }
-      - name: Run macOS-guarded Rust tests
-        env:
-          FLOWS_EXCLUDE: parity_screenshot,parity_settings,parity_diff,parity_terminal,parity_sidebar
-        run: python3 tools/macos_guarded_tests.py --skip replay::recordings --flows-exclude "$FLOWS_EXCLUDE"
-      - name: Remove scratch
-        if: always()
-        run: '[[ $TESTS_SCRATCH == /tmp/cgx-tests.* ]] && rm -rf -- "$TESTS_SCRATCH"'

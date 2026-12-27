@@ -2,9 +2,12 @@
 import argparse
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -14,6 +17,21 @@ GUARD_ENSURE = re.compile(r'ensure!\s*\(\s*cfg!\s*\(\s*target_os\s*=\s*"macos"\s
 GUARD_MACRO = re.compile(r'skip_unless_macos!\s*\(')
 TEST_FN = re.compile(r'(?P<attrs>(?:#\[[^\]]*\]\s*)*)fn\s+(?P<name>\w+)\s*\(')
 FLOW_DEF = re.compile(r'^\s*\("([a-z0-9_]+)",', re.M)
+
+EXCLUDED_TESTS = {
+    "replay::recordings": (
+        "#1644",
+        "re-runs every recorded interaction adapter through a nested cargo test (about 48 minutes)",
+    ),
+}
+
+EXCLUDED_FLOWS = {
+    "parity_screenshot": ("#1637", "strict whole-window pixel parity flow fails today"),
+    "parity_settings": ("#1638", "strict whole-window pixel parity flow fails today"),
+    "parity_diff": ("#1639", "strict whole-window pixel parity flow fails today"),
+    "parity_terminal": ("#1640", "strict whole-window pixel parity flow fails today"),
+    "parity_sidebar": ("#1641", "strict whole-window pixel parity flow fails today"),
+}
 
 
 def app_test_files(root):
@@ -80,12 +98,8 @@ def parse_tests(source, target):
     return tests
 
 
-def flows_source(root):
-    return (root / "crates" / "app" / "tests" / "flows.rs").read_text()
-
-
 def flow_names(root):
-    source = flows_source(root)
+    source = (root / "crates" / "app" / "tests" / "flows.rs").read_text()
     block = source.split("const FLOWS: &[(&str, Flow)] = &[", 1)[1].split("\n];", 1)[0]
     return FLOW_DEF.findall(block)
 
@@ -109,8 +123,19 @@ def expected_tests(tests, skip):
     for key in skipped:
         target, _, name = key.partition("::")
         if name not in expected.get(target, []):
-            raise ValueError(f"skip is not a listed macOS test: {key}")
+            raise ValueError(f"excluded test is not a listed macOS test: {key}")
     return expected, skipped
+
+
+def exclusion_records(skip, excluded):
+    records = []
+    for key in skip:
+        issue, reason = EXCLUDED_TESTS.get(key, ("", ""))
+        records.append((key, issue, reason))
+    for name in excluded:
+        issue, reason = EXCLUDED_FLOWS.get(name, ("", ""))
+        records.append((f"flows::{name}", issue, reason))
+    return records
 
 
 def parse_results(output):
@@ -133,7 +158,7 @@ def passed_count(output):
     return tuple(int(part) for part in match.groups())
 
 
-def verify_target(target, output, expected, skipped, excluded=()):
+def verify_target(target, output, expected, skipped):
     errors = []
     statuses = parse_results(output)
     skipped_names = {key.partition("::")[2] for key in skipped if key.startswith(target + "::")}
@@ -146,7 +171,7 @@ def verify_target(target, output, expected, skipped, excluded=()):
             errors.append(f"{target}::{name}: {status}")
     for name in skipped_names:
         if name in statuses:
-            errors.append(f"{target}::{name}: listed as skipped but reported {statuses[name]}")
+            errors.append(f"{target}::{name}: excluded but reported {statuses[name]}")
     counts = passed_count(output)
     if counts is None:
         errors.append(f"{target}: no cargo test result summary")
@@ -162,9 +187,9 @@ def verify_target(target, output, expected, skipped, excluded=()):
 def verify_flows(output, all_flows, excluded):
     errors = []
     excluded = [name for name in excluded if name]
-    unknown = [name for name in excluded if name not in all_flows]
-    for name in unknown:
-        errors.append(f"flows::{name}: excluded flow is not listed")
+    for name in excluded:
+        if name not in all_flows:
+            errors.append(f"flows::{name}: excluded flow is not listed")
     wanted = [name for name in all_flows if name not in set(excluded)]
     for name in wanted:
         if not re.search(rf"^PASS {re.escape(name)} \(", output, re.M):
@@ -184,6 +209,34 @@ def verify_flows(output, all_flows, excluded):
         if total != len(wanted) or passed != len(wanted):
             errors.append(f"flows: expected {len(wanted)} passed, got {passed} of {total}")
     return errors
+
+
+class DiskMonitor:
+    def __init__(self, path):
+        usage = shutil.disk_usage(Path(path))
+        self.path = Path(path)
+        self.baseline_used = usage.used
+        self.peak_used = usage.used
+        self.min_free = usage.free
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._sample, daemon=True)
+
+    def _sample(self):
+        while not self._stop.wait(1.0):
+            try:
+                usage = shutil.disk_usage(self.path)
+            except OSError:
+                continue
+            self.peak_used = max(self.peak_used, usage.used)
+            self.min_free = min(self.min_free, usage.free)
+
+    def __enter__(self):
+        self._thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self._stop.set()
+        self._thread.join(timeout=2)
 
 
 def run_target(root, target, skip, flows_exclude, timeout, log_dir):
@@ -227,41 +280,63 @@ def run_target(root, target, skip, flows_exclude, timeout, log_dir):
     return returncode, output, timed_out
 
 
-def run_suite(root, skip, flows_exclude, timeout, log_dir):
+def run_suite(root, skip=None, flows_exclude=None, timeout=900, log_dir=None):
+    skip = list(EXCLUDED_TESTS) if skip is None else skip
+    excluded = list(EXCLUDED_FLOWS) if flows_exclude is None else flows_exclude
     files, targets, tests = discover(root)
     expected, skipped = expected_tests(tests, skip)
     all_flows = flow_names(root)
-    excluded = [part.strip() for part in flows_exclude.split(",") if part.strip()]
+    excluded = [part.strip() for part in excluded if part.strip()]
     guarded = [t for t in tests if t["guarded"]]
     occurrences, file_count = guard_counts(root)
     runnable_guarded = [t for t in guarded if t["mac_applicable"] and f"{t['target']}::{t['name']}" not in skipped]
     print(f"cfg guard occurrences: {occurrences} in {file_count} files under crates/*/tests")
     print(f"app test targets with a guard: {len(targets)}")
-    print(f"guarded tests: {len(guarded)} ({len(runnable_guarded)} run, {len(guarded) - len(runnable_guarded)} ignored or tracked skip)")
-    print(f"expected app tests: {sum(len(v) for v in expected.values())} before tracked skips")
+    print(f"guarded tests: {len(guarded)} ({len(runnable_guarded)} run, {len(guarded) - len(runnable_guarded)} excluded or ignored)")
+    print(f"expected app tests: {sum(len(v) for v in expected.values())} before named exclusions")
     print(f"flows: {len(all_flows)} ({len(all_flows) - len(excluded)} expected to run)")
+    for key, issue, reason in exclusion_records(skip, excluded):
+        detail = f" ({issue}: {reason})" if issue else ""
+        print(f"EXCLUDED {key}{detail}")
     if not files or not expected:
         print("::error::no macOS-guarded tests found")
         return 1
     errors = []
-    for target in targets:
-        returncode, output, timed_out = run_target(
-            root, target, skip, flows_exclude, timeout, log_dir
-        )
-        if timed_out:
-            errors.append(f"{target}: timed out after {timeout}s")
-        if returncode != 0:
-            errors.append(f"{target}: cargo test exited {returncode}")
-        if target == "flows":
-            errors.extend(verify_flows(output, all_flows, excluded))
-        else:
-            wants = expected.get(target, [])
-            if not wants:
-                errors.append(f"{target}: no listed macOS tests")
-            errors.extend(verify_target(target, output, wants, skipped))
+    started = time.monotonic()
+    with DiskMonitor(root) as disk:
+        for target in targets:
+            returncode, output, timed_out = run_target(
+                root, target, skip, ",".join(excluded), timeout, log_dir
+            )
+            if timed_out:
+                errors.append(f"{target}: timed out after {timeout}s")
+            if returncode != 0:
+                errors.append(f"{target}: cargo test exited {returncode}")
+            if target == "flows":
+                errors.extend(verify_flows(output, all_flows, excluded))
+            else:
+                wants = expected.get(target, [])
+                if not wants:
+                    errors.append(f"{target}: no listed macOS tests")
+                errors.extend(verify_target(target, output, wants, skipped))
+    elapsed = time.monotonic() - started
+    gib = 1024 ** 3
+    baseline_used = disk.baseline_used / gib
+    peak_used = disk.peak_used / gib
+    peak_delta = (disk.peak_used - disk.baseline_used) / gib
+    min_free = disk.min_free / gib
     failed_targets = {error.split(":", 1)[0].split("::", 1)[0] for error in errors}
     passed = len(targets) - len(failed_targets)
     print(f"macOS-guarded suites: {passed}/{len(targets)} targets without errors")
+    print(f"timing: {elapsed:.1f}s elapsed")
+    print(
+        f"disk: baseline_used={baseline_used:.2f} GiB peak_used={peak_used:.2f} GiB "
+        f"peak_delta={peak_delta:.2f} GiB min_free={min_free:.2f} GiB"
+    )
+    print(
+        f"RESULTS elapsed_seconds={elapsed:.1f} peak_disk_used_gib={peak_used:.2f} "
+        f"peak_disk_delta_gib={peak_delta:.2f} min_free_gib={min_free:.2f}"
+    )
     if errors:
         for error in errors:
             print(f"::error::{error}")
@@ -278,8 +353,6 @@ def run_suite(root, skip, flows_exclude, timeout, log_dir):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default=str(ROOT))
-    parser.add_argument("--skip", action="append", default=[])
-    parser.add_argument("--flows-exclude", default="")
     parser.add_argument("--timeout", type=int, default=900)
     parser.add_argument("--log-dir", default="")
     parser.add_argument("--list", action="store_true")
@@ -292,6 +365,8 @@ def main():
         print(f"cfg guard occurrences: {occurrences} in {file_count} files")
         print(f"targets: {len(targets)}")
         print(f"guarded tests: {len(guarded)}")
+        for key, issue, reason in exclusion_records(EXCLUDED_TESTS, EXCLUDED_FLOWS):
+            print(f"EXCLUDED {key} ({issue}: {reason})")
         for target in targets:
             names = [t["name"] for t in tests if t["target"] == target and t["mac_applicable"]]
             print(f"{target}: {len(names)}")
@@ -299,7 +374,7 @@ def main():
     log_dir = Path(args.log_dir) if args.log_dir else None
     if log_dir:
         log_dir.mkdir(parents=True, exist_ok=True)
-    return run_suite(root, args.skip, args.flows_exclude, args.timeout, log_dir)
+    return run_suite(root, None, None, args.timeout, log_dir)
 
 
 if __name__ == "__main__":

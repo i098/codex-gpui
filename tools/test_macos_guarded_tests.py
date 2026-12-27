@@ -71,7 +71,7 @@ class Verification(unittest.TestCase):
         self.assertEqual(mg.verify_target("demo", output, ["a", "b"], {"demo::b"}), [])
         ran = cargo_output({"a": "ok", "b": "ok"}, 2, 0, 0)
         errors = mg.verify_target("demo", ran, ["a", "b"], {"demo::b"})
-        self.assertIn("demo::b: listed as skipped but reported ok", errors)
+        self.assertIn("demo::b: excluded but reported ok", errors)
 
     def test_flows_fail_when_harness_skips_off_macos(self):
         output = "flows: macOS only, skipped\n"
@@ -89,6 +89,19 @@ class Verification(unittest.TestCase):
         errors = mg.verify_flows(output, ["launch_home", "parity_home"], [])
         self.assertIn("flows::parity_home: did not run", errors)
         self.assertIn("flows: expected 2 passed, got 1 of 1", errors)
+
+    def test_named_exclusions_have_a_reason_and_an_issue(self):
+        for key, (issue, reason) in mg.EXCLUDED_TESTS.items():
+            self.assertRegex(issue, r"^#\d+$", key)
+            self.assertTrue(reason, key)
+        for name, (issue, reason) in mg.EXCLUDED_FLOWS.items():
+            self.assertRegex(issue, r"^#\d+$", name)
+            self.assertTrue(reason, name)
+        self.assertEqual(set(mg.EXCLUDED_TESTS), {"replay::recordings"})
+        self.assertEqual(
+            set(mg.EXCLUDED_FLOWS),
+            {"parity_screenshot", "parity_settings", "parity_diff", "parity_terminal", "parity_sidebar"},
+        )
 
     def test_expected_tests_rejects_unknown_skip(self):
         tests = [{"target": "demo", "name": "a", "ignored": False, "guarded": True, "mac_applicable": True}]
