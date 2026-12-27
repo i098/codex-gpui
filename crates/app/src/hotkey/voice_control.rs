@@ -131,12 +131,10 @@ impl View {
                     if let Some(primary) = cx
                         .try_global::<Runtime>()
                         .and_then(|runtime| runtime.primary)
-                    {
-                        if let Ok(snapshot) =
+                        && let Ok(snapshot) =
                             primary.update(cx, |root, _, _| root.voice_control_snapshot())
-                        {
-                            view.snapshot = snapshot;
-                        }
+                    {
+                        view.snapshot = snapshot;
                     }
                     view.hotkey_label = super::voice_hotkey_label(cx);
                     if view.transition == Transition::Entering
@@ -493,17 +491,16 @@ pub(super) fn open(cx: &mut App) {
     let existing = cx
         .try_global::<Runtime>()
         .and_then(|runtime| runtime.voice_control);
-    if let Some(handle) = existing {
-        if handle
+    if let Some(handle) = existing
+        && handle
             .update(cx, |view, _, cx| {
                 view.apply_snapshot(snapshot.clone(), label.clone(), cx);
                 view.begin_enter(cx);
             })
             .is_ok()
-        {
-            let _ = windows::show(handle.into(), windows::Presentation::Foreground, cx);
-            return;
-        }
+    {
+        let _ = windows::show(handle.into(), windows::Presentation::Foreground, cx);
+        return;
     }
     let mut spec = windows::Spec::new(windows::Kind::VoiceControl, "Voice chat");
     spec.owner = Some(owner.into());
