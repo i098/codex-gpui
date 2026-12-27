@@ -12,6 +12,7 @@ pub enum Shortcut {
     Popout,
     DictationHold,
     DictationToggle,
+    Voice,
 }
 
 pub type Binding = (Shortcut, Option<u32>, u32);
