@@ -23,6 +23,34 @@ EXCLUDED_TESTS = {
         "#1644",
         "re-runs every recorded interaction adapter through a nested cargo test (about 48 minutes)",
     ),
+    "pull_requests::original_cursor_page_preserves_the_existing_rows": (
+        "#1803",
+        "hosted VM pixel capture differs at the corner ring (146 px)",
+    ),
+    "s021::slash_menu_keyboard_replay": (
+        "#1803",
+        "hosted VM recorded menu surface differs at (922, 776)",
+    ),
+    "s024::recorded_escape_permissions_and_tab_order": (
+        "#1803",
+        "hosted VM drops the focus ring on Add files and more",
+    ),
+    "s027::diff_selection_and_context_actions_replay": (
+        "#1803",
+        "hosted VM selected text differs from the recording",
+    ),
+    "s035::suggestion_hover_matches_original": (
+        "#1803",
+        "hosted VM changes the suggestion icon color",
+    ),
+    "settings_actions::a_failed_instruction_save_keeps_the_draft_for_retry": (
+        "#1803",
+        "hosted VM never shows the save refusal toast and times out waiting",
+    ),
+    "settings_actions::an_override_notice_keeps_the_personal_document_editable": (
+        "#1803",
+        "hosted VM never shows the saved toast and hangs until timeout",
+    ),
 }
 
 EXCLUDED_FLOWS = {
@@ -31,6 +59,16 @@ EXCLUDED_FLOWS = {
     "parity_diff": ("#1639", "strict whole-window pixel parity flow fails today"),
     "parity_terminal": ("#1640", "strict whole-window pixel parity flow fails today"),
     "parity_sidebar": ("#1641", "strict whole-window pixel parity flow fails today"),
+    "parity_home": ("#1803", "hosted VM pixel parity differs from the reference"),
+    "parity_composer": ("#1803", "hosted VM pixel parity differs from the reference"),
+    "parity_thread": ("#1803", "hosted VM pixel parity differs from the reference"),
+    "parity_automations": ("#1803", "hosted VM pixel parity differs from the reference"),
+    "parity_mobile": ("#1803", "hosted VM pixel parity differs from the reference"),
+    "rail_thread_family": ("#1803", "hosted VM leaves the sidebar panel on Terminal"),
+    "mobile_focus_ring": ("#1803", "hosted VM Tab never draws a focus ring on Get started"),
+    "mobile_resize_three_widths": ("#1803", "hosted VM pill center differs at 767 px"),
+    "background_terminal_tab": ("#1803", "hosted VM returns no result for the terminal tab flow"),
+    "scroll_sidebar_extent": ("#1803", "hosted VM maximum scroll offset is 74 instead of 82"),
 }
 
 

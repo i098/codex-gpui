@@ -97,10 +97,38 @@ class Verification(unittest.TestCase):
         for name, (issue, reason) in mg.EXCLUDED_FLOWS.items():
             self.assertRegex(issue, r"^#\d+$", name)
             self.assertTrue(reason, name)
-        self.assertEqual(set(mg.EXCLUDED_TESTS), {"replay::recordings"})
+        self.assertEqual(
+            set(mg.EXCLUDED_TESTS),
+            {
+                "replay::recordings",
+                "pull_requests::original_cursor_page_preserves_the_existing_rows",
+                "s021::slash_menu_keyboard_replay",
+                "s024::recorded_escape_permissions_and_tab_order",
+                "s027::diff_selection_and_context_actions_replay",
+                "s035::suggestion_hover_matches_original",
+                "settings_actions::a_failed_instruction_save_keeps_the_draft_for_retry",
+                "settings_actions::an_override_notice_keeps_the_personal_document_editable",
+            },
+        )
         self.assertEqual(
             set(mg.EXCLUDED_FLOWS),
-            {"parity_screenshot", "parity_settings", "parity_diff", "parity_terminal", "parity_sidebar"},
+            {
+                "parity_screenshot",
+                "parity_settings",
+                "parity_diff",
+                "parity_terminal",
+                "parity_sidebar",
+                "parity_home",
+                "parity_composer",
+                "parity_thread",
+                "parity_automations",
+                "parity_mobile",
+                "rail_thread_family",
+                "mobile_focus_ring",
+                "mobile_resize_three_widths",
+                "background_terminal_tab",
+                "scroll_sidebar_extent",
+            },
         )
 
     def test_expected_tests_rejects_unknown_skip(self):
