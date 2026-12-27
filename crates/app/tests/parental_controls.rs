@@ -83,6 +83,14 @@ impl Backend {
                 }));
                 (200, json!({}))
             }
+            ("PUT", "/amphora/fam-1/members/user-teen/time_limits") => {
+                if let Some(items) = family.as_mut()
+                    && let Some(teen) = items.iter_mut().find(|m| m["user_id"] == "user-teen")
+                {
+                    teen["time_limits"] = body.clone();
+                }
+                (200, json!({}))
+            }
             ("POST", "/amphora/fam-1/members/resend") => (200, json!({})),
             ("POST", "/amphora/fam-1/remove") => {
                 family
@@ -144,6 +152,17 @@ fn posts(backend: &Backend) -> Vec<(String, Value)> {
         .unwrap()
         .iter()
         .filter(|(m, url, _)| m == "POST" && url.starts_with("/amphora"))
+        .map(|(_, url, body)| (url.clone(), body.clone()))
+        .collect()
+}
+
+fn puts(backend: &Backend) -> Vec<(String, Value)> {
+    backend
+        .log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(m, url, _)| m == "PUT" && url.starts_with("/amphora"))
         .map(|(_, url, body)| (url.clone(), body.clone()))
         .collect()
 }
@@ -271,5 +290,69 @@ fn revoked_invite_is_dismissed() -> Result<()> {
         "{:?}",
         posts(&backend)
     );
+    Ok(())
+}
+
+#[test]
+fn teen_schedule_editor_and_age_verification() -> Result<()> {
+    let mut fx = Fx::new()?;
+    let backend = Arc::new(Backend {
+        loaded_once: AtomicBool::new(true),
+        family: Mutex::new(Some(vec![
+            json!({
+                "user_id": USER, "name": "Pat Parent", "email": "pat@example.com",
+                "role": "owner", "status": "accepted",
+            }),
+            json!({
+                "user_id": "user-teen", "name": "Alex", "email": "alex@example.com",
+                "role": "member_role", "status": "accepted",
+                "age_verification": {"status": "verified"},
+            }),
+        ])),
+        ..Default::default()
+    });
+    fx.root
+        .update(&mut fx.cx, |root, cx| root.set_host(backend.clone(), cx));
+    let link = app::deep_link::parse("codex://settings/parental-controls").context("link")?;
+    let root = fx.root.clone();
+    fx.cx.update_window(fx.window, |_, window, cx| {
+        root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
+    })?;
+    fx.wait("members", |fx| visible(fx, "parental-controls-member-1"))?;
+    click(&mut fx, "parental-controls-member-1")?;
+    fx.wait("time limits and age verification", |fx| {
+        visible(fx, "parental-controls-quiet-card")
+            && visible(fx, "parental-controls-study-card")
+            && visible(fx, "parental-controls-age-card")
+            && visible(fx, "parental-controls-age-status")
+    })?;
+    shot(&mut fx, "teen-detail")?;
+
+    click(&mut fx, "parental-controls-quiet-edit")?;
+    fx.wait("quiet editor open", |fx| {
+        visible(fx, "parental-controls-quiet-editor")
+    })?;
+    click(&mut fx, "parental-controls-quiet-day-5")?;
+    click(&mut fx, "parental-controls-quiet-start-inc")?;
+    shot(&mut fx, "teen-quiet-editor")?;
+    click(&mut fx, "parental-controls-quiet-save")?;
+    fx.wait("schedule saved", |_| puts(&backend).len() == 1)?;
+    let (url, body) = &puts(&backend)[0];
+    ensure!(url == "/amphora/fam-1/members/user-teen/time_limits");
+    ensure!(body["quiet_hours"]["days"][5] == json!(true));
+    ensure!(body["quiet_hours"]["start_minute"] == json!(21 * 60 + 30));
+    fx.wait("quiet editor closed", |fx| {
+        !visible(fx, "parental-controls-quiet-editor")
+    })?;
+
+    click(&mut fx, "parental-controls-study-edit")?;
+    fx.wait("study editor open", |fx| {
+        visible(fx, "parental-controls-study-editor")
+    })?;
+    click(&mut fx, "parental-controls-study-cancel")?;
+    fx.wait("study editor closed", |fx| {
+        !visible(fx, "parental-controls-study-editor")
+    })?;
+    ensure!(puts(&backend).len() == 1);
     Ok(())
 }
