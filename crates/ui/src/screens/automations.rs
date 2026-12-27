@@ -10,7 +10,7 @@ use crate::{
     focus,
     icon::icon,
     icon_button,
-    motion::ButtonVisual,
+    motion::{self, ButtonVisual, HoverFade},
     text,
     tooltip::{Side, tooltip},
 };
@@ -26,6 +26,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::Path,
+    time::{Duration, Instant},
 };
 use theme::{ActiveTheme as _, Theme};
 
@@ -57,6 +58,7 @@ actions!(
         NewTask,
         /// `Try again` under `Scheduled tasks could not be loaded`: reads the list again.
         RetryAutomations,
+        ManageTeams,
     ]
 );
 
@@ -106,6 +108,13 @@ pub struct ShareAutomation {
     pub id: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ownership {
+    #[default]
+    Personal,
+    Team,
+}
+
 /// One `list-automations` item, as the sidebar task list and the task thread show it.
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -123,6 +132,40 @@ pub struct Task {
     #[serde(default)]
     pub created_at: i64,
     pub next_run_at: Option<i64>,
+    #[serde(default, alias = "team_id")]
+    pub team_id: Option<String>,
+    #[serde(default, alias = "team_name")]
+    pub team_name: Option<SharedString>,
+    #[serde(default)]
+    pub ownership: Option<String>,
+}
+
+impl Task {
+    pub fn is_team(&self) -> bool {
+        self.ownership
+            .as_deref()
+            .is_some_and(|value| value.eq_ignore_ascii_case("team"))
+            || self
+                .team_id
+                .as_deref()
+                .is_some_and(|id| !id.trim().is_empty())
+    }
+
+    pub fn ownership(&self) -> Ownership {
+        if self.is_team() {
+            Ownership::Team
+        } else {
+            Ownership::Personal
+        }
+    }
+
+    pub fn team_label(&self) -> SharedString {
+        self.team_name
+            .as_ref()
+            .filter(|name| !name.trim().is_empty())
+            .cloned()
+            .unwrap_or_else(|| "Team".into())
+    }
 }
 
 /// One `inbox-items` run: the shared previous-run history of the local tasks.
@@ -134,6 +177,10 @@ pub struct Run {
     pub title: Option<SharedString>,
     pub status: String,
     pub created_at: i64,
+    #[serde(default, alias = "team_id")]
+    pub team_id: Option<String>,
+    #[serde(default, alias = "team_name")]
+    pub team_name: Option<SharedString>,
 }
 
 /// The runs of an `inbox-items` body that parse.
@@ -155,6 +202,7 @@ const SEARCH_LABEL: &str = "Search scheduled tasks";
 /// name contains the trimmed, lowercased query.
 fn visible<'a>(
     tasks: &'a [Task],
+    ownership: Ownership,
     statuses: [bool; 3],
     query: &str,
     selected: Option<&str>,
@@ -163,10 +211,11 @@ fn visible<'a>(
     tasks
         .iter()
         .filter(|task| {
+            let matches_ownership = task.ownership() == ownership;
             let paused = task.status == "PAUSED";
             let kept = statuses[usize::from(paused)]
                 || (paused && statuses.contains(&true) && selected == Some(task.id.as_str()));
-            kept && task.name.to_lowercase().contains(&query)
+            matches_ownership && kept && task.name.to_lowercase().contains(&query)
         })
         .collect()
 }
@@ -541,6 +590,9 @@ fn shell_with(
         shown_runs: 3,
         search: None,
         statuses: [true; 3],
+        ownership: Ownership::Personal,
+        ownership_fade: HoverFade::settled(0.0),
+        motion_epoch: Instant::now(),
         filter_open: false,
         filter_item: None,
         filter_focus: cx.focus_handle(),
@@ -611,6 +663,9 @@ pub struct ScheduledSidebar {
     search: Option<Entity<Composer>>,
     /// The `Filter by` choices, in [`STATUSES`] order.
     statuses: [bool; 3],
+    ownership: Ownership,
+    ownership_fade: HoverFade,
+    motion_epoch: Instant,
     filter_open: bool,
     /// The keyboard-active `Filter by` item once an arrow key moved it.
     filter_item: Option<usize>,
@@ -664,13 +719,47 @@ impl ScheduledSidebar {
         self.selected.as_deref()
     }
 
+    pub fn ownership(&self) -> Ownership {
+        self.ownership
+    }
+
+    pub fn set_ownership(&mut self, ownership: Ownership, cx: &mut Context<Self>) {
+        if self.ownership == ownership {
+            return;
+        }
+        self.ownership = ownership;
+        let target = if ownership == Ownership::Team {
+            1.0
+        } else {
+            0.0
+        };
+        let duration = if motion::reduced(cx) {
+            Duration::ZERO
+        } else {
+            motion::BASIC
+        };
+        self.ownership_fade.transition(
+            target,
+            self.motion_epoch.elapsed(),
+            duration,
+            motion::EASE_OUT,
+        );
+        cx.notify();
+    }
+
     /// The ids of the rows the list shows, in order.
     pub fn visible_ids(&self, cx: &App) -> Vec<String> {
         let query = self.search.as_ref().map_or("", |s| s.read(cx).field_text());
-        visible(&self.tasks, self.statuses, query, self.selected.as_deref())
-            .into_iter()
-            .map(|task| task.id.clone())
-            .collect()
+        visible(
+            &self.tasks,
+            self.ownership,
+            self.statuses,
+            query,
+            self.selected.as_deref(),
+        )
+        .into_iter()
+        .map(|task| task.id.clone())
+        .collect()
     }
 
     /// The selected cron task's runs, newest first, without archived runs.
@@ -687,7 +776,16 @@ impl ScheduledSidebar {
     /// Keeps the search field and `Filter by` choices of the list this one replaces.
     pub fn keep_view(&mut self, previous: &Entity<Self>, cx: &mut Context<Self>) {
         let previous = previous.read(cx);
-        (self.statuses, self.search) = (previous.statuses, previous.search.clone());
+        (self.statuses, self.ownership, self.search) = (
+            previous.statuses,
+            previous.ownership,
+            previous.search.clone(),
+        );
+        self.ownership_fade = HoverFade::settled(if self.ownership == Ownership::Team {
+            1.0
+        } else {
+            0.0
+        });
         if let Some(field) = &self.search {
             cx.observe(field, |_, _, cx| cx.notify()).detach();
         }
@@ -1271,9 +1369,24 @@ impl ScheduledSidebar {
                 }
             }))
             .child(
-                text(task.name.clone(), 14., 20., 430., t.text_default_nav)
-                    .overflow_hidden()
-                    .text_ellipsis(),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .when(task.is_team(), |d| {
+                        d.child(
+                            div()
+                                .size(px(8.))
+                                .flex_none()
+                                .rounded_full()
+                                .bg(t.text_link),
+                        )
+                    })
+                    .child(
+                        text(task.name.clone(), 14., 20., 430., t.text_default_nav)
+                            .overflow_hidden()
+                            .text_ellipsis(),
+                    ),
             )
             .child(
                 secondary
@@ -1288,6 +1401,10 @@ impl ScheduledSidebar {
                         430.,
                         t.text_tertiary,
                     ))
+                    .when(task.is_team(), |d| {
+                        d.child(text("·", 12., 16., 430., t.text_tertiary).mx(px(4.)))
+                            .child(text(task.team_label(), 12., 16., 500., t.text_link))
+                    })
                     .when(starting, |d| {
                         d.child(text("·", 12., 16., 430., t.text_tertiary).mx(px(4.)))
                             .child(text("Starting run…", 12., 16., 430., t.text_tertiary))
@@ -1376,6 +1493,14 @@ impl ScheduledSidebar {
                             .text_ellipsis(),
                         ),
                     )
+                    .when(task.is_team() || run.team_id.is_some(), |d| {
+                        let label = run
+                            .team_name
+                            .clone()
+                            .filter(|name| !name.trim().is_empty())
+                            .unwrap_or_else(|| task.team_label());
+                        d.child(text(label, 11., 14., 500., t.text_link))
+                    })
                     .child(text(
                         day_time(run.created_at, self.utc_offset).0,
                         12.,
@@ -1423,11 +1548,32 @@ impl Render for ScheduledSidebar {
             .search
             .as_ref()
             .map_or(String::new(), |s| s.read(cx).field_text().to_owned());
-        let shown: Vec<Task> =
-            visible(&self.tasks, self.statuses, &query, self.selected.as_deref())
-                .into_iter()
-                .cloned()
-                .collect();
+        let now = self.motion_epoch.elapsed();
+        let ownership_p = self.ownership_fade.value(now);
+        let target_p = if self.ownership == Ownership::Team {
+            1.0
+        } else {
+            0.0
+        };
+        let animating = self.ownership_fade.is_animating(now);
+        if animating {
+            window.request_animation_frame();
+        }
+        let list_opacity = if animating {
+            1.0 - (ownership_p - target_p).abs() * 0.35
+        } else {
+            1.0
+        };
+        let shown: Vec<Task> = visible(
+            &self.tasks,
+            self.ownership,
+            self.statuses,
+            &query,
+            self.selected.as_deref(),
+        )
+        .into_iter()
+        .cloned()
+        .collect();
         let mut rows: Vec<AnyElement> = Vec::new();
         for task in &shown {
             rows.push(self.row(task, &t, window, cx).into_any_element());
@@ -1436,7 +1582,16 @@ impl Render for ScheduledSidebar {
         let notice = match self.load {
             ListState::Loading => Some("Loading scheduled tasks…"),
             ListState::Failed => Some("Scheduled tasks could not be loaded"),
-            ListState::Ready if self.tasks.is_empty() => Some("No scheduled tasks"),
+            ListState::Ready if self.tasks.is_empty() => Some(match self.ownership {
+                Ownership::Personal => "No scheduled tasks",
+                Ownership::Team => "No team scheduled tasks",
+            }),
+            ListState::Ready if shown.is_empty() && query.trim().is_empty() => {
+                Some(match self.ownership {
+                    Ownership::Personal => "No personal scheduled tasks",
+                    Ownership::Team => "No team scheduled tasks",
+                })
+            }
             ListState::Ready if shown.is_empty() => Some("No matching tasks"),
             ListState::Ready => None,
         };
@@ -1468,6 +1623,102 @@ impl Render for ScheduledSidebar {
             cx,
         );
         let filter_menu = self.filter_open.then(|| self.filter_popup(&t, cx));
+        let personal_bg = motion::mix_oklab(
+            t.surface_elevated.into(),
+            gpui::transparent_black().into(),
+            ownership_p,
+        );
+        let team_bg = motion::mix_oklab(
+            gpui::transparent_black().into(),
+            t.surface_elevated.into(),
+            ownership_p,
+        );
+        let personal_fg = motion::mix_oklab(t.text.into(), t.text_tertiary.into(), ownership_p);
+        let team_fg = motion::mix_oklab(t.text_tertiary.into(), t.text.into(), ownership_p);
+        let ownership_switch = div()
+            .mb(px(6.))
+            .h(px(30.))
+            .p(px(2.))
+            .relative()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .child(on_card(
+                10.,
+                shapes::Corner::Squircle,
+                t.surface_secondary,
+                Some(t.border),
+            ))
+            .child(
+                div()
+                    .id("ownership-personal")
+                    .role(Role::Button)
+                    .aria_label("Personal")
+                    .flex_1()
+                    .h_full()
+                    .rounded(px(8.))
+                    .bg(personal_bg)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.set_ownership(Ownership::Personal, cx);
+                    }))
+                    .child(text(
+                        "Personal",
+                        12.,
+                        16.,
+                        if self.ownership == Ownership::Personal {
+                            600.
+                        } else {
+                            430.
+                        },
+                        personal_fg.into(),
+                    )),
+            )
+            .child(
+                div()
+                    .id("ownership-team")
+                    .role(Role::Button)
+                    .aria_label("Team")
+                    .flex_1()
+                    .h_full()
+                    .rounded(px(8.))
+                    .bg(team_bg)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.set_ownership(Ownership::Team, cx);
+                    }))
+                    .child(text(
+                        "Team",
+                        12.,
+                        16.,
+                        if self.ownership == Ownership::Team {
+                            600.
+                        } else {
+                            430.
+                        },
+                        team_fg.into(),
+                    )),
+            );
+        let manage_teams = div()
+            .id("manage-teams")
+            .role(Role::Link)
+            .aria_label("Manage teams")
+            .mb(px(6.))
+            .h(px(24.))
+            .px(px(8.))
+            .flex()
+            .items_center()
+            .rounded(px(8.))
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover_bg))
+            .on_click(crate::dispatch::<ManageTeams>)
+            .child(text("Manage teams", 13., 18., 500., t.text_link));
         div()
             .size_full()
             .flex()
@@ -1504,6 +1755,8 @@ impl Render for ScheduledSidebar {
                                     .child(tooltip(search, "Search", None, Side::Top)),
                             ),
                     )
+                    .child(ownership_switch)
+                    .child(manage_teams)
                     .when_some(self.search.clone(), |d, field| {
                         d.child(
                             div()
@@ -1587,7 +1840,14 @@ impl Render for ScheduledSidebar {
                         )
                     })
                     .when(!rows.is_empty(), |d| {
-                        d.child(div().flex().flex_col().gap(px(1.)).children(rows))
+                        d.child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(1.))
+                                .opacity(list_opacity)
+                                .children(rows),
+                        )
                     }),
             )
     }
@@ -1806,6 +2066,9 @@ impl Render for AutomationThread {
             .next_run_at
             .map(|at| day_time(at, self.utc_offset))
             .map_or_else(|| "soon".to_owned(), |(day, time)| format!("{day}, {time}"));
+        let is_team = self.task.is_team();
+        let team_label = self.task.team_label();
+        let history_empty = self.history.read(cx).runs.is_empty();
         let column = |d: gpui::Div| d.mx_auto().w_full().max_w(px(768.)).px(px(16.));
         div()
             .size_full()
@@ -1823,6 +2086,41 @@ impl Render for AutomationThread {
                             .pb(px(32.))
                             .flex()
                             .flex_col()
+                            .when(is_team, |d| {
+                                d.child(
+                                    div()
+                                        .mb(px(12.))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(text(self.task.name.clone(), 22., 28., 600., t.text))
+                                        .child(
+                                            div()
+                                                .px(px(8.))
+                                                .py(px(2.))
+                                                .rounded(px(9999.))
+                                                .bg(t.text_link.opacity(0.18))
+                                                .child(text(
+                                                    team_label.clone(),
+                                                    12.,
+                                                    16.,
+                                                    500.,
+                                                    t.text_link,
+                                                )),
+                                        ),
+                                )
+                                .child(div().mb(px(8.)).child(text(
+                                    format!(
+                                        "{} · {} workspace",
+                                        schedule_summary(&self.task.rrule),
+                                        team_label
+                                    ),
+                                    13.,
+                                    18.,
+                                    400.,
+                                    t.text_tertiary,
+                                )))
+                            })
                             .child(
                                 div()
                                     .flex()
@@ -1878,7 +2176,16 @@ impl Render for AutomationThread {
                                 )
                                 .mt(px(24.)),
                             )
-                            .child(self.history.clone()),
+                            .child(self.history.clone())
+                            .when(is_team && history_empty, |d| {
+                                d.child(div().mt(px(16.)).child(text(
+                                    "Team run history follows the selected team task.",
+                                    13.,
+                                    18.,
+                                    400.,
+                                    t.text_tertiary,
+                                )))
+                            }),
                     )
                     // Room for the docked composer.
                     .child(div().h(px(114.))),
@@ -1936,5 +2243,124 @@ mod tests {
         assert!(!super::event_triggered(
             "## When this happens\n> a PR opens\n\n## Perform action\nunquoted"
         ));
+    }
+
+    #[test]
+    fn ownership_parses_team_fields_and_filters_rows() {
+        let list = serde_json::json!({
+            "items": [
+                {
+                    "id": "p1",
+                    "name": "Morning brief",
+                    "prompt": "p",
+                    "status": "ACTIVE"
+                },
+                {
+                    "id": "t1",
+                    "name": "Team triage",
+                    "prompt": "p",
+                    "status": "ACTIVE",
+                    "teamId": "team-core",
+                    "teamName": "Core"
+                },
+                {
+                    "id": "t2",
+                    "name": "Weekly metrics",
+                    "prompt": "p",
+                    "status": "PAUSED",
+                    "ownership": "team"
+                },
+                {
+                    "id": "t3",
+                    "name": "Snake team",
+                    "prompt": "p",
+                    "status": "ACTIVE",
+                    "team_id": "team-ops",
+                    "team_name": "Ops"
+                }
+            ]
+        });
+        let tasks = super::tasks(&list);
+        assert_eq!(tasks.len(), 4);
+        assert_eq!(tasks[0].ownership(), super::Ownership::Personal);
+        assert!(!tasks[0].is_team());
+        assert_eq!(tasks[1].ownership(), super::Ownership::Team);
+        assert_eq!(tasks[1].team_label().as_ref(), "Core");
+        assert_eq!(tasks[2].ownership(), super::Ownership::Team);
+        assert_eq!(tasks[2].team_label().as_ref(), "Team");
+        assert_eq!(tasks[3].ownership(), super::Ownership::Team);
+        assert_eq!(tasks[3].team_label().as_ref(), "Ops");
+
+        let personal: Vec<_> =
+            super::visible(&tasks, super::Ownership::Personal, [true; 3], "", None)
+                .into_iter()
+                .map(|t| t.id.as_str())
+                .collect();
+        assert_eq!(personal, ["p1"]);
+
+        let team: Vec<_> = super::visible(&tasks, super::Ownership::Team, [true; 3], "", None)
+            .into_iter()
+            .map(|t| t.id.as_str())
+            .collect();
+        assert_eq!(team, ["t1", "t2", "t3"]);
+
+        let selected_paused: Vec<_> = super::visible(
+            &tasks,
+            super::Ownership::Team,
+            [true, false, true],
+            "",
+            Some("t2"),
+        )
+        .into_iter()
+        .map(|t| t.id.as_str())
+        .collect();
+        assert_eq!(selected_paused, ["t1", "t2", "t3"]);
+
+        let paused_hidden_in_personal: Vec<_> = super::visible(
+            &tasks,
+            super::Ownership::Personal,
+            [true, false, true],
+            "",
+            Some("t2"),
+        )
+        .into_iter()
+        .map(|t| t.id.as_str())
+        .collect();
+        assert_eq!(paused_hidden_in_personal, ["p1"]);
+
+        let searched: Vec<_> =
+            super::visible(&tasks, super::Ownership::Team, [true; 3], "triage", None)
+                .into_iter()
+                .map(|t| t.id.as_str())
+                .collect();
+        assert_eq!(searched, ["t1"]);
+    }
+
+    #[test]
+    fn runs_parse_optional_team_metadata() {
+        let inbox = serde_json::json!({
+            "items": [
+                {
+                    "threadId": "r1",
+                    "automationId": "t1",
+                    "status": "ACCEPTED",
+                    "createdAt": 1000,
+                    "teamId": "team-core",
+                    "teamName": "Core"
+                },
+                {
+                    "threadId": "r2",
+                    "automationId": "p1",
+                    "status": "ACCEPTED",
+                    "createdAt": 2000
+                }
+            ]
+        });
+        let runs = super::runs(&inbox);
+        assert_eq!(runs.len(), 2);
+        assert_eq!(runs[0].team_id.as_deref(), Some("team-core"));
+        assert_eq!(runs[0].team_name.as_ref().map(AsRef::as_ref), Some("Core"));
+        assert!(runs[1].team_id.is_none());
+        assert!(runs[1].team_name.is_none());
     }
 }
