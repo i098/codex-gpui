@@ -511,20 +511,20 @@ impl SpacePage {
         else {
             return;
         };
-        if let Some(active_id) = document.ui.active_block.clone() {
-            if let Some(block) = blocks.iter().find(|b| b.id == active_id) {
-                let next = apply_format(&block.markdown, format);
-                self.body_field
-                    .update(cx, |field, cx| field.set_text(&next, cx));
-                self.send_edit(
-                    Edit::Block {
-                        id: active_id,
-                        markdown: next,
-                    },
-                    cx,
-                );
-                return;
-            }
+        if let Some(active_id) = document.ui.active_block.clone()
+            && let Some(block) = blocks.iter().find(|b| b.id == active_id)
+        {
+            let next = apply_format(&block.markdown, format);
+            self.body_field
+                .update(cx, |field, cx| field.set_text(&next, cx));
+            self.send_edit(
+                Edit::Block {
+                    id: active_id,
+                    markdown: next,
+                },
+                cx,
+            );
+            return;
         }
         let next = apply_format("", format);
         self.send_edit(

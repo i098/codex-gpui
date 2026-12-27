@@ -542,10 +542,10 @@ mod tests {
             &json!({"type": "sync_step_2", "committed_sequence": 0, "update": first}).to_string(),
         )?;
         server.update(|txn| {
-            if let Some(Out::YMap(block)) = txn.get_or_insert_map("blocksById").get(txn, "b1") {
-                if let Some(Out::YText(text)) = block.get(txn, "markdown") {
-                    text.insert(txn, 5, " B");
-                }
+            if let Some(Out::YMap(block)) = txn.get_or_insert_map("blocksById").get(txn, "b1")
+                && let Some(Out::YText(text)) = block.get(txn, "markdown")
+            {
+                text.insert(txn, 5, " B");
             }
         });
         let encoded = page.set_block("b1", "Notes A").unwrap();
