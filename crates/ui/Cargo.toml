@@ -50,7 +50,7 @@ objc2-core-graphics = { version = "0.3.2", default-features = false, features = 
 raw-window-handle = "0.6"
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKContentWorld", "WKDownload", "WKDownloadDelegate", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKNavigationResponse", "WKScriptMessage", "WKScriptMessageHandler", "WKSnapshotConfiguration", "WKUserContentController", "WKUserScript", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore"] }
 # The in-app browser's page: a WKWebView child of the window's view.
-wry = { version = "0.57", default-features = false, features = ["devtools"] }
+wry = { version = "0.58", default-features = false, features = ["devtools"] }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
