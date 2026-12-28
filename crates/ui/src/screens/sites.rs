@@ -563,10 +563,12 @@ impl Page {
     ) -> gpui::Stateful<gpui::Div> {
         let t = cx.theme().clone();
         let handle = focus::handle(id.clone(), index, window, cx);
+        let debug_id = id.clone();
         let key = run.clone();
         focus::ring(
             button(label, t.surface, Some(t.border), &t)
                 .id(id)
+                .debug_selector(move || debug_id.to_string())
                 .role(gpui::Role::Button)
                 .aria_label(label)
                 .cursor_pointer(),
@@ -712,6 +714,7 @@ impl Page {
                 focus::ring(
                     div()
                         .id(tab.id())
+                        .debug_selector(move || tab.id().into())
                         .role(gpui::Role::Tab)
                         .aria_label(tab.label())
                         .cursor_pointer()
