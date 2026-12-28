@@ -7,6 +7,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 ## [Unreleased]
 
 ### Added
+- Space landing: the New page button creates a private Page with `POST /pages` and adds it to the top of the page list (#1595).
 - Space ▸ Files: preview a file, open a shared file, rename, move, create folders, delete files and folders, search, filter by file type and source, use the Suggested, Images, Folders and Favorites tabs, select multiple items, share files and folders with a dialog, and copy a share link (#1600).
 - Sites detail now has a Share dialog (Just me, Workspace, Internet, invite people, copy link), Change URL with availability check, and a Site settings card and dialog for name, URL, access, and analytics (#983).
 - Sites detail now has Overview, Database, Plugins, and Scheduled tabs. Database lists tables with row counts and paging. Scheduled lists site automations with Run now and Pause/Resume (#984).
