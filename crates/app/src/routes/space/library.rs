@@ -378,7 +378,7 @@ fn resolve(
             .find(|value| {
                 value["status"] == "pending"
                     && Some(value["invitation_id"].as_str().unwrap_or_default()) != accepted
-                    && matches(*value)
+                    && matches(value)
             });
         if let Some(found) = pending.and_then(|value| invitation(value, folder)) {
             return Ok(Resolved::Invitation(found));
@@ -445,7 +445,7 @@ fn list(host: &dyn host::Host, library: &Library) -> Result<Vec<Node>> {
         .iter()
         .filter_map(|item| node(item, None))
         .collect();
-        return Ok(nodes.drain(..).collect());
+        return Ok(nodes);
     }
     if library.tab == Tab::Favorites && library.path.is_empty() {
         let entries = paged(|cursor| {
@@ -494,7 +494,7 @@ fn list(host: &dyn host::Host, library: &Library) -> Result<Vec<Node>> {
         .filter_map(|item| node(item, None))
         .collect();
         favorite_status(host, &mut nodes).ok();
-        return Ok(nodes.drain(..).collect());
+        return Ok(nodes);
     }
     if library.path.is_empty() && library.tab == Tab::Images {
         let mut nodes: Vec<Node> = paged(|cursor| {
@@ -505,7 +505,7 @@ fn list(host: &dyn host::Host, library: &Library) -> Result<Vec<Node>> {
         .filter_map(|item| node(item, None))
         .collect();
         favorite_status(host, &mut nodes).ok();
-        return Ok(nodes.drain(..).collect());
+        return Ok(nodes);
     }
     let mut nodes: Vec<Node> = paged(|cursor| nodes_page(host, library, cursor))?
         .iter()
@@ -648,12 +648,12 @@ fn search_body(library: &Library, retry: bool) -> Value {
         "library_providers": ["native", "native_shared", "onedrive"],
         "include_sites": false,
     });
-    if retry {
-        if let Some(object) = filters.as_object_mut() {
-            object.remove("include_sites");
-            object.remove("file_types");
-            object.remove("source");
-        }
+    if retry
+        && let Some(object) = filters.as_object_mut()
+    {
+        object.remove("include_sites");
+        object.remove("file_types");
+        object.remove("source");
     }
     if let Some(folder) = library.folder() {
         filters["directory_id"] = json!(folder);
@@ -706,10 +706,10 @@ fn search_node(item: &Value) -> Option<Node> {
         mapped["id"] = json!(id);
         mapped["name"] = json!(name);
         mapped["kind"] = json!("file");
-        if mapped["parent_directory_id"].is_null() {
-            if let Some(parent) = file["directory_id"].as_str() {
-                mapped["parent_directory_id"] = json!(parent);
-            }
+        if mapped["parent_directory_id"].is_null()
+            && let Some(parent) = file["directory_id"].as_str()
+        {
+            mapped["parent_directory_id"] = json!(parent);
         }
         return node(&mapped, None);
     }
@@ -770,29 +770,29 @@ fn preview(host: &dyn host::Host, id: &str, fallback_name: &str) -> Result<Previ
     ) {
         found = node(&body, None);
     }
-    if found.is_none() {
-        if let Ok(body) = get(
+    if found.is_none()
+        && let Ok(body) = get(
             host,
             "GET",
             format!("/files/library/files/{}/node", path(id)),
             None,
-        ) {
-            found = node(&body, None);
-        }
+        )
+    {
+        found = node(&body, None);
     }
-    if found.is_none() {
-        if let Ok(body) = get(
+    if found.is_none()
+        && let Ok(body) = get(
             host,
             "GET",
             format!("/files/library/files/{}/versions?limit=1", path(id)),
             None,
-        ) {
-            found = body["items"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find_map(|item| node(item, None));
-        }
+        )
+    {
+        found = body["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|item| node(item, None));
     }
     if found.is_none() {
         found = scan_library_file(host, id)?;
@@ -1098,7 +1098,7 @@ fn apply(host: &dyn host::Host, action: &Action) -> Result<Applied> {
         | Action::LoadPreview { .. }
         | Action::LoadShares(_)
         | Action::Invite { .. }
-        | Action::LoadMoveFolders { .. } => return Ok(Applied::Change),
+        | Action::LoadMoveFolders { .. } => Ok(Applied::Change),
         Action::Favorite(node) => {
             match &node.favorite_id {
                 Some(favorite) => get(
@@ -1116,11 +1116,11 @@ fn apply(host: &dyn host::Host, action: &Action) -> Result<Applied> {
                     ),
                 )?,
             };
-            return Ok(Applied::Change);
+            Ok(Applied::Change)
         }
         Action::Delete(node) => {
             delete_file(host, node, true)?;
-            return Ok(Applied::Change);
+            Ok(Applied::Change)
         }
         Action::DeletePermanent(node) => {
             if node.folder {
@@ -1133,7 +1133,7 @@ fn apply(host: &dyn host::Host, action: &Action) -> Result<Applied> {
             } else {
                 delete_file(host, node, false)?;
             }
-            return Ok(Applied::Change);
+            Ok(Applied::Change)
         }
         Action::DeleteSelection { nodes, permanently } => {
             for node in nodes.iter().filter(|node| node.folder) {
@@ -1181,7 +1181,7 @@ fn apply(host: &dyn host::Host, action: &Action) -> Result<Applied> {
                     }
                 }
             }
-            return Ok(Applied::Change);
+            Ok(Applied::Change)
         }
         Action::Rename { node, name } => {
             if node.folder {
@@ -1199,7 +1199,7 @@ fn apply(host: &dyn host::Host, action: &Action) -> Result<Applied> {
                     Some(json!({"file_name": name})),
                 )
             }?;
-            return Ok(Applied::Dialog);
+            Ok(Applied::Dialog)
         }
         Action::CreateFolder { parent, name } => {
             get(
@@ -1208,7 +1208,7 @@ fn apply(host: &dyn host::Host, action: &Action) -> Result<Applied> {
                 "/files/library/directories".into(),
                 Some(json!({"name": name, "parent_directory_id": parent})),
             )?;
-            return Ok(Applied::Dialog);
+            Ok(Applied::Dialog)
         }
         Action::Move { nodes, directory } => {
             for node in nodes {
@@ -1228,7 +1228,7 @@ fn apply(host: &dyn host::Host, action: &Action) -> Result<Applied> {
                     )?;
                 }
             }
-            return Ok(Applied::Dialog);
+            Ok(Applied::Dialog)
         }
         Action::Restore(node) => {
             get(
@@ -1237,7 +1237,7 @@ fn apply(host: &dyn host::Host, action: &Action) -> Result<Applied> {
                 format!("/files/library/files/{}/restore", path(&node.id)),
                 None,
             )?;
-            return Ok(Applied::Change);
+            Ok(Applied::Change)
         }
         Action::EmptyTrash => {
             let body = get(host, "DELETE", "/files/library/trash".into(), None)?;
