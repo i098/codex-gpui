@@ -830,8 +830,10 @@ impl Composer {
                 } else {
                     (t.text, t.text_tertiary)
                 };
+                let option = p.option_label();
                 let item = div()
                     .id(("permission-option", i))
+                    .debug_selector(move || format!("permission-option-{option}"))
                     .track_focus(&self.menu_focus.items[i])
                     .focus(move |s| s.bg(hover))
                     .on_mouse_move(cx.listener(move |this, _, window, cx| {

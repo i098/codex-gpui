@@ -153,6 +153,61 @@ pub fn install_panic_hook() {
     });
 }
 
+fn ensure_fixture_project() -> Result<()> {
+    static READY: std::sync::OnceLock<std::result::Result<(), String>> = std::sync::OnceLock::new();
+    READY
+        .get_or_init(|| {
+            let proj = Path::new(CWD);
+            let initial_math = "def add(a, b):\n    return a + b\n";
+            let changed_math =
+                "def add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n";
+            let result = (|| -> Result<()> {
+                if proj.exists() {
+                    fs::remove_dir_all(proj)?;
+                }
+                fs::create_dir_all(proj.join("src"))?;
+                fs::write(
+                    proj.join("README.md"),
+                    "# demo\nA tiny Python demo used by codex-gpui fixtures.\n",
+                )?;
+                fs::write(proj.join("hello.py"), "print(\"Hello, world\")\n")?;
+                fs::write(proj.join("src/__init__.py"), "")?;
+                fs::write(proj.join("src/math.py"), initial_math)?;
+                let run = |args: &[&str]| -> Result<()> {
+                    let out = Command::new("git")
+                        .current_dir(proj)
+                        .args(args)
+                        .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
+                        .env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+                        .output()?;
+                    ensure!(
+                        out.status.success(),
+                        "git {args:?}: {}",
+                        String::from_utf8_lossy(&out.stderr)
+                    );
+                    Ok(())
+                };
+                run(&["init", "-q", "-b", "main"])?;
+                run(&["add", "-A"])?;
+                run(&[
+                    "-c",
+                    "user.name=demo",
+                    "-c",
+                    "user.email=demo@example.com",
+                    "commit",
+                    "-qm",
+                    "Initial commit",
+                ])?;
+                fs::write(proj.join("src/math.py"), changed_math)?;
+                Ok(())
+            })();
+            result.map_err(|e: anyhow::Error| format!("{e:#}"))
+        })
+        .as_ref()
+        .map_err(|e| anyhow!("fixture project {CWD}: {e}"))?;
+    Ok(())
+}
+
 /// The app on a replayed app-server in a headless window.
 pub struct Fx {
     pub cx: HeadlessAppContext,
@@ -315,6 +370,7 @@ impl Fx {
         route: Route,
         wait_ready: bool,
     ) -> Result<Self> {
+        ensure_fixture_project()?;
         #[cfg(target_os = "macos")]
         install_panic_hook();
         let clock = ui::screens::thread::view::Clock {
@@ -526,6 +582,15 @@ impl Fx {
         self.click((center.x.into(), center.y.into()))
     }
 
+    pub fn hover_id(&mut self, id: &str) -> Result<()> {
+        let center = self
+            .cx
+            .debug_bounds(self.window, id)?
+            .with_context(|| format!("no {id} element"))?
+            .center();
+        self.hover((center.x.into(), center.y.into()))
+    }
+
     pub fn right_click(&mut self, at: (f32, f32)) -> Result<()> {
         self.press(at, MouseButton::Right)
     }
@@ -707,13 +772,11 @@ impl Fx {
         Ok((r[0] + r[2] / 2., r[1] + r[3] / 2.))
     }
 
-    /// Diffs the window against `refs-26.1029/<screen>/<theme>@<W>x<H>.png`. Dark compares in
-    /// the original's neutrals ([`parity::reference_dark`]), then restores the shipped theme.
+    /// Diffs the window against `refs/<screen>/<theme>@<W>x<H>.png`. Dark compares in the
+    /// original's neutrals ([`parity::reference_dark`]), then restores the shipped theme.
     pub fn parity(&mut self, screen: &str) -> Result<String> {
-        // The Explore dot follows the original's seen-destination state, which no recording
-        // holds: draw it when the reference has the dot (`absolute -end-0.5 -top-0.5`).
         let path = format!(
-            "{ROOT}/refs-26.1029/{screen}/{}@{}x{}.spec.json",
+            "{ROOT}/refs/{screen}/{}@{}x{}.spec.json",
             self.theme, self.size.0, self.size.1
         );
         let spec: Value = serde_json::from_slice(&fs::read(&path).context(path.clone())?)?;
@@ -877,7 +940,7 @@ pub fn assert_hover(fx: &mut Fx, at: (f32, f32), rect: [f32; 4], min: usize) -> 
 /// Compares a captured image with the original reference and fails on a strict pixel mismatch.
 pub fn parity_image(screen: &str, theme: &str, port: &RgbaImage) -> Result<String> {
     let out = target_tmpdir().join("flows-parity");
-    let refs = PathBuf::from(format!("{ROOT}/refs-26.1029"));
+    let refs = PathBuf::from(format!("{ROOT}/refs"));
     let m = parity::diff_ref(&refs, &out, screen, theme, port)?;
     let note = format!(
         "[{screen} {} {}x{}: outside={} text={:.3}% {}]",

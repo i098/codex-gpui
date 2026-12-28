@@ -77,6 +77,7 @@ impl Composer {
     ) -> crate::tooltip::Tooltip {
         let label = self.dictation_label();
         let button = pill("dictate", t)
+            .debug_selector(|| "dictate".into())
             .justify_center()
             .child(if self.dictation.is_some() {
                 div()
@@ -433,6 +434,7 @@ impl Composer {
                 window,
             );
             pill("model-picker", t)
+                .debug_selector(|| "model-picker".into())
                 .aria_label(value)
                 .aria_disabled(true)
                 .px(px(8.))
@@ -440,7 +442,11 @@ impl Composer {
                 .child(loading_model(t.text_tertiary))
                 .child(label(value, t.text_tertiary.opacity(0.4)).w(width))
         } else {
-            pill("model-picker", t).px(px(8.)).gap(px(4.)).child(labels)
+            pill("model-picker", t)
+                .debug_selector(|| "model-picker".into())
+                .px(px(8.))
+                .gap(px(4.))
+                .child(labels)
         };
         let model_button = div()
             .id("model-picker-slot")
@@ -524,6 +530,7 @@ impl Composer {
             .child(
                 crate::tooltip::tooltip(
                     pill("add-files", t)
+                        .debug_selector(|| "add-files".into())
                         .role(gpui::Role::Button)
                         .aria_label("Add files and more")
                         .aria_expanded(self.slash.open && self.slash.mention)
@@ -563,6 +570,7 @@ impl Composer {
                         }))
                         .child({
                             let trigger = pill("permissions", t)
+                                .debug_selector(|| "permissions".into())
                                 .role(gpui::Role::Button)
                                 .aria_label("Change permissions")
                                 .track_focus(&self.permissions_focus)
@@ -750,6 +758,7 @@ impl Composer {
             });
         let send = div()
             .id("send")
+            .debug_selector(|| "send".into())
             .role(gpui::Role::Button)
             .aria_label(if voice {
                 "Start new voice chat"

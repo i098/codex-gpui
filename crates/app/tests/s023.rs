@@ -75,23 +75,24 @@ fn stop_interrupts_only_the_active_turn() -> Result<()> {
                 == TurnStatus::InProgress
         })
     })?;
-    let bounds = &recording["steps"][2]["target"]["bbox"];
-    let x = bounds["x"].as_f64().context("stop x")? as f32;
-    let y = bounds["y"].as_f64().context("stop y")? as f32;
-    let at = (
-        x + bounds["w"].as_f64().unwrap() as f32 / 2.,
-        y + bounds["h"].as_f64().unwrap() as f32 / 2.,
-    );
+    let bounds = fx
+        .cx
+        .debug_bounds(fx.window, "send")?
+        .context("recording the stop button")?;
+    let x = f32::from(bounds.left());
+    let center = bounds.center();
+    let at = (f32::from(center.x), f32::from(center.y));
     let frame = fx.shot()?;
+    let scale = frame.width() as f32 / 1280.;
     assert_eq!(
         frame
-            .get_pixel(((x + 3.) * 2.) as u32, (at.1 * 2.) as u32)
+            .get_pixel(((x + 3.) * scale) as u32, (at.1 * scale) as u32)
             .0,
         [255, 255, 255, 255]
     );
     assert_eq!(
         frame
-            .get_pixel(((at.0 - 3.) * 2.) as u32, ((at.1 - 3.) * 2.) as u32)
+            .get_pixel(((at.0 - 3.) * scale) as u32, ((at.1 - 3.) * scale) as u32)
             .0,
         [0, 0, 0, 255]
     );

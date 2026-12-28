@@ -34,7 +34,7 @@ fn header_interactions_match_the_original() -> Result<()> {
         recording["result"]["title"]["text"].as_str().unwrap()
     );
     let sent = fx.sent()?.len();
-    fx.click(center(&recording["steps"][1]["target"]["bbox"]))?;
+    fx.click_id("chat-actions")?;
     let opened = fx.shot()?;
     opened.save(format!("{}/s016-menu.png", env!("CARGO_TARGET_TMPDIR")))?;
     let scale = opened.width() as f64 / 1280.;
@@ -86,7 +86,7 @@ fn header_interactions_match_the_original() -> Result<()> {
         changed(&before, &closed, [1053., 38., 220., 301.]) == 0,
         "Escape did not close Chat actions"
     );
-    fx.click(center(&recording["steps"][1]["target"]["bbox"]))?;
+    fx.click_id("chat-actions")?;
     fx.shot()?;
     fx.click((800., 400.))?;
     fx.shot()?;
@@ -100,7 +100,13 @@ fn header_interactions_match_the_original() -> Result<()> {
         fx.cx.advance_clock(Duration::from_millis(500));
         fx.cx.run_until_parked();
         fx.shot()?;
-        fx.hover(center(&step["target"]["bbox"]))?;
+        if step["target"]["text"] == "Chat actions" {
+            fx.hover_id("chat-actions")?;
+        } else if step["target"]["text"] == "Toggle summary" {
+            fx.hover_id("toggle-summary")?;
+        } else {
+            fx.hover(center(&step["target"]["bbox"]))?;
+        }
         fx.cx.advance_clock(Duration::from_millis(500));
         fx.cx.run_until_parked();
         let image = fx.shot()?;
