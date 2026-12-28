@@ -169,6 +169,8 @@ jobs:
           rust-cache-key: macos
       # shortcut: the full workspace (cmake/opusic-sys) is not built on macOS here; widen when it is fixed.
       - run: cargo check --locked -p textsys -p gpui_macos -p ui
+      - name: Shapes tests
+        run: cargo test --locked -p shapes
       - name: macOS-guarded app tests
         shell: bash
         run: python3 tools/macos_guarded_tests.py
