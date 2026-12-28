@@ -6,12 +6,14 @@ pub mod document;
 pub mod library;
 
 use crate::{
-    EmptySidebar, Shell, composer::Composer, confirmation::Confirmation, focus, icon::icon, text,
+    EmptySidebar, Shell, composer::Composer, confirmation::Confirmation, focus, icon::icon, motion,
+    text,
 };
 use gpui::{
-    App, AppContext as _, Context, Div, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
+    Animation, AnimationExt as _, AnyElement, App, AppContext as _, Context, Div, Entity,
+    EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 use theme::ActiveTheme as _;
 
@@ -115,6 +117,18 @@ pub enum Pages {
     Failed,
 }
 
+impl Pages {
+    fn push_newest(&mut self, page: Page) {
+        match self {
+            Pages::Ready(pages) => {
+                pages.retain(|existing| existing.id != page.id);
+                pages.insert(0, page);
+            }
+            _ => *self = Pages::Ready(vec![page]),
+        }
+    }
+}
+
 /// `space.list.retry`: load the list again.
 #[derive(Clone, Debug)]
 pub struct Retry;
@@ -123,6 +137,9 @@ pub struct Retry;
 #[derive(Clone, Debug)]
 pub struct PageRetry;
 
+#[derive(Clone, Debug)]
+pub struct CreatePage;
+
 pub struct SpacePage {
     pub spaces: Spaces,
     pub pages: Pages,
@@ -130,6 +147,8 @@ pub struct SpacePage {
     pub view: View,
     /// The hovered page row, which also hides the divider of the row above it.
     pub hovered: Option<usize>,
+    creating: bool,
+    fresh_page: Option<String>,
     pub query: Entity<Composer>,
     /// `Files`: the Library replaces the Spaces list while it is `Some`.
     pub library: Option<library::Library>,
@@ -146,6 +165,7 @@ pub struct SpacePage {
 
 impl EventEmitter<Retry> for SpacePage {}
 impl EventEmitter<PageRetry> for SpacePage {}
+impl EventEmitter<CreatePage> for SpacePage {}
 impl EventEmitter<library::Action> for SpacePage {}
 impl EventEmitter<document::OpenPage> for SpacePage {}
 impl EventEmitter<document::ShareRequest> for SpacePage {}
@@ -173,6 +193,42 @@ impl SpacePage {
     pub fn set_pages(&mut self, pages: Pages, cx: &mut Context<Self>) {
         self.pages = pages;
         self.hovered = None;
+        cx.notify();
+    }
+
+    fn request_create_page(&mut self, cx: &mut Context<Self>) {
+        if self.creating {
+            return;
+        }
+        self.creating = true;
+        cx.notify();
+        cx.emit(CreatePage);
+    }
+
+    pub fn page_created(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.creating = false;
+        let id = page.id.clone();
+        self.pages.push_newest(page);
+        self.fresh_page = Some(id.clone());
+        self.hovered = None;
+        cx.notify();
+        if !motion::reduced(cx) {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(motion::BASIC).await;
+                this.update(cx, |page, cx| {
+                    if page.fresh_page.as_deref() == Some(id.as_str()) {
+                        page.fresh_page = None;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .detach();
+        }
+    }
+
+    pub fn create_failed(&mut self, cx: &mut Context<Self>) {
+        self.creating = false;
         cx.notify();
     }
 
@@ -264,6 +320,8 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
             pages: Pages::Loading,
             view: View::Suggested,
             hovered: None,
+            creating: false,
+            fresh_page: None,
             query,
             library: None,
             document: None,
@@ -354,6 +412,11 @@ impl SpacePage {
         let files = button("space-files", "Files", window, cx, |page, _, cx| {
             page.open_library(cx)
         });
+        let new_page = button("space-new-page", "New page", window, cx, |page, _, cx| {
+            page.request_create_page(cx)
+        })
+        .debug_selector(|| "space-new-page".into())
+        .when(self.creating, |d| d.opacity(0.5));
         div()
             .h(px(32.))
             .flex()
@@ -368,6 +431,7 @@ impl SpacePage {
                     .items_center()
                     .gap(px(8.))
                     .child(files)
+                    .child(new_page)
                     .child(search),
             )
     }
@@ -475,13 +539,14 @@ impl SpacePage {
                     _ => &pages[..],
                 };
                 let hovered = self.hovered;
-                div()
-                    .flex()
-                    .flex_col()
-                    .children(shown.iter().enumerate().map(|(index, page)| {
+                let reduced = motion::reduced(cx);
+                let rows: Vec<AnyElement> = shown
+                    .iter()
+                    .enumerate()
+                    .map(|(index, page)| {
                         let group = SharedString::from(format!("page-{}", page.id));
                         let (id, title) = (page.id.clone(), page.title.clone());
-                        div()
+                        let row = div()
                             .id(group.clone())
                             .role(gpui::Role::Button)
                             .aria_label(page.title.clone())
@@ -532,8 +597,21 @@ impl SpacePage {
                                     page.hovered = next;
                                     cx.notify();
                                 }
-                            }))
-                    }))
+                            }));
+                        let fresh = self.fresh_page.as_deref() == Some(page.id.as_str());
+                        if fresh && !reduced {
+                            row.with_animation(
+                                SharedString::from(format!("page-created-{}", page.id)),
+                                Animation::new(motion::BASIC).with_easing(motion::EASE_ENTER),
+                                |el, delta| el.opacity(delta.clamp(0., 1.)),
+                            )
+                            .into_any_element()
+                        } else {
+                            row.into_any_element()
+                        }
+                    })
+                    .collect();
+                div().flex().flex_col().children(rows)
             }
         }
     }
@@ -632,6 +710,27 @@ mod tests {
                 "{document_type:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_created_page_goes_to_the_front_once() {
+        let old = Page {
+            id: "old".into(),
+            title: "Old".into(),
+            document_type: None,
+        };
+        let created = Page {
+            id: "new".into(),
+            title: "Untitled".into(),
+            document_type: Some("page".into()),
+        };
+        let mut pages = Pages::Ready(vec![old.clone()]);
+        pages.push_newest(created.clone());
+        pages.push_newest(created.clone());
+        let Pages::Ready(list) = pages else {
+            panic!("expected a ready list");
+        };
+        assert_eq!(list, vec![created, old]);
     }
 
     #[test]
