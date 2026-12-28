@@ -16,7 +16,7 @@ use ui::screens::sidebar::ListState;
 const SEARCH: (f32, f32) = (306., 68.);
 const FILTER: (f32, f32) = (272., 68.);
 /// The first run row under the selected first task.
-const FIRST_RUN: (f32, f32) = (150., 196.);
+const FIRST_RUN: (f32, f32) = (150., 262.);
 
 fn definition(id: &str, name: &str, status: &str, updated: i64) -> String {
     format!(
