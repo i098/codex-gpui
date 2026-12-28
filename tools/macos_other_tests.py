@@ -23,11 +23,11 @@ EXCLUDED_OTHER_TESTS = {
         "owned account read failure does not make the window signed out",
     ),
     "account_logout::logout_requires_confirmation_and_preserves_the_session_on_failure": (
-        "#1803",
+        "#1805",
         "hosted VM logout dialog focus ring check fails",
     ),
     "account_logout::signin_checks::bedrock_restart_requires_warning_confirmation": (
-        "#1803",
+        "#1805",
         "hosted VM hangs waiting for the Bedrock restart warning dialog",
     ),
     "f3c::primary_success_updates_the_model_and_remembers_the_announcement": (
@@ -35,56 +35,48 @@ EXCLUDED_OTHER_TESTS = {
         "recorded primary model update write differs from the original",
     ),
     "s030::divider_drag_resizes_the_panel": (
-        "#1803",
+        "#1805",
         "hosted VM divider drag does not resize the panel",
     ),
-    "slash_commands::fork_from_here_uses_the_selected_server_boundary": (
-        "#1803",
-        "hosted VM hangs forking from the selected boundary",
-    ),
     "approval_queue::approvals_queue_per_request_and_thread": (
-        "#1803",
+        "#1805",
         "hosted VM hangs waiting for the approvals queue",
     ),
     "diff_context::full_file_context_expands_twenty_lines_and_collapses_to_the_patch": (
-        "#1803",
+        "#1805",
         "hosted VM hangs expanding the full file context",
     ),
     "command_destinations::file_search_ignores_old_queries_and_opens_the_selected_file": (
-        "#1803",
+        "#1805",
         "hosted VM hangs on file search",
     ),
     "command_destinations::a_detached_chat_keeps_its_backend_after_the_first_window_closes": (
-        "#1803",
+        "#1805",
         "hosted VM hangs after closing the first window",
     ),
     "command_destinations::a_failed_file_read_does_not_enter_recent_files": (
-        "#1803",
+        "#1805",
         "hosted VM hangs on a failed file read",
     ),
     "command_dispatch::recent_commands_follow_update_order_instead_of_sidebar_order": (
-        "#1803",
+        "#1805",
         "hosted VM hangs opening recent commands",
     ),
     "f1a::tooltips_match_the_recording": (
-        "#1803",
+        "#1805",
         "hosted VM hover pill rectangle differs from the recording",
     ),
     "files_panel::files_tab_matches_the_original": (
-        "#1803",
+        "#1805",
         "hosted VM Files captures miss the pixel gate in four states",
     ),
     "git_revert_ui::control_opacity_matches_the_original_mac_renderer": (
-        "#1803",
+        "#1805",
         "hosted VM control opacity pixel is 54 instead of 70",
     ),
     "git_revert_ui::inline_code_wraps_across_lines": (
-        "#1803",
+        "#1805",
         "hosted VM draws zero inline code background rows instead of two",
-    ),
-    "git_revert_ui::source_selection_and_section_actions_reach_the_real_repository": (
-        "#1803",
-        "hosted VM section action click does not stage the edited file",
     ),
     "s003_sections::custom_section_more_less_and_collapse_follow_the_original": (
         "#1644",
@@ -102,44 +94,28 @@ EXCLUDED_OTHER_TESTS = {
         "#1644",
         "recorded queried edit pixel is 59 instead of 63",
     ),
-    "slash_commands::memories_sets_the_open_chats_memory_mode_and_restores_a_refusal": (
-        "#1805",
-        "the /memo list starts with Thread memory instead of Memories",
-    ),
-    "slash_commands::normal_composer_worktree_owns_the_selected_checkout_and_restores_failed_drafts": (
-        "#1805",
-        "fails with No such file or directory (os error 2)",
-    ),
-    "slash_commands::temporary_chat_does_not_reuse_the_home_worktree_choice": (
-        "#1805",
-        "thread/start cwd differs from the temporary project path",
-    ),
-    "slash_commands::worktree_fork_keeps_the_source_transcript_and_cleans_up_a_refusal": (
-        "#1805",
-        "the source thread turns change after the fork",
-    ),
     "f3c::changing_models_preserves_an_explicit_approval_choice": (
         "#1644",
         "recorded model approval adapter hangs waiting for the model dialog",
     ),
     "git_commit::native_branch_controls_preserve_drafts_and_protect_changes": (
-        "#1803",
+        "#1805",
         "hosted VM hangs at the native branch controls",
     ),
     "terminal_states::home_terminal_shortcuts_preserve_the_shell_and_project_directory": (
-        "#1803",
+        "#1805",
         "hosted VM hangs waiting for terminal shortcut state",
     ),
     "terminal_states::background_depth_retains_selection_scrollback_and_completed_output": (
-        "#1803",
+        "#1805",
         "hosted VM click does not switch the side panel to Terminal",
     ),
     "terminal_states::completion_keeps_the_selected_buffer_when_other_commands_run": (
-        "#1803",
+        "#1805",
         "hosted VM click does not switch the side panel to Terminal",
     ),
     "terminal_states::stop_failure_keeps_commands_and_allows_a_retry": (
-        "#1803",
+        "#1805",
         "hosted VM click does not switch the side panel to Terminal",
     ),
     "f1c::shell_tab_boundaries_match_original": (
@@ -191,19 +167,15 @@ EXCLUDED_OTHER_TESTS = {
         "recorded selected row pixel is 18 instead of 42",
     ),
     "s032::titlebar_drag_moves_the_window_but_its_buttons_do_not": (
-        "#1803",
-        "hosted VM drag on Forward produces two window moves instead of one",
-    ),
-    "server_requests::native_forms_send_typed_answers_and_cancel_without_accepting": (
         "#1805",
-        "number steps did not preserve types or honor both bounds",
+        "hosted VM drag on Forward produces two window moves instead of one",
     ),
     "f1b::sidebar_focus_and_tooltips_match_original": (
         "#1644",
         "recorded sidebar focus and tooltip adapter fails",
     ),
     "ms2::recorded_sidebar_toggle": (
-        "#1803",
+        "#1805",
         "hosted VM main x is 340.5 instead of recorded 330.28",
     ),
     "ms6a::switch_follows_recorded_tracks": (
@@ -211,7 +183,7 @@ EXCLUDED_OTHER_TESTS = {
         "recorded switch tracks differ",
     ),
     "s001::unpin_then_archive_does_not_open_the_chat": (
-        "#1803",
+        "#1805",
         "hosted VM Archive hover blend differs in channel 0",
     ),
     "s019::mention_list_replay": (
@@ -219,7 +191,7 @@ EXCLUDED_OTHER_TESTS = {
         "recorded mention list heading is Apps instead of Files",
     ),
     "s020::mention_keys_chips_and_prompt_replay": (
-        "#1803",
+        "#1805",
         "hosted VM mention list bottom edge differs",
     ),
     "s026::command_menu_groups_and_chat_search_match_the_original": (
@@ -239,44 +211,36 @@ EXCLUDED_OTHER_TESTS = {
         "recorded unicode glyph alpha assertion fails",
     ),
     "diff_comments::gutter_button_restores_its_fill_after_hover": (
-        "#1803",
+        "#1805",
         "hosted VM gutter button pixel is 226 instead of 227",
     ),
     "diff_comments::gutter_comments_keep_ranges_and_support_edit_cancel_delete_and_send": (
-        "#1803",
+        "#1805",
         "hosted VM click leaves the gutter comment editor absent",
     ),
     "fullscreen::fullscreen_controls_move_and_restore_without_losing_history": (
-        "#1803",
+        "#1805",
         "hosted VM fullscreen back click stays on Settings",
     ),
     "git_settings::git_settings_native": (
-        "#1803",
+        "#1805",
         "hosted VM settings interactions do not write the settings file",
     ),
     "git_settings::worktree_preferences_require_confirmation_and_preserve_the_saved_limit": (
-        "#1803",
+        "#1805",
         "hosted VM settings interactions do not write the worktree settings file",
     ),
     "git_settings::worktree_tabs_remain_usable_after_scrolling": (
-        "#1803",
+        "#1805",
         "hosted VM settings interactions do not write the settings file",
     ),
-    "context_files::failed_send_restores_context_files_without_uploading_them": (
-        "#1805",
-        "context files restore to [] instead of the failed path",
-    ),
     "queue_options::edit_moves_the_exact_draft_back_and_queues_it_in_place": (
-        "#1803",
+        "#1805",
         "hosted VM hangs moving a queued draft back",
     ),
     "queue_options::retry_keeps_edited_images_skills_and_queue_position": (
-        "#1803",
-        "hosted VM hangs retrying an edited queued message",
-    ),
-    "queue_options::open_in_side_chat_runs_the_queued_message_in_its_own_conversation": (
         "#1805",
-        "opening a side chat sends unallowed thread/turns/list and thread/goal/get requests",
+        "hosted VM hangs retrying an edited queued message",
     ),
     "s006::edit_reverts_before_resending": (
         "#1644",
@@ -291,7 +255,7 @@ EXCLUDED_OTHER_TESTS = {
         "recorded failed resend adapter times out on the Mac runner",
     ),
     "s037::task_status_controls_persist_through_the_real_local_host": (
-        "#1803",
+        "#1805",
         "hosted VM hangs on task status controls",
     ),
 }
