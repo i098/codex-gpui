@@ -10,7 +10,7 @@ use crate::{
     focus,
     icon::icon,
     icon_button,
-    motion::{self, ButtonVisual, HoverFade},
+    motion::ButtonVisual,
     text,
     tooltip::{Side, tooltip},
 };
@@ -26,7 +26,6 @@ use std::{
     collections::{HashMap, HashSet},
     fs,
     path::Path,
-    time::{Duration, Instant},
 };
 use theme::{ActiveTheme as _, Theme};
 
@@ -58,7 +57,6 @@ actions!(
         NewTask,
         /// `Try again` under `Scheduled tasks could not be loaded`: reads the list again.
         RetryAutomations,
-        ManageTeams,
     ]
 );
 
@@ -200,9 +198,34 @@ const SEARCH_LABEL: &str = "Search scheduled tasks";
 /// The tasks the list shows: a status choice keeps the task (local tasks are active or
 /// paused), and so does a paused task that is selected while any status is chosen; the
 /// name contains the trimmed, lowercased query.
+fn owner_key(task: &Task) -> &str {
+    if !task.is_team() {
+        return "personal";
+    }
+    task.team_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .unwrap_or("team")
+}
+
+fn owner_options(tasks: &[Task]) -> Vec<(String, SharedString)> {
+    if !tasks.iter().any(Task::is_team) {
+        return Vec::new();
+    }
+    let mut owners = vec![("personal".to_owned(), "Personal".into())];
+    for task in tasks.iter().filter(|task| task.is_team()) {
+        let key = owner_key(task);
+        if owners.iter().all(|(existing, _)| existing != key) {
+            owners.push((key.to_owned(), task.team_label()));
+        }
+    }
+    owners
+}
+
 fn visible<'a>(
     tasks: &'a [Task],
-    ownership: Ownership,
+    owners: Option<&HashSet<String>>,
     statuses: [bool; 3],
     query: &str,
     selected: Option<&str>,
@@ -211,11 +234,11 @@ fn visible<'a>(
     tasks
         .iter()
         .filter(|task| {
-            let matches_ownership = task.ownership() == ownership;
+            let matches_owner = owners.is_none_or(|allowed| allowed.contains(owner_key(task)));
             let paused = task.status == "PAUSED";
             let kept = statuses[usize::from(paused)]
                 || (paused && statuses.contains(&true) && selected == Some(task.id.as_str()));
-            matches_ownership && kept && task.name.to_lowercase().contains(&query)
+            matches_owner && kept && task.name.to_lowercase().contains(&query)
         })
         .collect()
 }
@@ -590,9 +613,7 @@ fn shell_with(
         shown_runs: 3,
         search: None,
         statuses: [true; 3],
-        ownership: Ownership::Personal,
-        ownership_fade: HoverFade::settled(0.0),
-        motion_epoch: Instant::now(),
+        owner_filter: None,
         filter_open: false,
         filter_item: None,
         filter_focus: cx.focus_handle(),
@@ -663,9 +684,7 @@ pub struct ScheduledSidebar {
     search: Option<Entity<Composer>>,
     /// The `Filter by` choices, in [`STATUSES`] order.
     statuses: [bool; 3],
-    ownership: Ownership,
-    ownership_fade: HoverFade,
-    motion_epoch: Instant,
+    owner_filter: Option<HashSet<String>>,
     filter_open: bool,
     /// The keyboard-active `Filter by` item once an arrow key moved it.
     filter_item: Option<usize>,
@@ -719,40 +738,15 @@ impl ScheduledSidebar {
         self.selected.as_deref()
     }
 
-    pub fn ownership(&self) -> Ownership {
-        self.ownership
+    pub fn owner_filter(&self) -> Option<&HashSet<String>> {
+        self.owner_filter.as_ref()
     }
 
-    pub fn set_ownership(&mut self, ownership: Ownership, cx: &mut Context<Self>) {
-        if self.ownership == ownership {
-            return;
-        }
-        self.ownership = ownership;
-        let target = if ownership == Ownership::Team {
-            1.0
-        } else {
-            0.0
-        };
-        let duration = if motion::reduced(cx) {
-            Duration::ZERO
-        } else {
-            motion::BASIC
-        };
-        self.ownership_fade.transition(
-            target,
-            self.motion_epoch.elapsed(),
-            duration,
-            motion::EASE_OUT,
-        );
-        cx.notify();
-    }
-
-    /// The ids of the rows the list shows, in order.
     pub fn visible_ids(&self, cx: &App) -> Vec<String> {
         let query = self.search.as_ref().map_or("", |s| s.read(cx).field_text());
         visible(
             &self.tasks,
-            self.ownership,
+            self.owner_filter.as_ref(),
             self.statuses,
             query,
             self.selected.as_deref(),
@@ -776,16 +770,11 @@ impl ScheduledSidebar {
     /// Keeps the search field and `Filter by` choices of the list this one replaces.
     pub fn keep_view(&mut self, previous: &Entity<Self>, cx: &mut Context<Self>) {
         let previous = previous.read(cx);
-        (self.statuses, self.ownership, self.search) = (
+        (self.statuses, self.owner_filter, self.search) = (
             previous.statuses,
-            previous.ownership,
+            previous.owner_filter.clone(),
             previous.search.clone(),
         );
-        self.ownership_fade = HoverFade::settled(if self.ownership == Ownership::Team {
-            1.0
-        } else {
-            0.0
-        });
         if let Some(field) = &self.search {
             cx.observe(field, |_, _, cx| cx.notify()).detach();
         }
@@ -842,21 +831,41 @@ impl ScheduledSidebar {
         cx.stop_propagation();
     }
 
+    fn pick_owner(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let owners = owner_options(&self.tasks);
+        let mut selected: HashSet<String> = self
+            .owner_filter
+            .take()
+            .unwrap_or_else(|| owners.iter().map(|(id, _)| id.clone()).collect());
+        if !selected.remove(key) {
+            selected.insert(key.to_owned());
+        }
+        self.owner_filter = (!owners.iter().all(|(id, _)| selected.contains(id))).then_some(selected);
+        self.close_filter(window, cx);
+        cx.stop_propagation();
+    }
+
     fn filter_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let last = STATUSES.len() - 1;
+        let owners = owner_options(&self.tasks);
+        let total = STATUSES.len() + owners.len();
+        let last = total - 1;
         match event.keystroke.key.as_str() {
             "escape" => self.close_filter(window, cx),
             "enter" | "space" => {
                 if let Some(i) = self.filter_item {
-                    self.pick_status(i, window, cx);
+                    if i < STATUSES.len() {
+                        self.pick_status(i, window, cx);
+                    } else if let Some((key, _)) = owners.get(i - STATUSES.len()) {
+                        self.pick_owner(key, window, cx);
+                    }
                 }
             }
             "up" | "down" | "home" | "end" => {
                 self.filter_item = Some(match (event.keystroke.key.as_str(), self.filter_item) {
                     ("home", _) | ("down", None) => 0,
                     ("end", _) | (_, None) => last,
-                    ("down", Some(i)) => (i + 1) % STATUSES.len(),
-                    (_, Some(i)) => (i + last) % STATUSES.len(),
+                    ("down", Some(i)) => (i + 1) % total,
+                    (_, Some(i)) => (i + last) % total,
                 });
                 cx.notify();
             }
@@ -865,7 +874,6 @@ impl ScheduledSidebar {
         cx.stop_propagation();
     }
 
-    /// `Filter by` and the three status checkboxes, under the filter button.
     fn filter_popup(&self, t: &Theme, cx: &Context<Self>) -> impl IntoElement + use<> {
         let hover = t.menu_item_hover;
         let items: Vec<_> = STATUSES
@@ -898,6 +906,46 @@ impl ScheduledSidebar {
                     })
             })
             .collect();
+        let owners = owner_options(&self.tasks);
+        let has_owners = !owners.is_empty();
+        let border = t.border;
+        let tertiary = t.text_tertiary;
+        let fg = t.text;
+        let owner_items: Vec<_> = owners
+            .into_iter()
+            .enumerate()
+            .map(|(offset, (key, label))| {
+                let index = STATUSES.len() + offset;
+                let checked = self
+                    .owner_filter
+                    .as_ref()
+                    .is_none_or(|allowed| allowed.contains(&key));
+                div()
+                    .id(("task-owner", offset))
+                    .role(Role::MenuItemCheckBox)
+                    .aria_label(label.clone())
+                    .aria_toggled(if checked {
+                        gpui::Toggled::True
+                    } else {
+                        gpui::Toggled::False
+                    })
+                    .h(px(28.5625))
+                    .px(px(8.))
+                    .rounded(px(15.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .when(self.filter_item == Some(index), |d| d.bg(hover))
+                    .hover(move |s| s.bg(hover))
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.pick_owner(&key, window, cx)),
+                    )
+                    .child(text(label, 13., 18.5714, 430., fg))
+                    .when(checked, |d| {
+                        d.child(icon("menu-check", 16., fg).opacity(0.75))
+                    })
+            })
+            .collect();
         let menu = div()
             .id("task-filter-menu")
             .occlude()
@@ -912,9 +960,20 @@ impl ScheduledSidebar {
                     12.,
                     16.,
                     400.,
-                    t.text_tertiary,
+                    tertiary,
                 )))
                 .children(items)
+                .when(has_owners, |menu| {
+                    menu.child(div().my(px(4.)).h(px(1.)).bg(border))
+                        .child(div().px(px(8.)).py(px(6.)).child(text(
+                            "Owner",
+                            12.,
+                            16.,
+                            400.,
+                            tertiary,
+                        )))
+                        .children(owner_items)
+                })
             }));
         deferred(
             div().absolute().top(px(30.)).left_0().child(
@@ -1548,25 +1607,9 @@ impl Render for ScheduledSidebar {
             .search
             .as_ref()
             .map_or(String::new(), |s| s.read(cx).field_text().to_owned());
-        let now = self.motion_epoch.elapsed();
-        let ownership_p = self.ownership_fade.value(now);
-        let target_p = if self.ownership == Ownership::Team {
-            1.0
-        } else {
-            0.0
-        };
-        let animating = self.ownership_fade.is_animating(now);
-        if animating {
-            window.request_animation_frame();
-        }
-        let list_opacity = if animating {
-            1.0 - (ownership_p - target_p).abs() * 0.35
-        } else {
-            1.0
-        };
         let shown: Vec<Task> = visible(
             &self.tasks,
-            self.ownership,
+            self.owner_filter.as_ref(),
             self.statuses,
             &query,
             self.selected.as_deref(),
@@ -1582,16 +1625,7 @@ impl Render for ScheduledSidebar {
         let notice = match self.load {
             ListState::Loading => Some("Loading scheduled tasks…"),
             ListState::Failed => Some("Scheduled tasks could not be loaded"),
-            ListState::Ready if self.tasks.is_empty() => Some(match self.ownership {
-                Ownership::Personal => "No scheduled tasks",
-                Ownership::Team => "No team scheduled tasks",
-            }),
-            ListState::Ready if shown.is_empty() && query.trim().is_empty() => {
-                Some(match self.ownership {
-                    Ownership::Personal => "No personal scheduled tasks",
-                    Ownership::Team => "No team scheduled tasks",
-                })
-            }
+            ListState::Ready if self.tasks.is_empty() => Some("No scheduled tasks"),
             ListState::Ready if shown.is_empty() => Some("No matching tasks"),
             ListState::Ready => None,
         };
@@ -1623,102 +1657,6 @@ impl Render for ScheduledSidebar {
             cx,
         );
         let filter_menu = self.filter_open.then(|| self.filter_popup(&t, cx));
-        let personal_bg = motion::mix_oklab(
-            t.surface_elevated.into(),
-            gpui::transparent_black().into(),
-            ownership_p,
-        );
-        let team_bg = motion::mix_oklab(
-            gpui::transparent_black().into(),
-            t.surface_elevated.into(),
-            ownership_p,
-        );
-        let personal_fg = motion::mix_oklab(t.text.into(), t.text_tertiary.into(), ownership_p);
-        let team_fg = motion::mix_oklab(t.text_tertiary.into(), t.text.into(), ownership_p);
-        let ownership_switch = div()
-            .mb(px(6.))
-            .h(px(30.))
-            .p(px(2.))
-            .relative()
-            .flex()
-            .items_center()
-            .gap(px(2.))
-            .child(on_card(
-                10.,
-                shapes::Corner::Squircle,
-                t.surface_secondary,
-                Some(t.border),
-            ))
-            .child(
-                div()
-                    .id("ownership-personal")
-                    .role(Role::Button)
-                    .aria_label("Personal")
-                    .flex_1()
-                    .h_full()
-                    .rounded(px(8.))
-                    .bg(personal_bg)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.set_ownership(Ownership::Personal, cx);
-                    }))
-                    .child(text(
-                        "Personal",
-                        12.,
-                        16.,
-                        if self.ownership == Ownership::Personal {
-                            600.
-                        } else {
-                            430.
-                        },
-                        personal_fg.into(),
-                    )),
-            )
-            .child(
-                div()
-                    .id("ownership-team")
-                    .role(Role::Button)
-                    .aria_label("Team")
-                    .flex_1()
-                    .h_full()
-                    .rounded(px(8.))
-                    .bg(team_bg)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.set_ownership(Ownership::Team, cx);
-                    }))
-                    .child(text(
-                        "Team",
-                        12.,
-                        16.,
-                        if self.ownership == Ownership::Team {
-                            600.
-                        } else {
-                            430.
-                        },
-                        team_fg.into(),
-                    )),
-            );
-        let manage_teams = div()
-            .id("manage-teams")
-            .role(Role::Link)
-            .aria_label("Manage teams")
-            .mb(px(6.))
-            .h(px(24.))
-            .px(px(8.))
-            .flex()
-            .items_center()
-            .rounded(px(8.))
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover_bg))
-            .on_click(crate::dispatch::<ManageTeams>)
-            .child(text("Manage teams", 13., 18., 500., t.text_link));
         div()
             .size_full()
             .flex()
@@ -1755,8 +1693,6 @@ impl Render for ScheduledSidebar {
                                     .child(tooltip(search, "Search", None, Side::Top)),
                             ),
                     )
-                    .child(ownership_switch)
-                    .child(manage_teams)
                     .when_some(self.search.clone(), |d, field| {
                         d.child(
                             div()
@@ -1840,14 +1776,7 @@ impl Render for ScheduledSidebar {
                         )
                     })
                     .when(!rows.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .flex()
-                                .flex_col()
-                                .gap(px(1.))
-                                .opacity(list_opacity)
-                                .children(rows),
-                        )
+                        d.child(div().flex().flex_col().gap(px(1.)).children(rows))
                     }),
             )
     }
@@ -2291,14 +2220,41 @@ mod tests {
         assert_eq!(tasks[3].ownership(), super::Ownership::Team);
         assert_eq!(tasks[3].team_label().as_ref(), "Ops");
 
+        assert!(super::owner_options(&tasks[..1]).is_empty());
+        let owners = super::owner_options(&tasks);
+        assert_eq!(
+            owners
+                .iter()
+                .map(|(id, label)| (id.as_str(), label.as_ref()))
+                .collect::<Vec<_>>(),
+            [
+                ("personal", "Personal"),
+                ("team-core", "Core"),
+                ("team", "Team"),
+                ("team-ops", "Ops"),
+            ]
+        );
+
+        let all: Vec<_> = super::visible(&tasks, None, [true; 3], "", None)
+            .into_iter()
+            .map(|t| t.id.as_str())
+            .collect();
+        assert_eq!(all, ["p1", "t1", "t2", "t3"]);
+
+        let personal_only = std::collections::HashSet::from(["personal".to_owned()]);
         let personal: Vec<_> =
-            super::visible(&tasks, super::Ownership::Personal, [true; 3], "", None)
+            super::visible(&tasks, Some(&personal_only), [true; 3], "", None)
                 .into_iter()
                 .map(|t| t.id.as_str())
                 .collect();
         assert_eq!(personal, ["p1"]);
 
-        let team: Vec<_> = super::visible(&tasks, super::Ownership::Team, [true; 3], "", None)
+        let team_only = std::collections::HashSet::from([
+            "team-core".to_owned(),
+            "team".to_owned(),
+            "team-ops".to_owned(),
+        ]);
+        let team: Vec<_> = super::visible(&tasks, Some(&team_only), [true; 3], "", None)
             .into_iter()
             .map(|t| t.id.as_str())
             .collect();
@@ -2306,7 +2262,7 @@ mod tests {
 
         let selected_paused: Vec<_> = super::visible(
             &tasks,
-            super::Ownership::Team,
+            Some(&team_only),
             [true, false, true],
             "",
             Some("t2"),
@@ -2318,7 +2274,7 @@ mod tests {
 
         let paused_hidden_in_personal: Vec<_> = super::visible(
             &tasks,
-            super::Ownership::Personal,
+            Some(&personal_only),
             [true, false, true],
             "",
             Some("t2"),
@@ -2328,8 +2284,9 @@ mod tests {
         .collect();
         assert_eq!(paused_hidden_in_personal, ["p1"]);
 
+        let core_only = std::collections::HashSet::from(["team-core".to_owned()]);
         let searched: Vec<_> =
-            super::visible(&tasks, super::Ownership::Team, [true; 3], "triage", None)
+            super::visible(&tasks, Some(&core_only), [true; 3], "triage", None)
                 .into_iter()
                 .map(|t| t.id.as_str())
                 .collect();

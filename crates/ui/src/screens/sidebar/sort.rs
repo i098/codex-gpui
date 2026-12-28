@@ -20,8 +20,11 @@ pub enum ChatSort {
 pub enum Organize {
     #[default]
     Project,
+    Connection,
     List,
 }
+
+const ORGANIZE_MODES: [Organize; 3] = [Organize::Project, Organize::Connection, Organize::List];
 
 /// The menu's saved choices.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -72,6 +75,7 @@ impl Entry {
         match self {
             Entry::Organize => &[
                 ("By project", Some("sidebar-organize-project")),
+                ("By connection", Some("sidebar-activity-computer")),
                 ("In one list", Some("sidebar-organize-list")),
             ],
             Entry::Sort => &[
@@ -155,9 +159,7 @@ impl HomeSidebar {
 
     fn sub_checked(&self, entry: Entry, index: usize) -> bool {
         match entry {
-            Entry::Organize => {
-                self.chat_options.organize == [Organize::Project, Organize::List][index]
-            }
+            Entry::Organize => self.chat_options.organize == ORGANIZE_MODES[index],
             Entry::Sort => self.chat_options.sort == [ChatSort::UpdatedAt, ChatSort::Manual][index],
             Entry::Show => match entry.sub(self.by_project())[index].0 {
                 "Project chats" => self.chat_options.show_projects,
@@ -200,7 +202,7 @@ impl HomeSidebar {
     ) {
         match entry {
             Entry::Organize => {
-                self.chat_options.organize = [Organize::Project, Organize::List][index];
+                self.chat_options.organize = ORGANIZE_MODES[index];
             }
             Entry::Sort => {
                 let sort = [ChatSort::UpdatedAt, ChatSort::Manual][index];

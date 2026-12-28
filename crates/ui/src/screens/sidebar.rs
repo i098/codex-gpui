@@ -606,6 +606,34 @@ impl HomeSidebar {
         }
     }
 
+    fn connection_groups(
+        &self,
+        local_projects: AnyElement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let heading_color = cx.theme().text_tertiary;
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .id("this-computer-header")
+                            .debug_selector(|| "this-computer-header".into())
+                            .px(px(8.))
+                            .py(px(5.))
+                            .child(text("This computer", 14., 21., 500., heading_color)),
+                    )
+                    .child(local_projects),
+            )
+            .children(self.remote_groups(window, cx))
+    }
+
     fn remote_groups(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         let projects = self.remote_projects.as_ref()?;
         let theme = cx.theme();
@@ -1734,8 +1762,21 @@ impl Render for HomeSidebar {
                 .gap(px(16.))
                 .px(px(8.))
                 .children(pinned)
-                .when(self.chat_options.organize == Organize::Project, |d| {
-                    d.child(projects).children(self.remote_groups(window, cx))
+                .children(match self.chat_options.organize {
+                    Organize::Project => Some(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(16.))
+                            .child(projects)
+                            .children(self.remote_groups(window, cx))
+                            .into_any_element(),
+                    ),
+                    Organize::Connection => Some(
+                        self.connection_groups(projects.into_any_element(), window, cx)
+                            .into_any_element(),
+                    ),
+                    Organize::List => None,
                 })
                 .children((0..self.sections.len()).map(|index| {
                     let body = self.custom_body(index, window, cx);

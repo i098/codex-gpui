@@ -103,6 +103,18 @@ fn one_list_hides_projects_and_show_projects_toggles() -> Result<()> {
     ensure!(!options(&fx).show_projects, "{:?}", options(&fx));
     open_with(&mut fx, &["down", "right", "down", "enter"])?;
     ensure!(
+        options(&fx).organize == Organize::Connection,
+        "{:?}",
+        options(&fx)
+    );
+    ensure!(
+        fx.cx
+            .debug_bounds(fx.window, "this-computer-header")?
+            .is_some(),
+        "By connection does not show the This computer group"
+    );
+    open_with(&mut fx, &["down", "right", "down", "down", "enter"])?;
+    ensure!(
         options(&fx).organize == Organize::List,
         "{:?}",
         options(&fx)
