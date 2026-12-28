@@ -180,7 +180,7 @@ fn chatgpt_row_opens_native_page_with_branch_share_and_project_actions() -> Resu
         app.read(|root, cx| !root.sidebar().read(cx).chatgpt_chats().is_empty())
     })?;
 
-    app.click("chatgpt-chat-c-1")?;
+    app.click_id("chatgpt-chat-c-1")?;
     app.wait("native ChatGPT page ready", |app| {
         app.read(|root, cx| {
             root.chatgpt_chat_page()
@@ -213,7 +213,7 @@ fn chatgpt_row_opens_native_page_with_branch_share_and_project_actions() -> Resu
     );
     assert!(app.cx.take_opened_url().is_none());
 
-    app.click("chatgpt-branch")?;
+    app.click_id("chatgpt-branch")?;
     app.wait("branched conversation opened", |app| {
         app.read(|root, cx| {
             root.chatgpt_chat_page().is_some_and(|p| {
@@ -223,7 +223,7 @@ fn chatgpt_row_opens_native_page_with_branch_share_and_project_actions() -> Resu
         })
     })?;
 
-    app.click("chatgpt-share")?;
+    app.click_id("chatgpt-share")?;
     app.wait("share notice shown", |app| {
         app.read(|root, cx| {
             root.chatgpt_chat_page()
@@ -232,18 +232,20 @@ fn chatgpt_row_opens_native_page_with_branch_share_and_project_actions() -> Resu
         })
     })?;
     assert_eq!(
-        app.cx.read_from_clipboard().and_then(|item| item.text()),
+        app.cx
+            .update(|cx| cx.read_from_clipboard())
+            .and_then(|item| item.text()),
         Some("https://chatgpt.com/share/share-abc".to_owned())
     );
 
-    app.click("chatgpt-project")?;
+    app.click_id("chatgpt-project")?;
     app.wait("project list loaded", |app| {
         app.read(|root, cx| {
             root.chatgpt_chat_page()
                 .is_some_and(|p| p.read(cx).projects_loaded)
         })
     })?;
-    app.click("chatgpt-project-g-p-1")?;
+    app.click_id("chatgpt-project-g-p-1")?;
     app.wait("project assigned", |app| {
         app.read(|root, cx| {
             root.chatgpt_chat_page()
@@ -283,7 +285,7 @@ fn failed_chatgpt_conversation_load_shows_retry_and_recovers() -> Result<()> {
         app.read(|root, cx| !root.sidebar().read(cx).chatgpt_chats().is_empty())
     })?;
 
-    app.click("chatgpt-chat-c-1")?;
+    app.click_id("chatgpt-chat-c-1")?;
     app.wait("error state shown", |app| {
         app.read(|root, cx| {
             root.chatgpt_chat_page()
@@ -291,7 +293,7 @@ fn failed_chatgpt_conversation_load_shows_retry_and_recovers() -> Result<()> {
         })
     })?;
 
-    app.click("chatgpt-retry")?;
+    app.click_id("chatgpt-retry")?;
     app.wait("recovered conversation ready", |app| {
         app.read(|root, cx| {
             root.chatgpt_chat_page()
