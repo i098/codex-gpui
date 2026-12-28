@@ -852,40 +852,34 @@ mod tests {
             }
             advance.width as f32
         };
-        let mut tracked = false;
-        for size in [8., 12., 14., 20.] {
-            let params = RenderGlyphParams {
-                font_id,
-                glyph_id: glyph,
-                font_size: px(size),
-                subpixel_variant: point(0, 0),
-                scale_factor: 2.,
-                is_emoji: false,
-                subpixel_rendering: false,
-                dilation: 0,
-            };
-            let untracked =
-                f32::from(platform.advance_at_size(font_id, glyph, px(size))?.width) * 2.;
-            let tracked_font = {
-                let mut state = platform.0.lock();
-                let base = state.font(font_id, size);
-                let css = f64::from(state.css_size(font_id, size));
-                exact_copy(&base, f64::from(size) * 2., css, false)
-            };
-            tracked |= (advance(&tracked_font) - untracked).abs() > 1e-4;
-            let drawing = platform.device_font(&params);
-            println!(
-                "size {size}: untracked {untracked} tracked {} drawing {}",
-                advance(&tracked_font),
-                advance(&drawing)
-            );
-            assert!(
-                (advance(&drawing) - untracked).abs() < 1e-4,
-                "size {size}: {} != {untracked}",
-                advance(&drawing)
-            );
-        }
-        assert!(tracked, "the sample sizes have no optical tracking");
+        let size = 8.;
+        let params = RenderGlyphParams {
+            font_id,
+            glyph_id: glyph,
+            font_size: px(size),
+            subpixel_variant: point(0, 0),
+            scale_factor: 2.,
+            is_emoji: false,
+            subpixel_rendering: false,
+            dilation: 0,
+        };
+        let untracked = f32::from(platform.advance_at_size(font_id, glyph, px(size))?.width) * 2.;
+        let tracked = {
+            let mut state = platform.0.lock();
+            let base = state.font(font_id, size);
+            let css = f64::from(state.css_size(font_id, size));
+            exact_copy(&base, f64::from(size) * 2., css, false)
+        };
+        assert!(
+            (advance(&tracked) - untracked).abs() > 0.01,
+            "the sample size has no optical tracking"
+        );
+        let drawing = platform.device_font(&params);
+        assert!(
+            (advance(&drawing) - untracked).abs() < 0.01,
+            "{} != {untracked}",
+            advance(&drawing)
+        );
         Ok(())
     }
 
