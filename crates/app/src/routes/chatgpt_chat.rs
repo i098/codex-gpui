@@ -204,7 +204,7 @@ impl Root {
         });
         cx.spawn(async move |_, cx| {
             let result = task.await;
-            let _ = page.update(cx, |page, cx| {
+            page.update(cx, |page, cx| {
                 page.busy = false;
                 match result {
                     Ok(url) => {
@@ -225,7 +225,7 @@ impl Root {
         let task = cx.background_spawn(async move { list_projects(host.as_ref()) });
         cx.spawn(async move |_, cx| {
             let result = task.await;
-            let _ = page.update(cx, |page, cx| match result {
+            page.update(cx, |page, cx| match result {
                 Ok(projects) => page.set_projects(projects, cx),
                 Err(error) => {
                     page.set_projects(Vec::new(), cx);
@@ -250,7 +250,7 @@ impl Root {
         });
         cx.spawn(async move |_, cx| {
             let result = task.await;
-            let _ = page.update(cx, |page, cx| match result {
+            page.update(cx, |page, cx| match result {
                 Ok(()) => {
                     let message = if gizmo_id.is_some() {
                         "Moved chat to project"
