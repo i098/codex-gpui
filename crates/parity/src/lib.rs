@@ -649,8 +649,8 @@ mod tests {
             .filter(|s| s.status == ScreenStatus::Unwired)
             .count();
         let total_pngs: usize = m.screens.iter().map(|s| s.png_count).sum();
-        assert_eq!(wired, 9);
-        assert_eq!(unwired, 20);
+        assert_eq!(wired, 29);
+        assert_eq!(unwired, 0);
         assert_eq!(total_pngs, 60);
         Ok(())
     }
@@ -666,10 +666,27 @@ mod tests {
         let selected = m.filter_screens(&["home".into(), "plugins".into()], None, false);
         assert_eq!(
             selected.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
-            vec!["home"]
+            vec!["home", "plugins"]
         );
 
-        let selected_all = m.filter_screens(&["home".into(), "plugins".into()], None, true);
+        let mut with_unwired = m.clone();
+        with_unwired
+            .screens
+            .iter_mut()
+            .find(|s| s.name == "plugins")
+            .expect("plugins entry")
+            .status = ScreenStatus::Unwired;
+        let wired_only =
+            with_unwired.filter_screens(&["home".into(), "plugins".into()], None, false);
+        assert_eq!(
+            wired_only
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["home"]
+        );
+        let selected_all =
+            with_unwired.filter_screens(&["home".into(), "plugins".into()], None, true);
         assert_eq!(
             selected_all
                 .iter()
@@ -685,7 +702,7 @@ mod tests {
                 .iter()
                 .map(|s| s.name.as_str())
                 .collect::<Vec<_>>(),
-            vec!["diff"]
+            vec!["diff", "diff-menu"]
         );
 
         let affected_all = m.changed_screens_from_paths(&changed);
