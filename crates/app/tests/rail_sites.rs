@@ -9,7 +9,8 @@ use app::Route;
 use app::host::ReplayHost;
 use common::Fx;
 use std::sync::Arc;
-use ui::screens::sites::{Detail, Load, Site, Tab};
+use std::time::Duration;
+use ui::screens::sites::{AccessMode, Detail, Dialog, Load, Site, SlugCheck, Tab};
 
 /// The rail's pinned `Sites` item (refs/home/dark@1280x832.spec.json).
 const RAIL_SITES: (f32, f32) = (26., 343.);
@@ -208,6 +209,190 @@ fn site_detail_tabs_paging_and_actions() -> Result<()> {
                 .is_some_and(
                     |d| matches!(&d.automations, Load::Ready(items) if !items[0].is_paused()),
                 )
+        })
+    })?;
+
+    Ok(())
+}
+
+#[test]
+fn site_detail_share_url_and_settings() -> Result<()> {
+    let mut fx = Fx::new()?;
+    let host = ReplayHost::from_recording(include_str!("../../../fixtures/site-detail-share.json"))?;
+    fx.root
+        .update(&mut fx.cx, |root, cx| root.set_host(Arc::new(host), cx));
+    fx.click(RAIL_SITES)?;
+    fx.wait("sites listed", |fx| {
+        matches!(load(fx), Some(Load::Ready(_)))
+    })?;
+    fx.click(FIRST_ROW)?;
+    fx.wait(
+        "site loaded",
+        |fx| matches!(detail(fx), Some(Load::Ready(site)) if site.title == "Launch page"),
+    )?;
+
+    ensure!(fx.cx.debug_bounds(fx.window, "site-settings-card")?.is_some());
+    fx.click_id("site-share-toggle")?;
+    fx.wait("share dialog open", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| d.active_dialog == Some(Dialog::Share))
+        })
+    })?;
+    fx.advance(Duration::from_millis(250))?;
+    fx.capture_evidence("CGX_SITES_SHOTS", "site-share-dialog")?;
+
+    fx.click_id("site-share-mode-workspace")?;
+    fx.wait("workspace access saved", |fx| {
+        matches!(detail(fx), Some(Load::Ready(site)) if site.sharing.access_mode == AccessMode::Workspace)
+    })?;
+    fx.click_id("site-share-mode-internet")?;
+    fx.wait("internet access saved", |fx| {
+        matches!(detail(fx), Some(Load::Ready(site)) if site.sharing.access_mode == AccessMode::Internet)
+    })?;
+
+    fx.click_id("site-share-invite-input")?;
+    fx.type_text("bad@")?;
+    fx.click_id("site-share-invite-send")?;
+    fx.wait("invalid invite error", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .and_then(|d| d.share_status.as_ref())
+                .is_some_and(|n| n.is_error && n.message == "Enter a valid email address.")
+        })
+    })?;
+    fx.click_id("site-share-invite-input")?;
+    fx.keys("cmd-a backspace")?;
+    fx.type_text("maya@example.com")?;
+    fx.click_id("site-share-invite-send")?;
+    fx.wait("invite added", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| {
+                    d.share_invites.len() == 1
+                        && d.share_invites[0].recipient == "maya@example.com"
+                })
+        })
+    })?;
+
+    fx.click_id("site-share-copy-link")?;
+    fx.wait("link copied", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| d.copied)
+        })
+    })?;
+    fx.click_id("site-share-close")?;
+    fx.wait("share dialog closed", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| d.active_dialog.is_none())
+        })
+    })?;
+
+    fx.click_id("site-settings-toggle")?;
+    fx.wait("settings dialog open", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| d.active_dialog == Some(Dialog::Settings))
+        })
+    })?;
+    fx.advance(Duration::from_millis(250))?;
+    fx.capture_evidence("CGX_SITES_SHOTS", "site-settings-dialog")?;
+
+    fx.click_id("site-settings-name-input")?;
+    fx.keys("cmd-a backspace")?;
+    fx.click_id("site-settings-save-name")?;
+    fx.wait("blank title error", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .and_then(|d| d.settings_status.as_ref())
+                .is_some_and(|n| n.is_error && n.message == "Enter a site name.")
+        })
+    })?;
+    fx.click_id("site-settings-name-input")?;
+    fx.keys("cmd-a backspace")?;
+    fx.type_text("My Portfolio Site")?;
+    fx.click_id("site-settings-save-name")?;
+    fx.wait("title updated", |fx| {
+        matches!(detail(fx), Some(Load::Ready(site)) if site.title == "My Portfolio Site")
+    })?;
+    fx.click_id("site-analytics-toggle")?;
+    fx.wait("analytics toggled off", |fx| {
+        matches!(detail(fx), Some(Load::Ready(site)) if !site.analytics_enabled)
+    })?;
+
+    fx.click_id("site-settings-change-url")?;
+    fx.wait("change url dialog open", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| d.active_dialog == Some(Dialog::ChangeUrl))
+        })
+    })?;
+
+    fx.click_id("site-url-input")?;
+    fx.keys("cmd-a backspace")?;
+    fx.type_text("taken-name")?;
+    fx.advance(Duration::from_millis(250))?;
+    fx.wait("taken slug detected", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| {
+                    matches!(&d.url_check, SlugCheck::Unavailable { slug, reason } if slug == "taken-name" && reason == "Already taken")
+                })
+        })
+    })?;
+    fx.click_id("site-url-save")?;
+    ensure!(matches!(detail(fx), Some(Load::Ready(site)) if site.slug == "launch"));
+
+    fx.click_id("site-url-input")?;
+    fx.keys("cmd-a backspace")?;
+    fx.type_text("my-portfolio")?;
+    fx.advance(Duration::from_millis(250))?;
+    fx.wait("available slug detected", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| matches!(&d.url_check, SlugCheck::Available(slug) if slug == "my-portfolio"))
+        })
+    })?;
+    fx.capture_evidence("CGX_SITES_SHOTS", "site-url-dialog")?;
+
+    fx.click_id("site-url-save")?;
+    fx.wait("slug updated and dialog closed", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| {
+                    d.active_dialog.is_none()
+                        && matches!(&d.load, Load::Ready(site) if site.slug == "my-portfolio" && site.live_url.as_deref() == Some("https://my-portfolio.example.invalid"))
+                })
+        })
+    })?;
+
+    fx.click_id("site-share-toggle")?;
+    fx.wait("share dialog reopened", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| d.active_dialog == Some(Dialog::Share))
+        })
+    })?;
+    fx.click_id("site-share-close")?;
+    fx.wait("share dialog closed again", |fx| {
+        fx.read(|root, cx| {
+            root.sites_page()
+                .and_then(|page| page.read(cx).detail.as_ref())
+                .is_some_and(|d| d.active_dialog.is_none())
         })
     })?;
 

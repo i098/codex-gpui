@@ -2,7 +2,7 @@ use crate::host::Request;
 use crate::*;
 use gpui::Div;
 use ui::OpenSites;
-use ui::screens::sites::{self, Event, Load, Page, Tab};
+use ui::screens::sites::{self, AccessMode, Event, Load, Page, SiteInvite, Tab};
 
 pub(super) fn actions(root: Div, cx: &mut Context<Root>) -> Div {
     root.on_action(
@@ -22,8 +22,8 @@ pub(super) fn page(
         pinned_now: None,
         elapsed_since: None,
     });
-    let page = cx.new(|_| match site {
-        Some(id) => Page::detail(clock, id),
+    let page = cx.new(|cx| match site {
+        Some(id) => Page::detail_with_fields(clock, id, cx),
         None => Page::new(clock),
     });
     cx.subscribe_in(&page, window, |this, page, event: &Event, window, cx| {
@@ -96,6 +96,27 @@ pub(super) fn page(
                 *pause,
                 cx,
             ),
+            Event::SetAccessMode {
+                site_id,
+                access_mode,
+            } => this.set_site_access_mode(page.clone(), site_id.clone(), *access_mode, cx),
+            Event::InvitePerson { site_id, recipient } => {
+                this.invite_site_person(page.clone(), site_id.clone(), recipient.clone(), cx)
+            }
+            Event::CheckSlug {
+                site_id,
+                slug,
+                generation,
+            } => this.check_site_slug(page.clone(), site_id.clone(), slug.clone(), *generation, cx),
+            Event::SaveSlug { site_id, slug } => {
+                this.save_site_slug(page.clone(), site_id.clone(), slug.clone(), cx)
+            }
+            Event::SaveTitle { site_id, title } => {
+                this.save_site_title(page.clone(), site_id.clone(), title.clone(), cx)
+            }
+            Event::ToggleAnalytics { site_id, enabled } => {
+                this.toggle_site_analytics(page.clone(), site_id.clone(), *enabled, cx)
+            }
         }
     })
     .detach();
@@ -110,7 +131,11 @@ fn request(url: String) -> Request {
 }
 
 fn http_request(method: &str, url: String) -> Request {
-    Request::Http(json!({
+    http_json_request(method, url, None)
+}
+
+fn http_json_request(method: &str, url: String, body: Option<serde_json::Value>) -> Request {
+    let mut request = json!({
         "url": url,
         "method": method,
         "headers": {
@@ -121,7 +146,12 @@ fn http_request(method: &str, url: String) -> Request {
             "originator": "Codex Desktop",
         },
         "returnErrorResponse": true,
-    }))
+    });
+    if let Some(body) = body {
+        request["body"] = body.to_string().into();
+        request["headers"]["Content-Type"] = "application/json".into();
+    }
+    Request::Http(request)
 }
 
 impl Root {
@@ -328,6 +358,209 @@ impl Root {
                         page.set_notice(format!("Could not update scheduled task: {error}"), true)
                     }
                 }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn set_site_access_mode(
+        &self,
+        page: Entity<Page>,
+        site_id: String,
+        access_mode: AccessMode,
+        cx: &mut Context<Self>,
+    ) {
+        let url = format!("/websites/{}/sharing", sites::encode_segment(&site_id));
+        let body = json!({ "access_mode": access_mode.as_wire() });
+        let host = self.host.clone();
+        let run = cx.background_spawn(async move {
+            host.fetch(&http_json_request("PATCH", url, Some(body)))
+                .and_then(|response| host::json_body(&response))
+                .map_err(|error| error.to_string())
+        });
+        cx.spawn(async move |_, cx| {
+            let result = run.await.and_then(|value| match value.get("access_mode") {
+                Some(raw) => serde_json::from_value::<AccessMode>(raw.clone())
+                    .map_err(|error| error.to_string()),
+                None => Ok(access_mode),
+            });
+            page.update(cx, |page, cx| {
+                page.set_access_mode_result(result);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn invite_site_person(
+        &self,
+        page: Entity<Page>,
+        site_id: String,
+        recipient: String,
+        cx: &mut Context<Self>,
+    ) {
+        let url = format!(
+            "/websites/{}/sharing/invites",
+            sites::encode_segment(&site_id)
+        );
+        let body = json!({ "recipient": recipient, "role": "viewer" });
+        let host = self.host.clone();
+        let run = cx.background_spawn(async move {
+            host.fetch(&http_json_request("POST", url, Some(body)))
+                .and_then(|response| host::json_body(&response))
+                .map_err(|error| error.to_string())
+        });
+        cx.spawn(async move |_, cx| {
+            let result = run.await.map(|value| SiteInvite {
+                recipient: value
+                    .get("recipient")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(&recipient)
+                    .to_owned(),
+                role: value
+                    .get("role")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("viewer")
+                    .to_owned(),
+            });
+            page.update(cx, |page, cx| {
+                page.set_invite_result(result, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn check_site_slug(
+        &self,
+        page: Entity<Page>,
+        site_id: String,
+        slug: String,
+        generation: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let url = format!(
+            "/websites/{}/slug/availability?slug={}",
+            sites::encode_segment(&site_id),
+            sites::encode_segment(&slug)
+        );
+        let host = self.host.clone();
+        let run = cx.background_spawn(async move {
+            host.fetch(&request(url))
+                .and_then(|response| host::json_body(&response))
+                .map_err(|error| error.to_string())
+        });
+        cx.spawn(async move |_, cx| {
+            let result = run.await.and_then(|value| {
+                let available = value
+                    .get("available")
+                    .and_then(serde_json::Value::as_bool)
+                    .ok_or_else(|| "missing available flag".to_owned())?;
+                let reason = value
+                    .get("reason")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_owned);
+                Ok((available, reason))
+            });
+            page.update(cx, |page, cx| {
+                page.set_slug_check(generation, slug, result);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn save_site_slug(
+        &self,
+        page: Entity<Page>,
+        site_id: String,
+        slug: String,
+        cx: &mut Context<Self>,
+    ) {
+        let url = format!("/websites/{}/slug", sites::encode_segment(&site_id));
+        let body = json!({ "slug": slug });
+        let host = self.host.clone();
+        let run = cx.background_spawn(async move {
+            host.fetch(&http_json_request("PATCH", url, Some(body)))
+                .and_then(|response| host::json_body(&response))
+                .map_err(|error| error.to_string())
+        });
+        cx.spawn(async move |_, cx| {
+            let result = run.await.map(|value| {
+                let saved_slug = value
+                    .get("slug")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(&slug)
+                    .to_owned();
+                let live_url_override = value
+                    .get("live_url")
+                    .map(|v| v.as_str().map(str::to_owned));
+                (saved_slug, live_url_override)
+            });
+            page.update(cx, |page, cx| {
+                page.set_slug_save_result(result, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn save_site_title(
+        &self,
+        page: Entity<Page>,
+        site_id: String,
+        title: String,
+        cx: &mut Context<Self>,
+    ) {
+        let url = format!("/websites/{}/settings", sites::encode_segment(&site_id));
+        let body = json!({ "title": title });
+        let host = self.host.clone();
+        let run = cx.background_spawn(async move {
+            host.fetch(&http_json_request("PATCH", url, Some(body)))
+                .and_then(|response| host::json_body(&response))
+                .map_err(|error| error.to_string())
+        });
+        cx.spawn(async move |_, cx| {
+            let result = run.await.map(|value| {
+                let saved_title = value
+                    .get("title")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(&title)
+                    .to_owned();
+                (Some(saved_title), None)
+            });
+            page.update(cx, |page, cx| {
+                page.set_settings_result(result);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn toggle_site_analytics(
+        &self,
+        page: Entity<Page>,
+        site_id: String,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let url = format!("/websites/{}/settings", sites::encode_segment(&site_id));
+        let body = json!({ "analytics_enabled": enabled });
+        let host = self.host.clone();
+        let run = cx.background_spawn(async move {
+            host.fetch(&http_json_request("PATCH", url, Some(body)))
+                .and_then(|response| host::json_body(&response))
+                .map_err(|error| error.to_string())
+        });
+        cx.spawn(async move |_, cx| {
+            let result = run.await.map(|value| {
+                let saved = value
+                    .get("analytics_enabled")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(enabled);
+                (None, Some(saved))
+            });
+            page.update(cx, |page, cx| {
+                page.set_settings_result(result);
                 cx.notify();
             });
         })

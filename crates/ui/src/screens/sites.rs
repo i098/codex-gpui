@@ -2,21 +2,121 @@
 //! `GET /websites?limit=20` (`appgen-sites-query`), and a row's `/sites/:projectId` details
 //! (`appgen-site-detail-layout`) from `GET /websites/{project_id}`.
 
-use crate::motion::{BASIC, EASE_ENTER, EASE_EXIT, HoverFade, MODERATE, reduced};
-use crate::screens::settings::button;
+use crate::composer::Composer;
+use crate::icon::icon;
+use crate::motion::{
+    BASIC, EASE_ENTER, EASE_ENTER_SNAPPY, EASE_EXIT, EASE_EXIT_SNAPPY, HoverFade, MODERATE, reduced,
+};
+use crate::screens::settings::{button, switch};
 use crate::screens::thread::view::Clock;
 use crate::{EmptySidebar, OpenSites, Shell, focus, text};
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, EventEmitter, InteractiveElement,
-    IntoElement, KeyDownEvent, ParentElement, Render, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, prelude::FluentBuilder as _, px,
+    AnyElement, App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Render, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
+use std::time::Duration;
 use theme::ActiveTheme as _;
 
 pub const DATABASE_PAGE_LIMIT: usize = 10;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AccessMode {
+    #[default]
+    #[serde(alias = "invited")]
+    Private,
+    Workspace,
+    #[serde(alias = "public")]
+    Internet,
+}
+
+impl AccessMode {
+    pub const ALL: [AccessMode; 3] = [
+        AccessMode::Private,
+        AccessMode::Workspace,
+        AccessMode::Internet,
+    ];
+
+    pub fn as_wire(self) -> &'static str {
+        match self {
+            AccessMode::Private => "private",
+            AccessMode::Workspace => "workspace",
+            AccessMode::Internet => "internet",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AccessMode::Private => "Just me",
+            AccessMode::Workspace => "Workspace",
+            AccessMode::Internet => "Internet",
+        }
+    }
+
+    pub fn description(self) -> Option<&'static str> {
+        match self {
+            AccessMode::Private => None,
+            AccessMode::Workspace => Some("Team workspace"),
+            AccessMode::Internet => Some("Anyone with the link"),
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            AccessMode::Private => "site-share-mode-private",
+            AccessMode::Workspace => "site-share-mode-workspace",
+            AccessMode::Internet => "site-share-mode-internet",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+pub struct SiteSharing {
+    #[serde(default)]
+    pub access_mode: AccessMode,
+    #[serde(default)]
+    pub user_count: u64,
+    #[serde(default)]
+    pub group_count: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SiteInvite {
+    pub recipient: String,
+    pub role: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Dialog {
+    Share,
+    ChangeUrl,
+    Settings,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum SlugCheck {
+    #[default]
+    Idle,
+    Same,
+    Checking(String),
+    Available(String),
+    Unavailable {
+        slug: String,
+        reason: String,
+    },
+    Invalid {
+        slug: String,
+        reason: String,
+    },
+    Failed {
+        slug: String,
+        error: String,
+    },
+}
 
 /// One `/websites` item; the original's zod schema `A` requires these fields.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -29,6 +129,10 @@ pub struct Site {
     /// `suspended` hides `Visit` and disables `Edit`.
     #[serde(default)]
     pub status: Option<String>,
+    #[serde(default)]
+    pub sharing: SiteSharing,
+    #[serde(default = "default_true")]
+    pub analytics_enabled: bool,
 }
 
 impl Site {
@@ -250,6 +354,107 @@ pub fn format_row_count(count: u64) -> String {
     }
 }
 
+pub fn normalize_slug(input: &str) -> String {
+    let mut s = input.trim().to_ascii_lowercase();
+    if let Some(rest) = s
+        .strip_prefix("https://")
+        .or_else(|| s.strip_prefix("http://"))
+    {
+        s = rest.to_owned();
+    }
+    if let Some((host, _)) = s.split_once('/') {
+        s = host.to_owned();
+    }
+    for suffix in [".chatgpt.site", ".example.invalid"] {
+        if let Some(prefix) = s.strip_suffix(suffix) {
+            s = prefix.to_owned();
+            break;
+        }
+    }
+    s.trim().to_owned()
+}
+
+pub fn validate_slug(slug: &str) -> Result<(), &'static str> {
+    if slug.is_empty() {
+        return Err("Enter a site address.");
+    }
+    if slug.len() < 3 {
+        return Err("Use at least 3 characters.");
+    }
+    if slug.len() > 63 {
+        return Err("Use 63 characters or fewer.");
+    }
+    if slug.starts_with('-') || slug.ends_with('-') {
+        return Err("Cannot start or end with a hyphen.");
+    }
+    if !slug
+        .bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err("Use only lowercase letters, numbers, and hyphens.");
+    }
+    Ok(())
+}
+
+pub fn validate_invite_recipient(input: &str) -> Result<String, &'static str> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err("Enter an email address or name.");
+    }
+    if trimmed.contains('@') {
+        if trimmed.contains(char::is_whitespace) {
+            return Err("Enter a valid email address.");
+        }
+        let mut parts = trimmed.split('@');
+        let local = parts.next().unwrap_or_default();
+        let domain = parts.next().unwrap_or_default();
+        let extra = parts.next();
+        if extra.is_some()
+            || local.is_empty()
+            || domain.is_empty()
+            || !domain.contains('.')
+            || domain.starts_with('.')
+            || domain.ends_with('.')
+        {
+            return Err("Enter a valid email address.");
+        }
+    }
+    Ok(trimmed.to_owned())
+}
+
+pub fn site_address(site: &Site) -> String {
+    match &site.live_url {
+        Some(url) => url
+            .strip_prefix("https://")
+            .or_else(|| url.strip_prefix("http://"))
+            .unwrap_or(url)
+            .trim_end_matches('/')
+            .to_owned(),
+        None => format!("{}.chatgpt.site", site.slug),
+    }
+}
+
+pub fn share_url(site: &Site) -> String {
+    site.live_url
+        .clone()
+        .unwrap_or_else(|| format!("https://{}.chatgpt.site", site.slug))
+}
+
+pub fn updated_slug_live_url(
+    old_live_url: Option<&str>,
+    old_slug: &str,
+    new_slug: &str,
+) -> Option<String> {
+    let old = old_live_url?;
+    for scheme in ["https://", "http://"] {
+        let prefix = format!("{scheme}{old_slug}.");
+        if let Some(rest) = old.strip_prefix(&prefix) {
+            return Some(format!("{scheme}{new_slug}.{rest}"));
+        }
+    }
+    Some(old.to_owned())
+}
+
 pub enum Event {
     /// `Retry` on a failed load.
     Refresh,
@@ -270,6 +475,37 @@ pub enum Event {
         automation_id: String,
         pause: bool,
     },
+    SetAccessMode {
+        site_id: String,
+        access_mode: AccessMode,
+    },
+    InvitePerson {
+        site_id: String,
+        recipient: String,
+    },
+    CheckSlug {
+        site_id: String,
+        slug: String,
+        generation: u64,
+    },
+    SaveSlug {
+        site_id: String,
+        slug: String,
+    },
+    SaveTitle {
+        site_id: String,
+        title: String,
+    },
+    ToggleAnalytics {
+        site_id: String,
+        enabled: bool,
+    },
+}
+
+struct DetailFields {
+    invite_field: Entity<Composer>,
+    slug_field: Entity<Composer>,
+    name_field: Entity<Composer>,
 }
 
 /// `/sites/:projectId`: the site the page shows instead of the list.
@@ -291,6 +527,21 @@ pub struct Detail {
     pub notice: Option<Notice>,
     pub leaving_notice: Option<Notice>,
     notice_transition: u64,
+    pub active_dialog: Option<Dialog>,
+    pub leaving_dialog: Option<Dialog>,
+    dialog_transition: u64,
+    pub share_invites: Vec<SiteInvite>,
+    pub share_saving: bool,
+    pub share_status: Option<Notice>,
+    pub copied: bool,
+    copy_seq: u64,
+    pub slug_input: String,
+    pub url_check: SlugCheck,
+    pub url_generation: u64,
+    pub url_saving: bool,
+    pub url_error: Option<String>,
+    pub settings_saving: bool,
+    pub settings_status: Option<Notice>,
 }
 
 impl Detail {
@@ -313,6 +564,21 @@ impl Detail {
             notice: None,
             leaving_notice: None,
             notice_transition: 0,
+            active_dialog: None,
+            leaving_dialog: None,
+            dialog_transition: 0,
+            share_invites: Vec::new(),
+            share_saving: false,
+            share_status: None,
+            copied: false,
+            copy_seq: 0,
+            slug_input: String::new(),
+            url_check: SlugCheck::Idle,
+            url_generation: 0,
+            url_saving: false,
+            url_error: None,
+            settings_saving: false,
+            settings_status: None,
         }
     }
 }
@@ -323,6 +589,7 @@ pub struct Page {
     /// Bumped per load so a stale response cannot overwrite a newer one.
     pub generation: u64,
     clock: Clock,
+    fields: Option<DetailFields>,
 }
 
 impl EventEmitter<Event> for Page {}
@@ -338,12 +605,37 @@ impl Page {
             detail: None,
             generation: 0,
             clock,
+            fields: None,
         }
     }
 
     pub fn detail(clock: Clock, id: String) -> Self {
         Self {
             detail: Some(Detail::new(id)),
+            ..Self::new(clock)
+        }
+    }
+
+    pub fn detail_with_fields(clock: Clock, id: String, cx: &mut Context<Self>) -> Self {
+        let invite_field =
+            cx.new(|cx| Composer::embedded_field("Email or name", "", px(13.), px(18.), cx));
+        let slug_field =
+            cx.new(|cx| Composer::embedded_field("site-address", "", px(13.), px(18.), cx));
+        let name_field =
+            cx.new(|cx| Composer::embedded_field("Site name", "", px(13.), px(18.), cx));
+        cx.observe(&invite_field, |_, _, cx| cx.notify()).detach();
+        cx.observe(&name_field, |_, _, cx| cx.notify()).detach();
+        cx.observe(&slug_field, |page: &mut Page, _, cx| {
+            page.on_slug_input_changed(cx);
+        })
+        .detach();
+        Self {
+            detail: Some(Detail::new(id)),
+            fields: Some(DetailFields {
+                invite_field,
+                slug_field,
+                name_field,
+            }),
             ..Self::new(clock)
         }
     }
@@ -380,6 +672,38 @@ impl Page {
             "/websites/{}/automations",
             encode_segment(&detail.id)
         ))
+    }
+
+    pub fn sharing_url(&self) -> Option<String> {
+        let detail = self.detail.as_ref()?;
+        Some(format!("/websites/{}/sharing", encode_segment(&detail.id)))
+    }
+
+    pub fn sharing_invites_url(&self) -> Option<String> {
+        let detail = self.detail.as_ref()?;
+        Some(format!(
+            "/websites/{}/sharing/invites",
+            encode_segment(&detail.id)
+        ))
+    }
+
+    pub fn slug_availability_url(&self, slug: &str) -> Option<String> {
+        let detail = self.detail.as_ref()?;
+        Some(format!(
+            "/websites/{}/slug/availability?slug={}",
+            encode_segment(&detail.id),
+            encode_segment(slug)
+        ))
+    }
+
+    pub fn slug_url(&self) -> Option<String> {
+        let detail = self.detail.as_ref()?;
+        Some(format!("/websites/{}/slug", encode_segment(&detail.id)))
+    }
+
+    pub fn settings_url(&self) -> Option<String> {
+        let detail = self.detail.as_ref()?;
+        Some(format!("/websites/{}/settings", encode_segment(&detail.id)))
     }
 
     /// Stores a response for [`Self::url`].
@@ -506,6 +830,493 @@ impl Page {
         {
             detail.leaving_notice = detail.notice.take();
             detail.notice_transition = detail.notice_transition.saturating_add(1);
+        }
+    }
+
+    pub fn open_dialog(&mut self, dialog: Dialog, cx: &mut Context<Self>) {
+        let (slug, title) = match self.detail.as_ref().and_then(|d| match &d.load {
+            Load::Ready(site) => Some((site.slug.clone(), site.title.clone())),
+            _ => None,
+        }) {
+            Some(pair) => pair,
+            None => return,
+        };
+        if let Some(detail) = &mut self.detail {
+            if detail.active_dialog == Some(dialog) {
+                return;
+            }
+            detail.leaving_dialog = detail.active_dialog.replace(dialog);
+            detail.dialog_transition = detail.dialog_transition.saturating_add(1);
+            match dialog {
+                Dialog::Share => detail.share_status = None,
+                Dialog::ChangeUrl => {
+                    detail.url_generation = detail.url_generation.saturating_add(1);
+                    detail.slug_input = slug.clone();
+                    detail.url_check = SlugCheck::Same;
+                    detail.url_error = None;
+                }
+                Dialog::Settings => detail.settings_status = None,
+            }
+        }
+        if let Some(fields) = &self.fields {
+            match dialog {
+                Dialog::Share => fields
+                    .invite_field
+                    .update(cx, |field, cx| field.set_text("", cx)),
+                Dialog::ChangeUrl => fields
+                    .slug_field
+                    .update(cx, |field, cx| field.set_text(&slug, cx)),
+                Dialog::Settings => fields
+                    .name_field
+                    .update(cx, |field, cx| field.set_text(&title, cx)),
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn close_dialog(&mut self, cx: &mut Context<Self>) {
+        if let Some(detail) = &mut self.detail
+            && let Some(active) = detail.active_dialog.take()
+        {
+            detail.leaving_dialog = Some(active);
+            detail.dialog_transition = detail.dialog_transition.saturating_add(1);
+            if active == Dialog::ChangeUrl {
+                detail.url_generation = detail.url_generation.saturating_add(1);
+            }
+            cx.notify();
+        }
+    }
+
+    pub fn toggle_dialog(&mut self, dialog: Dialog, cx: &mut Context<Self>) {
+        let is_open = self
+            .detail
+            .as_ref()
+            .is_some_and(|detail| detail.active_dialog == Some(dialog));
+        if is_open {
+            self.close_dialog(cx);
+        } else {
+            self.open_dialog(dialog, cx);
+        }
+    }
+
+    pub fn set_share_saving(&mut self, saving: bool) {
+        if let Some(detail) = &mut self.detail {
+            detail.share_saving = saving;
+        }
+    }
+
+    pub fn set_access_mode_result(&mut self, result: Result<AccessMode, String>) {
+        if let Some(detail) = &mut self.detail {
+            detail.share_saving = false;
+            match result {
+                Ok(mode) => {
+                    if let Load::Ready(site) = &mut detail.load {
+                        site.sharing.access_mode = mode;
+                    }
+                    detail.share_status = Some(Notice {
+                        message: "Sharing updated.".into(),
+                        is_error: false,
+                    });
+                }
+                Err(error) => {
+                    detail.share_status = Some(Notice {
+                        message: format!("Could not update sharing: {error}"),
+                        is_error: true,
+                    });
+                }
+            }
+        }
+    }
+
+    pub fn set_invite_result(
+        &mut self,
+        result: Result<SiteInvite, String>,
+        cx: &mut Context<Self>,
+    ) {
+        let clear_input = result.is_ok();
+        if let Some(detail) = &mut self.detail {
+            detail.share_saving = false;
+            match result {
+                Ok(invite) => {
+                    let exists = detail
+                        .share_invites
+                        .iter()
+                        .any(|item| item.recipient.eq_ignore_ascii_case(&invite.recipient));
+                    if !exists {
+                        detail.share_invites.push(invite);
+                        if let Load::Ready(site) = &mut detail.load {
+                            site.sharing.user_count = site.sharing.user_count.saturating_add(1);
+                        }
+                    }
+                    detail.share_status = Some(Notice {
+                        message: "Invitation sent.".into(),
+                        is_error: false,
+                    });
+                }
+                Err(error) => {
+                    detail.share_status = Some(Notice {
+                        message: format!("Could not send invite: {error}"),
+                        is_error: true,
+                    });
+                }
+            }
+        }
+        if clear_input && let Some(fields) = &self.fields {
+            fields
+                .invite_field
+                .update(cx, |field, cx| field.set_text("", cx));
+        }
+        cx.notify();
+    }
+
+    fn submit_invite(&mut self, cx: &mut Context<Self>) {
+        let raw = self
+            .fields
+            .as_ref()
+            .map(|fields| fields.invite_field.read(cx).field_text().to_owned())
+            .unwrap_or_default();
+        let site_id = match self.detail.as_ref() {
+            Some(detail) if !detail.share_saving => detail.id.clone(),
+            _ => return,
+        };
+        let recipient = match validate_invite_recipient(&raw) {
+            Ok(recipient) => recipient,
+            Err(reason) => {
+                if let Some(detail) = &mut self.detail {
+                    detail.share_status = Some(Notice {
+                        message: reason.into(),
+                        is_error: true,
+                    });
+                }
+                cx.notify();
+                return;
+            }
+        };
+        if let Some(detail) = &mut self.detail {
+            detail.share_saving = true;
+            detail.share_status = Some(Notice {
+                message: "Sending invite…".into(),
+                is_error: false,
+            });
+        }
+        cx.emit(Event::InvitePerson { site_id, recipient });
+        cx.notify();
+    }
+
+    fn copy_site_link(&mut self, cx: &mut Context<Self>) {
+        let (url, seq) = match self.detail.as_mut() {
+            Some(detail) => {
+                let Load::Ready(site) = &detail.load else {
+                    return;
+                };
+                detail.copied = true;
+                detail.copy_seq = detail.copy_seq.saturating_add(1);
+                detail.share_status = Some(Notice {
+                    message: "Link copied.".into(),
+                    is_error: false,
+                });
+                (share_url(site), detail.copy_seq)
+            }
+            None => return,
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(url));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(2)).await;
+            this.update(cx, |page, cx| {
+                if let Some(detail) = &mut page.detail
+                    && detail.copy_seq == seq
+                {
+                    detail.copied = false;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn set_slug_input(&mut self, raw: &str) -> Option<(String, u64, String)> {
+        let normalized = normalize_slug(raw);
+        let detail = self.detail.as_mut()?;
+        let current_slug = match &detail.load {
+            Load::Ready(site) => site.slug.clone(),
+            _ => return None,
+        };
+        detail.slug_input = normalized.clone();
+        detail.url_error = None;
+        detail.url_generation = detail.url_generation.saturating_add(1);
+        let generation = detail.url_generation;
+        if normalized == current_slug {
+            detail.url_check = SlugCheck::Same;
+            return None;
+        }
+        if let Err(reason) = validate_slug(&normalized) {
+            detail.url_check = SlugCheck::Invalid {
+                slug: normalized,
+                reason: reason.into(),
+            };
+            return None;
+        }
+        detail.url_check = SlugCheck::Checking(normalized.clone());
+        Some((detail.id.clone(), generation, normalized))
+    }
+
+    fn on_slug_input_changed(&mut self, cx: &mut Context<Self>) {
+        let is_open = self
+            .detail
+            .as_ref()
+            .is_some_and(|detail| detail.active_dialog == Some(Dialog::ChangeUrl));
+        if !is_open {
+            return;
+        }
+        let raw = self
+            .fields
+            .as_ref()
+            .map(|fields| fields.slug_field.read(cx).field_text().to_owned())
+            .unwrap_or_default();
+        let normalized = normalize_slug(&raw);
+        let unchanged = self
+            .detail
+            .as_ref()
+            .is_some_and(|detail| detail.slug_input == normalized);
+        if unchanged {
+            return;
+        }
+        let Some((site_id, generation, slug)) = self.set_slug_input(&raw) else {
+            cx.notify();
+            return;
+        };
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(200))
+                .await;
+            this.update(cx, |page, cx| {
+                let still_pending = page.detail.as_ref().is_some_and(|detail| {
+                    detail.active_dialog == Some(Dialog::ChangeUrl)
+                        && detail.url_generation == generation
+                        && matches!(&detail.url_check, SlugCheck::Checking(s) if s == &slug)
+                });
+                if still_pending {
+                    cx.emit(Event::CheckSlug {
+                        site_id,
+                        slug,
+                        generation,
+                    });
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn check_slug_now(&mut self, cx: &mut Context<Self>) {
+        let raw = self
+            .fields
+            .as_ref()
+            .map(|fields| fields.slug_field.read(cx).field_text().to_owned())
+            .unwrap_or_else(|| {
+                self.detail
+                    .as_ref()
+                    .map(|detail| detail.slug_input.clone())
+                    .unwrap_or_default()
+            });
+        if let Some((site_id, generation, slug)) = self.set_slug_input(&raw) {
+            cx.emit(Event::CheckSlug {
+                site_id,
+                slug,
+                generation,
+            });
+        }
+        cx.notify();
+    }
+
+    pub fn set_slug_check(
+        &mut self,
+        generation: u64,
+        slug: String,
+        result: Result<(bool, Option<String>), String>,
+    ) {
+        if let Some(detail) = &mut self.detail
+            && detail.url_generation == generation
+        {
+            detail.url_check = match result {
+                Ok((true, _)) => SlugCheck::Available(slug),
+                Ok((false, reason)) => SlugCheck::Unavailable {
+                    slug,
+                    reason: reason.unwrap_or_else(|| "Already taken".into()),
+                },
+                Err(error) => SlugCheck::Failed { slug, error },
+            };
+        }
+    }
+
+    pub fn can_save_slug(&self) -> bool {
+        let Some(detail) = &self.detail else {
+            return false;
+        };
+        if detail.url_saving {
+            return false;
+        }
+        let Load::Ready(site) = &detail.load else {
+            return false;
+        };
+        matches!(
+            &detail.url_check,
+            SlugCheck::Available(confirmed) if confirmed == &detail.slug_input && confirmed != &site.slug
+        )
+    }
+
+    pub fn confirmed_slug_to_save(&self) -> Option<(String, String)> {
+        if !self.can_save_slug() {
+            return None;
+        }
+        let detail = self.detail.as_ref()?;
+        Some((detail.id.clone(), detail.slug_input.clone()))
+    }
+
+    fn save_slug(&mut self, cx: &mut Context<Self>) {
+        let Some((site_id, slug)) = self.confirmed_slug_to_save() else {
+            return;
+        };
+        if let Some(detail) = &mut self.detail {
+            detail.url_saving = true;
+            detail.url_error = None;
+        }
+        cx.emit(Event::SaveSlug { site_id, slug });
+        cx.notify();
+    }
+
+    pub fn set_slug_save_result(
+        &mut self,
+        result: Result<(String, Option<Option<String>>), String>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut updated = false;
+        if let Some(detail) = &mut self.detail {
+            detail.url_saving = false;
+            match result {
+                Ok((new_slug, live_url_override)) => {
+                    if let Load::Ready(site) = &mut detail.load {
+                        let old_slug = site.slug.clone();
+                        site.slug = new_slug.clone();
+                        site.live_url = match live_url_override {
+                            Some(url) => url,
+                            None => updated_slug_live_url(
+                                site.live_url.as_deref(),
+                                &old_slug,
+                                &new_slug,
+                            ),
+                        };
+                    }
+                    detail.slug_input = new_slug;
+                    detail.url_check = SlugCheck::Same;
+                    detail.url_error = None;
+                    detail.leaving_dialog = detail.active_dialog.take();
+                    detail.dialog_transition = detail.dialog_transition.saturating_add(1);
+                    detail.leaving_notice = detail.notice.take();
+                    detail.notice = Some(Notice {
+                        message: "URL updated.".into(),
+                        is_error: false,
+                    });
+                    detail.notice_transition = detail.notice_transition.saturating_add(1);
+                    updated = true;
+                }
+                Err(error) => {
+                    detail.url_error = Some(format!("Could not update URL: {error}"));
+                }
+            }
+        }
+        if updated && let Some(fields) = &self.fields {
+            let slug = self
+                .detail
+                .as_ref()
+                .map(|d| d.slug_input.clone())
+                .unwrap_or_default();
+            fields
+                .slug_field
+                .update(cx, |field, cx| field.set_text(&slug, cx));
+        }
+        cx.notify();
+    }
+
+    fn save_title(&mut self, cx: &mut Context<Self>) {
+        let raw = self
+            .fields
+            .as_ref()
+            .map(|fields| fields.name_field.read(cx).field_text().to_owned())
+            .unwrap_or_default();
+        let trimmed = raw.trim().to_owned();
+        if trimmed.is_empty() {
+            if let Some(detail) = &mut self.detail {
+                detail.settings_status = Some(Notice {
+                    message: "Enter a site name.".into(),
+                    is_error: true,
+                });
+            }
+            cx.notify();
+            return;
+        }
+        let site_id = match self.detail.as_ref() {
+            Some(detail) if !detail.settings_saving => detail.id.clone(),
+            _ => return,
+        };
+        if let Some(detail) = &mut self.detail {
+            detail.settings_saving = true;
+            detail.settings_status = None;
+        }
+        cx.emit(Event::SaveTitle {
+            site_id,
+            title: trimmed,
+        });
+        cx.notify();
+    }
+
+    fn toggle_analytics(&mut self, cx: &mut Context<Self>) {
+        let (site_id, next) = match self.detail.as_ref() {
+            Some(detail) if !detail.settings_saving => match &detail.load {
+                Load::Ready(site) => (detail.id.clone(), !site.analytics_enabled),
+                _ => return,
+            },
+            _ => return,
+        };
+        if let Some(detail) = &mut self.detail {
+            detail.settings_saving = true;
+            detail.settings_status = None;
+        }
+        cx.emit(Event::ToggleAnalytics {
+            site_id,
+            enabled: next,
+        });
+        cx.notify();
+    }
+
+    pub fn set_settings_result(&mut self, result: Result<(Option<String>, Option<bool>), String>) {
+        if let Some(detail) = &mut self.detail {
+            detail.settings_saving = false;
+            match result {
+                Ok((title, analytics_enabled)) => {
+                    if let Load::Ready(site) = &mut detail.load {
+                        if let Some(title) = title {
+                            site.title = title;
+                        }
+                        if let Some(enabled) = analytics_enabled {
+                            site.analytics_enabled = enabled;
+                        }
+                    }
+                    detail.settings_status = Some(Notice {
+                        message: "Site settings saved.".into(),
+                        is_error: false,
+                    });
+                }
+                Err(error) => {
+                    detail.settings_status = Some(Notice {
+                        message: format!("Could not save settings: {error}"),
+                        is_error: true,
+                    });
+                }
+            }
         }
     }
 
@@ -650,13 +1461,70 @@ impl Page {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
+        let t = cx.theme().clone();
         let back = self.action("site-back", "Sites", 0, window, cx, |window, cx| {
             window.dispatch_action(Box::new(OpenSites), cx)
         });
-        let mut actions = div().flex().gap(px(8.));
+        let mut actions = div().flex().items_center().gap(px(8.));
         if let Some(site) = site {
+            let settings_handle = focus::handle("site-settings-toggle", 3, window, cx);
+            let settings_btn = focus::ring(
+                div()
+                    .id("site-settings-toggle")
+                    .debug_selector(|| "site-settings-toggle".into())
+                    .role(gpui::Role::Button)
+                    .aria_label("Site settings")
+                    .cursor_pointer()
+                    .size(px(28.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(12.5))
+                    .border_1()
+                    .border_color(t.border)
+                    .bg(t.surface)
+                    .hover(|el| el.bg(t.text_alpha_5))
+                    .child(icon("settings-general", 15., t.icon_primary)),
+                &settings_handle,
+                px(12.5),
+                px(2.),
+                cx,
+            )
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_dialog(Dialog::Settings, cx)))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    this.toggle_dialog(Dialog::Settings, cx);
+                    cx.stop_propagation();
+                }
+            }));
+            let share_handle = focus::handle("site-share-toggle", 4, window, cx);
+            let share_btn = focus::ring(
+                button("Share", t.surface, Some(t.border), &t)
+                    .id("site-share-toggle")
+                    .debug_selector(|| "site-share-toggle".into())
+                    .role(gpui::Role::Button)
+                    .aria_label("Share")
+                    .cursor_pointer(),
+                &share_handle,
+                px(12.5),
+                px(2.),
+                cx,
+            )
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_dialog(Dialog::Share, cx)))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    this.toggle_dialog(Dialog::Share, cx);
+                    cx.stop_propagation();
+                }
+            }));
+            let mut next_actions = div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(settings_btn)
+                .child(share_btn);
             if let Some(url) = site.live_url.clone().filter(|_| !site.suspended()) {
-                actions = actions.child(self.action(
+                next_actions = next_actions.child(self.action(
                     "site-visit",
                     "Visit",
                     1,
@@ -666,15 +1534,15 @@ impl Page {
                 ));
             }
             let edit = site.clone();
-            let button = self.action("site-edit", "Edit", 2, window, cx, move |_, cx| {
+            let edit_button = self.action("site-edit", "Edit", 2, window, cx, move |_, cx| {
                 if !edit.suspended() {
                     cx.emit(Event::Edit(edit.clone()))
                 }
             });
-            actions = actions.child(if site.suspended() {
-                button.opacity(0.5)
+            actions = next_actions.child(if site.suspended() {
+                edit_button.opacity(0.5)
             } else {
-                button
+                edit_button
             });
         }
         div()
@@ -860,6 +1728,7 @@ impl Page {
         } else {
             "Draft"
         };
+        let settings_card = self.render_settings_card(site, window, cx);
         div()
             .flex()
             .flex_col()
@@ -910,6 +1779,780 @@ impl Page {
                         cx,
                     )),
             )
+            .child(settings_card)
+            .into_any_element()
+    }
+
+    fn settings_row(label: &'static str, value: String, cx: &App) -> gpui::Div {
+        let t = cx.theme();
+        div()
+            .flex()
+            .items_center()
+            .gap(px(16.))
+            .child(div().w(px(84.)).flex_none().child(text(
+                label,
+                13.,
+                18.,
+                450.,
+                t.text_secondary,
+            )))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(text(value, 13.5, 19., 450., t.text)),
+            )
+    }
+
+    fn render_settings_card(
+        &self,
+        site: &Site,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let t = cx.theme().clone();
+        let edit_btn = self.local_button(
+            "site-overview-edit-settings",
+            "Edit settings",
+            23,
+            window,
+            cx,
+            |this, _, cx| {
+                this.open_dialog(Dialog::Settings, cx);
+            },
+        );
+        let change_url_btn = self.local_button(
+            "site-overview-change-url",
+            "Change URL",
+            24,
+            window,
+            cx,
+            |this, _, cx| {
+                this.open_dialog(Dialog::ChangeUrl, cx);
+            },
+        );
+        let share_btn = self.local_button(
+            "site-overview-share",
+            "Share",
+            25,
+            window,
+            cx,
+            |this, _, cx| {
+                this.open_dialog(Dialog::Share, cx);
+            },
+        );
+        div()
+            .id("site-settings-card")
+            .debug_selector(|| "site-settings-card".into())
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .p(px(16.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(t.border)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(text("Site settings", 15., 20., 600., t.text))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(change_url_btn)
+                            .child(share_btn)
+                            .child(edit_btn),
+                    ),
+            )
+            .child(Self::settings_row("Name", site.title.clone(), cx))
+            .child(Self::settings_row("URL", site_address(site), cx))
+            .child(Self::settings_row(
+                "Access",
+                site.sharing.access_mode.label().into(),
+                cx,
+            ))
+            .child(Self::settings_row(
+                "Analytics",
+                if site.analytics_enabled {
+                    "On".into()
+                } else {
+                    "Off".into()
+                },
+                cx,
+            ))
+            .into_any_element()
+    }
+
+    fn local_button(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        index: isize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        run: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + Clone + 'static,
+    ) -> gpui::Stateful<gpui::Div> {
+        let t = cx.theme().clone();
+        let handle = focus::handle(id, index, window, cx);
+        let key = run.clone();
+        focus::ring(
+            button(label, t.surface, Some(t.border), &t)
+                .id(id)
+                .debug_selector(move || id.to_owned())
+                .role(gpui::Role::Button)
+                .aria_label(label)
+                .cursor_pointer(),
+            &handle,
+            px(12.5),
+            px(2.),
+            cx,
+        )
+        .on_click(cx.listener(move |this, _, window, cx| run(this, window, cx)))
+        .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                key(this, window, cx);
+                cx.stop_propagation();
+            }
+        }))
+    }
+
+    fn render_dialog(
+        &self,
+        dialog: Dialog,
+        site: &Site,
+        detail: &Detail,
+        alpha: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let content = match dialog {
+            Dialog::Share => self.render_share_dialog(site, detail, window, cx),
+            Dialog::ChangeUrl => self.render_url_dialog(site, detail, window, cx),
+            Dialog::Settings => self.render_settings_dialog(site, detail, window, cx),
+        };
+        div()
+            .opacity(alpha.clamp(0.0, 1.0))
+            .mt(px((1.0 - alpha.clamp(0.0, 1.0)) * -6.0))
+            .child(content)
+            .into_any_element()
+    }
+
+    fn render_share_dialog(
+        &self,
+        site: &Site,
+        detail: &Detail,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let t = cx.theme().clone();
+        let close_btn = self.local_button(
+            "site-share-close",
+            "Close",
+            70,
+            window,
+            cx,
+            |this, _, cx| {
+                this.close_dialog(cx);
+            },
+        );
+        let mode_rows: Vec<_> = AccessMode::ALL
+            .into_iter()
+            .enumerate()
+            .map(|(idx, mode)| {
+                let selected = site.sharing.access_mode == mode;
+                let disabled = detail.share_saving;
+                let site_id = detail.id.clone();
+                let site_id_key = detail.id.clone();
+                let handle = focus::handle(mode.id(), 71 + idx as isize, window, cx);
+                focus::ring(
+                    div()
+                        .id(mode.id())
+                        .debug_selector(move || mode.id().to_owned())
+                        .role(gpui::Role::RadioButton)
+                        .aria_label(mode.label())
+                        .cursor_pointer()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .px(px(8.))
+                        .py(px(7.))
+                        .rounded(px(8.))
+                        .bg(if selected {
+                            t.text_alpha_5
+                        } else {
+                            gpui::transparent_black()
+                        })
+                        .hover(|el| el.bg(t.text_alpha_5))
+                        .when(disabled, |el| el.opacity(0.6))
+                        .child(
+                            div()
+                                .size(px(16.))
+                                .rounded_full()
+                                .border_1()
+                                .border_color(if selected { t.accent } else { t.border_strong })
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(selected, |circle| {
+                                    circle.child(div().size(px(8.)).rounded_full().bg(t.accent))
+                                }),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(text(mode.label(), 13.5, 18., 500., t.text))
+                                .when_some(mode.description(), |row, desc| {
+                                    row.child(text(desc, 12.5, 18., 430., t.text_secondary))
+                                }),
+                        ),
+                    &handle,
+                    px(8.),
+                    px(2.),
+                    cx,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if !disabled && site_mode_differs(this, mode) {
+                        this.set_share_saving(true);
+                        cx.emit(Event::SetAccessMode {
+                            site_id: site_id.clone(),
+                            access_mode: mode,
+                        });
+                        cx.notify();
+                    }
+                }))
+                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                    if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                        if !disabled && site_mode_differs(this, mode) {
+                            this.set_share_saving(true);
+                            cx.emit(Event::SetAccessMode {
+                                site_id: site_id_key.clone(),
+                                access_mode: mode,
+                            });
+                            cx.notify();
+                        }
+                        cx.stop_propagation();
+                    }
+                }))
+                .into_any_element()
+            })
+            .collect();
+        let invite_btn = self.local_button(
+            "site-share-invite-send",
+            "Invite",
+            75,
+            window,
+            cx,
+            |this, _, cx| {
+                this.submit_invite(cx);
+            },
+        );
+        let change_url_btn = self.local_button(
+            "site-share-change-url",
+            "Change URL",
+            76,
+            window,
+            cx,
+            |this, _, cx| {
+                this.open_dialog(Dialog::ChangeUrl, cx);
+            },
+        );
+        let copy_label = if detail.copied { "Copied" } else { "Copy link" };
+        let copy_btn = self.local_button(
+            "site-share-copy-link",
+            copy_label,
+            77,
+            window,
+            cx,
+            |this, _, cx| {
+                this.copy_site_link(cx);
+            },
+        );
+        let invite_input = self.fields.as_ref().map(|fields| {
+            div()
+                .id("site-share-invite-input")
+                .debug_selector(|| "site-share-invite-input".into())
+                .flex_1()
+                .min_w_0()
+                .h(px(32.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(t.border_subtle)
+                .bg(t.surface)
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                    if event.keystroke.key.as_str() == "enter" {
+                        this.submit_invite(cx);
+                        cx.stop_propagation();
+                    }
+                }))
+                .child(fields.invite_field.clone())
+        });
+        div()
+            .id("site-share-dialog")
+            .debug_selector(|| "site-share-dialog".into())
+            .role(gpui::Role::Dialog)
+            .w(px(380.))
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .p(px(18.))
+            .rounded(px(14.))
+            .border_1()
+            .border_color(t.border_strong)
+            .bg(t.surface_elevated)
+            .occlude()
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(text("Share site", 17., 22., 600., t.text))
+                            .child(text(
+                                "Choose who can view this site",
+                                13.,
+                                18.,
+                                430.,
+                                t.text_secondary,
+                            )),
+                    )
+                    .child(close_btn),
+            )
+            .child(
+                div()
+                    .role(gpui::Role::RadioGroup)
+                    .flex()
+                    .flex_col()
+                    .gap(px(2.))
+                    .children(mode_rows),
+            )
+            .child(div().h(px(1.)).bg(t.border))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(text("Invite people", 13., 18., 500., t.text_secondary))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .children(invite_input)
+                            .child(if detail.share_saving {
+                                invite_btn.opacity(0.6)
+                            } else {
+                                invite_btn
+                            }),
+                    )
+                    .children(detail.share_invites.iter().map(|invite| {
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px(px(6.))
+                            .child(text(invite.recipient.clone(), 12.5, 18., 500., t.text))
+                            .child(text(invite.role.clone(), 12., 18., 430., t.text_secondary))
+                    })),
+            )
+            .child(div().h(px(1.)).bg(t.border))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .child(text("URL", 13., 18., 500., t.text_secondary))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(8.))
+                            .child(div().flex_1().min_w_0().child(text(
+                                site_address(site),
+                                13.5,
+                                19.,
+                                450.,
+                                t.text,
+                            )))
+                            .child(change_url_btn),
+                    )
+                    .child(div().flex().items_center().child(copy_btn)),
+            )
+            .when_some(detail.share_status.clone(), |d, status| {
+                let color = if status.is_error {
+                    t.text_error
+                } else {
+                    t.text_secondary
+                };
+                d.child(text(status.message, 12.5, 18., 450., color))
+            })
+            .into_any_element()
+    }
+
+    fn render_url_dialog(
+        &self,
+        site: &Site,
+        detail: &Detail,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let t = cx.theme().clone();
+        let can_save = self.can_save_slug();
+        let (dot_color, status_text) = match &detail.url_check {
+            SlugCheck::Idle => (t.text_tertiary, "Enter a site address".to_owned()),
+            SlugCheck::Same => (t.text_tertiary, "Current URL".to_owned()),
+            SlugCheck::Checking(_) => (t.accent, "Checking availability…".to_owned()),
+            SlugCheck::Available(_) => (t.text_success, "Available".to_owned()),
+            SlugCheck::Unavailable { reason, .. } => (t.text_error, reason.clone()),
+            SlugCheck::Invalid { reason, .. } => (t.text_error, reason.clone()),
+            SlugCheck::Failed { error, .. } => (t.text_error, error.clone()),
+        };
+        let close_btn =
+            self.local_button("site-url-close", "Close", 80, window, cx, |this, _, cx| {
+                this.close_dialog(cx);
+            });
+        let check_btn =
+            self.local_button("site-url-check", "Check", 81, window, cx, |this, _, cx| {
+                this.check_slug_now(cx);
+            });
+        let cancel_btn = self.local_button(
+            "site-url-cancel",
+            "Cancel",
+            82,
+            window,
+            cx,
+            |this, _, cx| {
+                this.close_dialog(cx);
+            },
+        );
+        let save_btn = self.local_button(
+            "site-url-save",
+            if detail.url_saving {
+                "Saving…"
+            } else {
+                "Save URL"
+            },
+            83,
+            window,
+            cx,
+            |this, _, cx| {
+                this.save_slug(cx);
+            },
+        );
+        let slug_input = self.fields.as_ref().map(|fields| {
+            div()
+                .id("site-url-input")
+                .debug_selector(|| "site-url-input".into())
+                .flex_1()
+                .min_w_0()
+                .h(px(34.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(t.accent)
+                .bg(t.surface)
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                    if event.keystroke.key.as_str() == "enter" {
+                        if this.can_save_slug() {
+                            this.save_slug(cx);
+                        } else {
+                            this.check_slug_now(cx);
+                        }
+                        cx.stop_propagation();
+                    }
+                }))
+                .child(fields.slug_field.clone())
+        });
+        div()
+            .id("site-url-dialog")
+            .debug_selector(|| "site-url-dialog".into())
+            .role(gpui::Role::Dialog)
+            .w(px(360.))
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .p(px(18.))
+            .rounded(px(14.))
+            .border_1()
+            .border_color(t.border_strong)
+            .bg(t.surface_elevated)
+            .occlude()
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(text("Change URL", 17., 22., 600., t.text))
+                            .child(text(site_address(site), 13., 18., 430., t.text_secondary)),
+                    )
+                    .child(close_btn),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .children(slug_input)
+                    .child(check_btn),
+            )
+            .child(
+                div()
+                    .id("site-url-status")
+                    .debug_selector(|| "site-url-status".into())
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(div().size(px(8.)).rounded_full().bg(dot_color))
+                    .child(text(status_text, 13., 18., 450., dot_color)),
+            )
+            .when_some(detail.url_error.clone(), |d, error| {
+                d.child(text(error, 12.5, 18., 450., t.text_error))
+            })
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(8.))
+                    .pt(px(4.))
+                    .child(cancel_btn)
+                    .child(if can_save {
+                        save_btn
+                    } else {
+                        save_btn.opacity(0.45)
+                    }),
+            )
+            .into_any_element()
+    }
+
+    fn render_settings_dialog(
+        &self,
+        site: &Site,
+        detail: &Detail,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let t = cx.theme().clone();
+        let close_btn = self.local_button(
+            "site-settings-close",
+            "Close",
+            90,
+            window,
+            cx,
+            |this, _, cx| {
+                this.close_dialog(cx);
+            },
+        );
+        let save_name_btn = self.local_button(
+            "site-settings-save-name",
+            if detail.settings_saving {
+                "Saving…"
+            } else {
+                "Save"
+            },
+            91,
+            window,
+            cx,
+            |this, _, cx| {
+                this.save_title(cx);
+            },
+        );
+        let change_url_btn = self.local_button(
+            "site-settings-change-url",
+            "Change URL",
+            92,
+            window,
+            cx,
+            |this, _, cx| {
+                this.open_dialog(Dialog::ChangeUrl, cx);
+            },
+        );
+        let share_btn = self.local_button(
+            "site-settings-open-share",
+            "Share",
+            93,
+            window,
+            cx,
+            |this, _, cx| {
+                this.open_dialog(Dialog::Share, cx);
+            },
+        );
+        let analytics_handle = focus::handle("site-analytics-toggle", 94, window, cx);
+        let analytics_switch = focus::ring(
+            div()
+                .id("site-analytics-toggle")
+                .debug_selector(|| "site-analytics-toggle".into())
+                .role(gpui::Role::Switch)
+                .aria_label("Analytics")
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(text(
+                    if site.analytics_enabled { "On" } else { "Off" },
+                    13.,
+                    18.,
+                    450.,
+                    t.text_secondary,
+                ))
+                .child(switch(
+                    "site-analytics-switch",
+                    site.analytics_enabled,
+                    detail.settings_saving,
+                    &t,
+                )),
+            &analytics_handle,
+            px(8.),
+            px(2.),
+            cx,
+        )
+        .on_click(cx.listener(|this, _, _, cx| this.toggle_analytics(cx)))
+        .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                this.toggle_analytics(cx);
+                cx.stop_propagation();
+            }
+        }));
+        let name_input = self.fields.as_ref().map(|fields| {
+            div()
+                .id("site-settings-name-input")
+                .debug_selector(|| "site-settings-name-input".into())
+                .flex_1()
+                .min_w_0()
+                .h(px(32.))
+                .px(px(10.))
+                .flex()
+                .items_center()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(t.border_subtle)
+                .bg(t.surface)
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                    if event.keystroke.key.as_str() == "enter" {
+                        this.save_title(cx);
+                        cx.stop_propagation();
+                    }
+                }))
+                .child(fields.name_field.clone())
+        });
+        div()
+            .id("site-settings-dialog")
+            .debug_selector(|| "site-settings-dialog".into())
+            .role(gpui::Role::Dialog)
+            .w(px(380.))
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .p(px(18.))
+            .rounded(px(14.))
+            .border_1()
+            .border_color(t.border_strong)
+            .bg(t.surface_elevated)
+            .occlude()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(text("Site settings", 17., 22., 600., t.text))
+                    .child(close_btn),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(text("Name", 13., 18., 500., t.text_secondary))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .children(name_input)
+                            .child(if detail.settings_saving {
+                                save_name_btn.opacity(0.6)
+                            } else {
+                                save_name_btn
+                            }),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .min_w_0()
+                            .child(text("URL", 13., 18., 500., t.text_secondary))
+                            .child(text(site_address(site), 13.5, 19., 450., t.text)),
+                    )
+                    .child(change_url_btn),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(text("Access", 13., 18., 500., t.text_secondary))
+                            .child(text(
+                                site.sharing.access_mode.label(),
+                                13.5,
+                                19.,
+                                450.,
+                                t.text,
+                            )),
+                    )
+                    .child(share_btn),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(text("Analytics", 13., 18., 500., t.text_secondary))
+                    .child(analytics_switch),
+            )
+            .when_some(detail.settings_status.clone(), |d, status| {
+                let color = if status.is_error {
+                    t.text_error
+                } else {
+                    t.text_secondary
+                };
+                d.child(text(status.message, 12.5, 18., 450., color))
+            })
             .into_any_element()
     }
 
@@ -1508,6 +3151,7 @@ impl Page {
                 );
 
                 div()
+                    .relative()
                     .flex()
                     .flex_col()
                     .child(self.site_details(site, cx))
@@ -1528,6 +3172,107 @@ impl Page {
             .child(header)
             .child(body)
             .into_any_element()
+    }
+
+    fn render_dialog_layer(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let detail = self.detail.as_ref()?;
+        let Load::Ready(site) = &detail.load else {
+            return None;
+        };
+        let is_reduced = reduced(cx);
+        let dialog_anim = window.use_keyed_state("site-dialog-anim", cx, |_, cx| {
+            (
+                cx.background_executor().now(),
+                0u64,
+                HoverFade::settled(0.0),
+                HoverFade::settled(0.0),
+            )
+        });
+        let dialog_now = {
+            let epoch = dialog_anim.read(cx).0;
+            cx.background_executor().now() - epoch
+        };
+        if dialog_anim.read(cx).1 != detail.dialog_transition {
+            let has_active = detail.active_dialog.is_some();
+            let has_leaving = detail.leaving_dialog.is_some();
+            dialog_anim.update(cx, |(_, seen, enter, exit), _| {
+                *seen = detail.dialog_transition;
+                if is_reduced {
+                    *enter = HoverFade::settled(if has_active { 1.0 } else { 0.0 });
+                    *exit = HoverFade::settled(0.0);
+                } else {
+                    *enter = HoverFade::settled(0.0);
+                    if has_active {
+                        enter.transition(1.0, dialog_now, MODERATE, EASE_ENTER_SNAPPY);
+                    }
+                    *exit = HoverFade::settled(if has_leaving { 1.0 } else { 0.0 });
+                    if has_leaving {
+                        exit.transition(0.0, dialog_now, BASIC, EASE_EXIT_SNAPPY);
+                    }
+                }
+            });
+        }
+        let (dialog_enter_alpha, dialog_exit_alpha, dialog_animating) = {
+            let (_, _, enter, exit) = dialog_anim.read(cx);
+            (
+                enter.value(dialog_now),
+                exit.value(dialog_now),
+                enter.is_animating(dialog_now) || exit.is_animating(dialog_now),
+            )
+        };
+        if dialog_animating {
+            window.request_animation_frame();
+        }
+        let t = cx.theme().clone();
+        let show_leaving_dialog = detail
+            .leaving_dialog
+            .filter(|_| dialog_exit_alpha > 0.01 && !is_reduced);
+        let active_dialog_el = detail.active_dialog.map(|dialog| {
+            self.render_dialog(dialog, site, detail, dialog_enter_alpha, window, cx)
+        });
+        let leaving_dialog_el = show_leaving_dialog.map(|dialog| {
+            div().absolute().child(self.render_dialog(
+                dialog,
+                site,
+                detail,
+                dialog_exit_alpha,
+                window,
+                cx,
+            ))
+        });
+        let backdrop_alpha = if detail.active_dialog.is_some() {
+            dialog_enter_alpha
+        } else {
+            dialog_exit_alpha
+        };
+        (active_dialog_el.is_some() || leaving_dialog_el.is_some()).then(|| {
+            div()
+                .id("site-dialog-backdrop")
+                .debug_selector(|| "site-dialog-backdrop".into())
+                .absolute()
+                .inset_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(t.dialog_overlay.opacity(backdrop_alpha.clamp(0.0, 1.0)))
+                .on_click(cx.listener(|this, _, _, cx| this.close_dialog(cx)))
+                .child(
+                    div()
+                        .id("site-dialog-shell")
+                        .relative()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .children(leaving_dialog_el)
+                        .children(active_dialog_el),
+                )
+                .into_any_element()
+        })
     }
 }
 
@@ -1564,14 +3309,27 @@ impl Render for Page {
                 .pb(px(24.))
                 .child(text("Sites", 28., 36., 600., t.text))
         });
+        let dialog_layer = self.render_dialog_layer(window, cx);
         div()
             .id("sites-page")
+            .relative()
             .size_full()
             .flex()
             .flex_col()
             .pt(px(30.))
             .px(px(30.))
             .bg(t.surface)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key.as_str() == "escape"
+                    && this
+                        .detail
+                        .as_ref()
+                        .is_some_and(|detail| detail.active_dialog.is_some())
+                {
+                    this.close_dialog(cx);
+                    cx.stop_propagation();
+                }
+            }))
             .children(title)
             .child(
                 div()
@@ -1582,7 +3340,14 @@ impl Render for Page {
                     .pb(px(30.))
                     .child(body),
             )
+            .children(dialog_layer)
     }
+}
+
+fn site_mode_differs(page: &Page, mode: AccessMode) -> bool {
+    page.detail.as_ref().is_some_and(
+        |detail| matches!(&detail.load, Load::Ready(site) if site.sharing.access_mode != mode),
+    )
 }
 
 /// The original's `$n` last-edit label: `{m}m ago`, `{h}h ago`, `Yesterday`, else `Oct 15`.
@@ -1783,5 +3548,165 @@ mod tests {
                 "/websites/site%2B1%26a%23b%252/database/tables?limit=10&cursor=c%2B2%26x%23y%25z"
             )
         );
+        assert_eq!(
+            page.sharing_url().as_deref(),
+            Some("/websites/site%2B1%26a%23b%252/sharing")
+        );
+        assert_eq!(
+            page.sharing_invites_url().as_deref(),
+            Some("/websites/site%2B1%26a%23b%252/sharing/invites")
+        );
+        assert_eq!(
+            page.slug_availability_url("my+site&x=1").as_deref(),
+            Some("/websites/site%2B1%26a%23b%252/slug/availability?slug=my%2Bsite%26x%3D1")
+        );
+        assert_eq!(
+            page.slug_url().as_deref(),
+            Some("/websites/site%2B1%26a%23b%252/slug")
+        );
+        assert_eq!(
+            page.settings_url().as_deref(),
+            Some("/websites/site%2B1%26a%23b%252/settings")
+        );
+    }
+
+    #[test]
+    fn access_mode_parses_wire_names_and_aliases() {
+        for (raw, expected) in [
+            ("private", AccessMode::Private),
+            ("invited", AccessMode::Private),
+            ("workspace", AccessMode::Workspace),
+            ("internet", AccessMode::Internet),
+            ("public", AccessMode::Internet),
+        ] {
+            let parsed: AccessMode = serde_json::from_value(json!(raw)).unwrap();
+            assert_eq!(parsed, expected);
+        }
+        for mode in AccessMode::ALL {
+            let wire = serde_json::to_value(mode).unwrap();
+            assert_eq!(wire, json!(mode.as_wire()));
+            let round: AccessMode = serde_json::from_value(wire).unwrap();
+            assert_eq!(round, mode);
+        }
+    }
+
+    #[test]
+    fn slug_normalize_and_validate_enforce_invariants_across_seeded_cases() {
+        assert_eq!(
+            normalize_slug("  HTTPS://My-Site.ChatGPT.Site/path "),
+            "my-site"
+        );
+        assert_eq!(normalize_slug("http://demo-1.example.invalid/"), "demo-1");
+        assert!(validate_slug("abc").is_ok());
+        assert!(validate_slug("ab").is_err());
+        assert!(validate_slug(&"a".repeat(63)).is_ok());
+        assert!(validate_slug(&"a".repeat(64)).is_err());
+        assert!(validate_slug("-abc").is_err());
+        assert!(validate_slug("abc-").is_err());
+        assert!(validate_slug("ab_c").is_err());
+
+        let alphabet: &[u8] =
+            b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_/. :";
+        let mut seed: u64 = 0x5eed_9830_c0de_1234;
+        for _ in 0..512 {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let len = ((seed >> 32) % 72) as usize;
+            let mut raw = String::with_capacity(len + 24);
+            if seed & 1 == 0 {
+                raw.push_str("https://");
+            }
+            for _ in 0..len {
+                seed = seed
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                let idx = ((seed >> 40) as usize) % alphabet.len();
+                raw.push(alphabet[idx] as char);
+            }
+            if seed & 2 == 0 {
+                raw.push_str(".chatgpt.site/sub");
+            }
+            let once = normalize_slug(&raw);
+            let twice = normalize_slug(&once);
+            assert_eq!(once, twice, "normalize_slug must be idempotent for {raw:?}");
+            if validate_slug(&once).is_ok() {
+                assert!((3..=63).contains(&once.len()), "{once:?}");
+                assert!(!once.starts_with('-') && !once.ends_with('-'), "{once:?}");
+                assert!(
+                    once.bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
+                    "{once:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn slug_save_gate_and_stale_check_guard_hold_across_all_transitions() {
+        let clock = Clock {
+            utc_offset: 0,
+            pinned_now: Some(1_792_180_800),
+            elapsed_since: None,
+        };
+        let mut page = Page::detail(clock, "s1".into());
+        page.set_body(Ok(json!({
+            "id": "s1",
+            "title": "Launch page",
+            "slug": "launch",
+            "live_url": "https://launch.example.invalid",
+            "updated_at": "2026-10-15T23:00:00Z"
+        })));
+        assert!(!page.can_save_slug());
+
+        let (_, g1, s1) = page.set_slug_input("alpha").unwrap();
+        assert!(!page.can_save_slug());
+        let (_, g2, s2) = page.set_slug_input("bravo").unwrap();
+        page.set_slug_check(g2, s2.clone(), Ok((true, None)));
+        assert!(page.can_save_slug());
+        assert_eq!(
+            page.confirmed_slug_to_save(),
+            Some(("s1".into(), "bravo".into()))
+        );
+
+        page.set_slug_check(g1, s1, Ok((false, Some("Taken".into()))));
+        assert!(page.can_save_slug());
+
+        let (_, g3, s3) = page.set_slug_input("charlie").unwrap();
+        assert!(!page.can_save_slug());
+        page.set_slug_check(g3, s3, Ok((false, Some("Already taken".into()))));
+        assert!(!page.can_save_slug());
+        assert!(page.confirmed_slug_to_save().is_none());
+
+        assert!(page.set_slug_input("launch").is_none());
+        assert!(!page.can_save_slug());
+    }
+
+    #[test]
+    fn invite_recipient_validation_and_live_url_update_handle_edge_cases() {
+        assert_eq!(
+            validate_invite_recipient("  maya@example.com ").unwrap(),
+            "maya@example.com"
+        );
+        assert_eq!(
+            validate_invite_recipient("Alex Rivera").unwrap(),
+            "Alex Rivera"
+        );
+        assert!(validate_invite_recipient("   ").is_err());
+        assert!(validate_invite_recipient("bad@").is_err());
+        assert!(validate_invite_recipient("@example.com").is_err());
+        assert!(validate_invite_recipient("a@b").is_err());
+        assert!(validate_invite_recipient("a@b@c.com").is_err());
+        assert!(validate_invite_recipient("a b@example.com").is_err());
+        assert_eq!(
+            updated_slug_live_url(
+                Some("https://launch.example.invalid/home"),
+                "launch",
+                "my-portfolio"
+            )
+            .as_deref(),
+            Some("https://my-portfolio.example.invalid/home")
+        );
+        assert_eq!(updated_slug_live_url(None, "launch", "my-portfolio"), None);
     }
 }
