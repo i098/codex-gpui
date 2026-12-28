@@ -654,6 +654,7 @@ pub struct Root {
     sidebar_scope: Option<Option<destinations::Scope>>,
     sidebar_save: Option<Task<()>>,
     unread_destinations: Option<Arc<[SharedString]>>,
+    mcp_destinations: Arc<[ui::McpDestination]>,
     /// The MCP catalog lists the `codex_security_cloud` destination.
     security_cloud: bool,
     picking_project: bool,
@@ -1249,6 +1250,7 @@ impl Root {
             sidebar_scope: None,
             sidebar_save: None,
             unread_destinations: None,
+            mcp_destinations: Arc::from([]),
             security_cloud: false,
             picking_project: false,
             automation_updates: HashMap::new(),
@@ -10342,9 +10344,13 @@ impl Render for Root {
             );
         let root = routes::actions(archived_chats::actions(root, cx), cx);
         let root = profile_menu::actions(root, cx);
-        let root = root.on_action(cx.listener(|this, action: &ui::EditSidebar, _, cx| {
-            this.edit_sidebar(action.0.clone(), cx);
-        }));
+        let root = root
+            .on_action(cx.listener(|this, action: &ui::EditSidebar, _, cx| {
+                this.edit_sidebar(action.0.clone(), cx);
+            }))
+            .on_action(cx.listener(|this, action: &ui::OpenMcpDestination, _, cx| {
+                this.open_mcp_destination(action.0.clone(), cx);
+            }));
         let root = hotkey::actions(root, self.popout.is_some(), cx);
         let root = features::actions(root, self, cx)
             .on_action(cx.listener(|this, _: &ForceReloadSkills, _, cx| this.refresh_skills(cx)))

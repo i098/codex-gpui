@@ -125,6 +125,8 @@ pub(crate) fn edit_customization(atoms: &mut Value, params: &Value) -> Result<Va
 #[serde(rename_all = "camelCase")]
 struct CachedEntrypoint {
     tool_name: String,
+    #[serde(default)]
+    title: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -233,6 +235,11 @@ struct Destination {
     id: SharedString,
     legacy_id: Option<SharedString>,
     visible_by_default: bool,
+    label: SharedString,
+    server: SharedString,
+    tool: SharedString,
+    resource_uri: SharedString,
+    is_mcp: bool,
 }
 
 fn resource_uri(meta: &Value) -> Option<&str> {
@@ -272,10 +279,27 @@ fn connector_action(meta: &Value) -> Option<(&str, &str)> {
     .then_some((connector, action))
 }
 
-fn destination(server: &str, tool: &Value) -> Option<Destination> {
+fn destination_label(
+    server: &str,
+    name: &str,
+    tool: &Value,
+    cached_title: Option<&str>,
+) -> SharedString {
+    cached_title
+        .or_else(|| tool["title"].as_str())
+        .or_else(|| tool["_meta"]["connector_name"].as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(if name.is_empty() { server } else { name })
+        .to_owned()
+        .into()
+}
+
+fn destination(server: &str, tool: &Value, cached_title: Option<&str>) -> Option<Destination> {
     let name = tool["name"].as_str()?;
     let meta = &tool["_meta"];
-    if !resource_uri(meta)?.starts_with("ui://")
+    let uri = resource_uri(meta)?;
+    if !uri.starts_with("ui://")
         || !meta["openai/ui"]["entrypoints"]
             .as_array()?
             .iter()
@@ -311,6 +335,11 @@ fn destination(server: &str, tool: &Value) -> Option<Destination> {
             .then(|| destination_id(connector, name)),
         id: destination_id(canonical_connector, action),
         visible_by_default: server == "code-review",
+        label: destination_label(server, name, tool, cached_title),
+        server: server.to_owned().into(),
+        tool: name.to_owned().into(),
+        resource_uri: uri.to_owned().into(),
+        is_mcp: true,
     })
 }
 
@@ -326,11 +355,11 @@ fn destination_id(connector: &str, action: &str) -> SharedString {
 
 fn append_cached(destinations: &mut Vec<Destination>, server: &CachedServer) {
     for tool in &server.tools {
-        if server
+        if let Some(entry) = server
             .entrypoints
             .iter()
-            .any(|entry| tool["name"] == entry.tool_name)
-            && let Some(destination) = destination(&server.server, tool)
+            .find(|entry| tool["name"] == entry.tool_name)
+            && let Some(destination) = destination(&server.server, tool, entry.title.as_deref())
         {
             destinations.push(destination);
         }
@@ -357,7 +386,7 @@ fn append_server(
         server
             .tools
             .values()
-            .filter_map(|tool| destination(&server.name, tool)),
+            .filter_map(|tool| destination(&server.name, tool, None)),
     );
 }
 
@@ -369,6 +398,11 @@ fn eligible(catalog: Option<&Catalog>, cached: Option<&[CachedServer]>) -> Vec<D
             id: entry.id.into(),
             legacy_id: None,
             visible_by_default: entry.pinned_by_default,
+            label: entry.label.into(),
+            server: SharedString::default(),
+            tool: SharedString::default(),
+            resource_uri: SharedString::default(),
+            is_mcp: false,
         })
         .collect();
     if let Some(catalog) = catalog {
@@ -425,6 +459,63 @@ fn pinned(
     pins
 }
 
+fn mcp_destinations(
+    destinations: &[Destination],
+    persisted: &Persisted,
+) -> Arc<[ui::McpDestination]> {
+    let pins = pinned(destinations, &persisted.layout.pin_overrides);
+    destinations
+        .iter()
+        .filter(|destination| {
+            destination.is_mcp
+                && !pins.contains(&destination.id)
+                && destination.id != ui::SECURITY_CLOUD_DESTINATION
+        })
+        .map(|destination| ui::McpDestination {
+            id: destination.id.clone(),
+            label: destination.label.clone(),
+            server: destination.server.clone(),
+            tool: destination.tool.clone(),
+            resource_uri: destination.resource_uri.clone(),
+            unread: !persisted.seen.contains(destination.id.as_ref()),
+        })
+        .collect()
+}
+
+pub(crate) fn mark_destination_seen(atoms: &mut Value, params: &Value) -> Result<()> {
+    let scope: Option<Scope> = serde_json::from_value(params["scope"].clone())?;
+    let id = params["id"]
+        .as_str()
+        .context("missing destination id")?
+        .to_owned();
+    let account = scope
+        .as_ref()
+        .map_or("anonymous", |scope| scope.account.as_str());
+    if atoms.is_null() {
+        *atoms = json!({});
+    }
+    ensure!(
+        atoms.is_object(),
+        "persisted navigation state is not an object"
+    );
+    let seen = &mut atoms[SEEN];
+    if seen.is_null() {
+        *seen = json!({});
+    }
+    ensure!(seen.is_object(), "seen-destination state is not an object");
+    let entries = &mut seen[account];
+    if entries.is_null() {
+        *entries = json!([]);
+    }
+    let list = entries
+        .as_array_mut()
+        .context("account seen-destination state is not an array")?;
+    if !list.iter().any(|entry| entry.as_str() == Some(&id)) {
+        list.push(Value::String(id));
+    }
+    Ok(())
+}
+
 fn unread(destinations: Vec<Destination>, persisted: &Persisted) -> Arc<[SharedString]> {
     let pins = pinned(&destinations, &persisted.layout.pin_overrides);
     destinations
@@ -464,6 +555,69 @@ impl Root {
         }
     }
 
+    pub fn set_mcp_destinations(
+        &mut self,
+        destinations: Arc<[ui::McpDestination]>,
+        cx: &mut Context<Self>,
+    ) {
+        self.mcp_destinations = destinations.clone();
+        for shell in std::iter::once(&self.shell).chain(self.page.iter()) {
+            shell.update(cx, |shell, cx| {
+                shell.mcp_destinations = destinations.clone();
+                cx.notify();
+            });
+        }
+    }
+
+    pub(crate) fn open_mcp_destination(
+        &mut self,
+        destination: ui::McpDestination,
+        cx: &mut Context<Self>,
+    ) {
+        let updated: Arc<[ui::McpDestination]> = self
+            .mcp_destinations
+            .iter()
+            .map(|entry| {
+                if entry.id == destination.id {
+                    ui::McpDestination {
+                        unread: false,
+                        ..entry.clone()
+                    }
+                } else {
+                    entry.clone()
+                }
+            })
+            .collect();
+        self.set_mcp_destinations(updated, cx);
+        if let Some(unread) = self.unread_destinations.clone() {
+            let remaining: Arc<[SharedString]> = unread
+                .iter()
+                .filter(|id| id.as_ref() != destination.id.as_ref())
+                .cloned()
+                .collect();
+            self.set_unread_destinations(Some(remaining), cx);
+        }
+        if let Some(expected_scope) = self.sidebar_scope.clone() {
+            let host = self.host.clone();
+            let id = destination.id.to_string();
+            cx.background_spawn(async move {
+                if scope(host.identity()).ok() != Some(expected_scope.clone()) {
+                    return;
+                }
+                let request = Request::post(
+                    "sidebar-more-menu-mark-seen",
+                    Some(json!({"scope": expected_scope, "id": id})),
+                );
+                let _ = host.fetch(&request);
+            })
+            .detach();
+        }
+        self.toast(
+            ui::toast::Toast::info(format!("Opened {}", destination.label)),
+            cx,
+        );
+    }
+
     fn set_sidebar_layout(&mut self, layout: Arc<SidebarLayout>, cx: &mut Context<Self>) {
         self.sidebar_layout = layout.clone();
         for shell in std::iter::once(&self.shell).chain(self.page.iter()) {
@@ -478,6 +632,7 @@ impl Root {
         self.sidebar_scope = None;
         self.sidebar_save = None;
         self.set_sidebar_layout(Arc::default(), cx);
+        self.set_mcp_destinations(Arc::from([]), cx);
         self.set_security_cloud(false, cx);
     }
 
@@ -578,16 +733,22 @@ impl Root {
                 let security_cloud = destinations
                     .iter()
                     .any(|destination| destination.id == ui::SECURITY_CLOUD_DESTINATION);
+                let mcp = if catalog.is_some() || persisted.cached.is_some() {
+                    mcp_destinations(&destinations, &persisted)
+                } else {
+                    Arc::from([])
+                };
                 let unread = (catalog.is_some() || persisted.cached.is_some())
                     .then(|| unread(destinations, &persisted));
-                Ok((unread, security_cloud))
+                Ok((unread, mcp, security_cloud))
             }
             .await;
             this.update(cx, |this, cx| {
                 this.destination_load = None;
                 match result {
-                    Ok((unread, security_cloud)) => {
+                    Ok((unread, mcp, security_cloud)) => {
                         this.set_unread_destinations(unread, cx);
+                        this.set_mcp_destinations(mcp, cx);
                         this.set_security_cloud(security_cloud, cx);
                     }
                     Err(error) => {
@@ -658,7 +819,7 @@ mod tests {
         let mut tool = tool("notes.open");
         tool["_meta"]["connector_id"] = json!("connector_notes");
         tool["_meta"]["_codex_apps"] = json!({"resource_uri": "/connector_notes/link_a/open"});
-        let destination = destination("codex_apps", &tool).unwrap();
+        let destination = destination("codex_apps", &tool, None).unwrap();
         let canonical = "mcp:[\"mcp-global\",\"connector_notes\",\"open\",\"global\"]";
         let legacy = "mcp:[\"mcp-global\",\"connector_notes\",\"notes.open\",\"global\"]";
         assert_eq!(destination.id.as_ref(), canonical);
@@ -693,21 +854,27 @@ mod tests {
             .iter()
             .find(|server| server["name"] == "codex_apps")
             .unwrap()["tools"]["codex_security_cloud.open_defense_factory"];
-        let destination = destination("codex_apps", tool).unwrap();
+        let destination = destination("codex_apps", tool, None).unwrap();
         assert_eq!(destination.id, security_cloud_id());
     }
 
     #[test]
     fn seen_destinations_do_not_light_explore() {
         let mut state = empty_state();
-        let entry = destination("notes", &tool("open")).unwrap();
+        let entry = destination("notes", &tool("open"), None).unwrap();
         let id = entry.id.clone();
         assert_eq!(
             unread(vec![entry], &state).as_ref(),
             std::slice::from_ref(&id)
         );
         state.seen.insert(id.to_string());
-        assert!(unread(vec![destination("notes", &tool("open")).unwrap()], &state).is_empty());
+        assert!(
+            unread(
+                vec![destination("notes", &tool("open"), None).unwrap()],
+                &state
+            )
+            .is_empty()
+        );
     }
 
     struct ScopedHost {
@@ -803,23 +970,23 @@ mod tests {
     fn only_valid_global_ui_tools_become_destinations() {
         let mut candidate = tool("open");
         candidate["_meta"]["openai/ui"]["entrypoints"] = json!([{"type": "thread"}]);
-        assert!(destination("notes", &candidate).is_none());
+        assert!(destination("notes", &candidate, None).is_none());
         candidate["_meta"]["openai/ui"]["entrypoints"] = json!([{"type": "global"}]);
         candidate["_meta"]["ui"]["resourceUri"] = json!("https://example.com/app");
-        assert!(destination("notes", &candidate).is_none());
+        assert!(destination("notes", &candidate, None).is_none());
         candidate["_meta"]["ui"]["resourceUri"] = Value::Null;
         candidate["_meta"]["openai/outputTemplate"] = json!("ui://notes/app");
-        assert!(destination("notes", &candidate).is_none());
+        assert!(destination("notes", &candidate, None).is_none());
         candidate["_meta"]["ui"]
             .as_object_mut()
             .unwrap()
             .remove("resourceUri");
         assert_eq!(
-            destination("notes", &candidate).unwrap().id.as_ref(),
+            destination("notes", &candidate, None).unwrap().id.as_ref(),
             "mcp:[\"mcp-global\",\"notes\",\"open\",\"global\"]"
         );
         candidate["_meta"]["ui"] = json!(42);
-        assert!(destination("notes", &candidate).is_none());
+        assert!(destination("notes", &candidate, None).is_none());
     }
 
     #[test]
@@ -866,6 +1033,11 @@ mod tests {
                 id: format!("destination-{index}").into(),
                 legacy_id: None,
                 visible_by_default: true,
+                label: format!("Destination {index}").into(),
+                server: SharedString::default(),
+                tool: SharedString::default(),
+                resource_uri: SharedString::default(),
+                is_mcp: false,
             })
             .collect();
         let overrides = HashMap::from([
@@ -881,14 +1053,14 @@ mod tests {
 
     #[test]
     fn native_routes_do_not_create_duplicate_unseen_mcp_destinations() {
-        assert!(destination("code-review", &tool("pull_requests.open")).is_none());
+        assert!(destination("code-review", &tool("pull_requests.open"), None).is_none());
         let mut connector = tool("review.pull_requests.open");
         connector["_meta"]["connector_id"] = json!("connector_openai_code_review");
         connector["_meta"]["_codex_apps"] = json!({
             "resource_uri": "/connector_openai_code_review/link/pull_requests.open"
         });
-        assert!(destination("codex_apps", &connector).is_none());
-        assert!(destination("notes", &tool("open")).is_some());
+        assert!(destination("codex_apps", &connector, None).is_none());
+        assert!(destination("notes", &tool("open"), None).is_some());
     }
 
     #[test]
@@ -917,7 +1089,7 @@ mod tests {
                 true,
             )?;
             Ok(unread(
-                vec![destination("notes", &tool("open")).unwrap()],
+                vec![destination("notes", &tool("open"), None).unwrap()],
                 &state,
             ))
         };
@@ -945,5 +1117,84 @@ mod tests {
             &[SharedString::from(id)]
         );
         Ok(())
+    }
+
+    #[test]
+    fn mcp_destinations_list_unpinned_items_with_labels_and_unread_state() {
+        let mut linear = tool("open");
+        linear["title"] = json!("Linear");
+        let mut notion = tool("open");
+        notion["_meta"]["connector_id"] = json!("notion");
+        notion["_meta"]["connector_name"] = json!("Notion");
+        let mut pinned_tool = tool("open");
+        pinned_tool["title"] = json!("GitHub");
+
+        let destinations = vec![
+            destination("linear", &linear, None).unwrap(),
+            destination("codex_apps", &notion, None).unwrap(),
+            destination("github", &pinned_tool, None).unwrap(),
+        ];
+        let mut seen = HashSet::new();
+        seen.insert("mcp:[\"mcp-global\",\"notion\",\"open\",\"global\"]".into());
+        let mut pin_overrides = HashMap::new();
+        pin_overrides.insert(
+            "mcp:[\"mcp-global\",\"github\",\"open\",\"global\"]".into(),
+            true,
+        );
+        let state = Persisted {
+            scope: None,
+            layout: Arc::new(SidebarLayout {
+                pin_overrides,
+                ..SidebarLayout::default()
+            }),
+            seen,
+            cached: None,
+        };
+
+        let listed = mcp_destinations(&destinations, &state);
+        assert_eq!(listed.len(), 2);
+        assert_eq!(listed[0].label.as_ref(), "Linear");
+        assert!(listed[0].unread);
+        assert_eq!(listed[1].label.as_ref(), "Notion");
+        assert!(!listed[1].unread);
+    }
+
+    #[test]
+    fn mark_destination_seen_persists_once_per_account() -> Result<()> {
+        let scope = Scope {
+            account: "account-a".into(),
+            user: "user-a".into(),
+        };
+        let id = "mcp:[\"mcp-global\",\"linear\",\"open\",\"global\"]";
+        let mut atoms = json!({});
+        let params = json!({"scope": scope, "id": id});
+        mark_destination_seen(&mut atoms, &params)?;
+        mark_destination_seen(&mut atoms, &params)?;
+        assert_eq!(atoms[SEEN]["account-a"], json!([id]));
+        assert!(atoms[SEEN]["account-b"].is_null());
+        Ok(())
+    }
+
+    #[test]
+    fn destination_label_follows_title_priority() {
+        let mut item = tool("open");
+        assert_eq!(
+            destination_label("linear", "open", &item, None).as_ref(),
+            "open"
+        );
+        item["_meta"]["connector_name"] = json!("Linear Connector");
+        assert_eq!(
+            destination_label("linear", "open", &item, None).as_ref(),
+            "Linear Connector"
+        );
+        item["title"] = json!("Linear");
+        assert_eq!(
+            destination_label("linear", "open", &item, None).as_ref(),
+            "Linear"
+        );
+        assert_eq!(
+            destination_label("linear", "open", &item, Some("Linear Cached")).as_ref(),
+            "Linear Cached"
+        );
     }
 }
