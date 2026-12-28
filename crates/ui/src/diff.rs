@@ -4413,6 +4413,7 @@ fn hunk(
             bar,
             panel.comment_gutter(location.0, side, number, cx),
         )
+        .debug_selector(move || format!("diff-line-{}-{number}", side.marker()))
         .cursor_pointer()
         .group("diff-comment-line")
         .on_mouse_down(

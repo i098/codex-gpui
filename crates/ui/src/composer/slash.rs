@@ -1363,6 +1363,7 @@ impl Composer {
             });
         div()
             .id(("suggestion", index))
+            .debug_selector(move || format!("slash-row-{selected}"))
             .flex_none()
             .h(px(28.5625))
             .px(px(8.))
@@ -1478,6 +1479,7 @@ impl Composer {
                 .child(
                     div()
                         .id("slash-menu")
+                        .debug_selector(|| "slash-menu".into())
                         .occlude()
                         .p(px(4.))
                         .border_1()

@@ -12,7 +12,7 @@ fn suggestion_hover_matches_original() -> Result<()> {
     let recording: Value =
         serde_json::from_str(include_str!("../../../refs/interactions/s035.json"))?;
     let reference = image::load_from_memory(include_bytes!(
-        "../../../refs/automations/dark@1280x832.png"
+        "../../../refs-26.1029/automations/dark@1280x832.png"
     ))?
     .into_rgba8();
     let mut cx = HeadlessAppContext::with_platform(
@@ -79,8 +79,8 @@ fn suggestion_hover_matches_original() -> Result<()> {
                 ((x * scale) as u32..((x + w) * scale) as u32).map(move |px| (px, py))
             })
         };
-        // 26.1029 (26177af43) shows emoji cards: the recording's colors are the older icon's, so
-        // the icon keeps the three commonest colors of refs/automations besides the card fill.
+        // The 26.1029 macOS capture holds Apple Color Emoji's colors; the 26.1120 capture came
+        // from Linux with Noto Color Emoji, whose flat colors a Mac never draws.
         let mut counts = std::collections::HashMap::<[u8; 3], usize>::new();
         for (px, py) in bounds(&reference) {
             let [r, g, b, _] = reference.get_pixel(px, py).0;

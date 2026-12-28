@@ -60,6 +60,24 @@ fn open_context(fx: &mut Fx, at: (f32, f32)) -> Result<()> {
     fx.wait("diff context menu", |fx| !menu(fx).is_empty())
 }
 
+fn line_bounds(fx: &mut Fx, selector: &str) -> Result<(f32, f32, f32, f32)> {
+    fx.shot()?;
+    let bounds = fx
+        .cx
+        .debug_bounds(fx.window, selector)?
+        .with_context(|| format!("no {selector} element"))?;
+    Ok((
+        bounds.left().into(),
+        bounds.top().into(),
+        bounds.right().into(),
+        bounds.bottom().into(),
+    ))
+}
+
+fn line_center_y(bounds: (f32, f32, f32, f32)) -> f32 {
+    (bounds.1 + bounds.3) / 2.
+}
+
 #[test]
 fn diff_selection_and_context_actions_replay() -> Result<()> {
     #[cfg(target_os = "macos")]
@@ -110,7 +128,11 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
     fx.keys("escape")?;
     ensure!(menu(&fx).is_empty(), "Escape must close the menu");
     let drag = steps.iter().find(|s| s["type"] == "drag").context("drag")?;
-    fx.drag(point(&drag["portFrom"])?, point(&drag["portTo"])?, 10)?;
+    let first = line_bounds(&mut fx, "diff-line-R-5")?;
+    let last = line_bounds(&mut fx, "diff-line-R-6")?;
+    let from = (first.0 + 8., line_center_y(first));
+    let to = (last.2 - 8., line_center_y(last));
+    fx.drag(from, to, 10)?;
     let selected = fx.read(|root, cx| root.diff_panel().unwrap().read(cx).selected_text());
     ensure!(
         selected == drag["expect"]["selection"].as_str().context("selection")?,
@@ -125,7 +147,7 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
     );
     fx.shot()?
         .save(screenshots.path().join("s027-selection.png"))?;
-    fx.drag(point(&drag["portTo"])?, point(&drag["portFrom"])?, 10)?;
+    fx.drag(to, from, 10)?;
     fx.keys("cmd-c")?;
     let reverse = clipboard(&mut fx);
     ensure!(
@@ -170,23 +192,22 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
         }
     }
     let whitespace = &recording["whitespaceSelection"];
-    fx.drag(
-        point(&whitespace["portFrom"])?,
-        point(&whitespace["portTo"])?,
-        10,
-    )?;
+    let context_line = line_bounds(&mut fx, "diff-line-R-2")?;
+    let whitespace_from = (context_line.0 + 8., line_center_y(context_line));
+    let whitespace_to = (context_line.2 - 8., line_center_y(context_line));
+    fx.drag(whitespace_from, whitespace_to, 10)?;
     fx.keys("cmd-c")?;
     ensure!(
         clipboard(&mut fx).as_deref() == whitespace["keyboardClipboard"].as_str(),
         "keyboard copy preserves whitespace"
     );
-    open_context(&mut fx, (800., 164.))?;
+    open_context(&mut fx, (800., line_center_y(context_line)))?;
     choose(&mut fx, "Copy selection")?;
     ensure!(
         clipboard(&mut fx).as_deref() == whitespace["menuClipboard"].as_str(),
         "native menu copy trims whitespace"
     );
-    open_context(&mut fx, (800., 229.))?;
+    open_context(&mut fx, (800., line_center_y(first)))?;
     fx.click((640., 22.))?;
     ensure!(menu(&fx).is_empty(), "outside click must close the menu");
     let thread = common::recorded_thread(common::SUBTRACT)?;
@@ -207,7 +228,8 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
         }, cx);
     });
     fx.cx.run_until_parked();
-    fx.drag((714., 143.), (1270., 174.), 10)?;
+    let long = line_bounds(&mut fx, "diff-line-R-1")?;
+    fx.drag((long.0 + 8., long.1 + 5.), (long.2 - 8., long.3 - 5.), 10)?;
     fx.keys("cmd-c")?;
     fx.shot()?
         .save(screenshots.path().join("s027-wrapped-selection.png"))?;
