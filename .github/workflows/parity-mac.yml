@@ -26,7 +26,7 @@ on:
     # Nightly full-screen gate (07:00 UTC).
     - cron: '0 7 * * *'
 concurrency:
-  group: parity-mac-}
+  group: parity-mac-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   runners:
