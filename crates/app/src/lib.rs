@@ -599,6 +599,7 @@ pub struct Root {
     images_page: Option<Entity<ui::screens::images::Page>>,
     gpts_page: Option<Entity<ui::screens::gpts::Page>>,
     chatgpt_chat_page: Option<Entity<ui::screens::chatgpt_chat::Page>>,
+    dots_page: Option<Entity<ui::screens::dots::Page>>,
     projects_page: Option<Entity<ui::screens::projects::Page>>,
     cloud_modal: Option<Entity<ui::screens::cloud::CloudModal>>,
     /// The Settings nav item the next Settings route opens at (`General` when `None`).
@@ -1196,6 +1197,7 @@ impl Root {
             images_page: None,
             gpts_page: None,
             chatgpt_chat_page: None,
+            dots_page: None,
             projects_page: None,
             cloud_modal: None,
             settings_section: None,
@@ -1712,6 +1714,10 @@ impl Root {
         self.chatgpt_chat_page.as_ref()
     }
 
+    pub fn dots_page(&self) -> Option<&Entity<ui::screens::dots::Page>> {
+        self.dots_page.as_ref()
+    }
+
     pub fn projects_page(&self) -> Option<&Entity<ui::screens::projects::Page>> {
         self.projects_page.as_ref()
     }
@@ -1799,6 +1805,11 @@ impl Root {
                 .map(|session| session.page.read(cx).composer.clone())
                 .unwrap_or_else(|| self.home.read(cx).composer.clone()),
             Route::Thread(_) => self.thread_composer.clone(),
+            Route::Dots => self
+                .dots_page
+                .as_ref()
+                .map(|page| page.read(cx).composer.clone())
+                .unwrap_or_else(|| self.home.read(cx).composer.clone()),
             _ => self.home.read(cx).composer.clone(),
         }
     }
