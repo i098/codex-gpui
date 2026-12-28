@@ -128,6 +128,20 @@ pub struct ViewChanges(pub String);
 #[action(namespace = shell, no_json)]
 pub struct EditSidebar(pub SidebarEdit);
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct McpDestination {
+    pub id: SharedString,
+    pub label: SharedString,
+    pub server: SharedString,
+    pub tool: SharedString,
+    pub resource_uri: SharedString,
+    pub unread: bool,
+}
+
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = shell, no_json)]
+pub struct OpenMcpDestination(pub McpDestination);
+
 #[derive(Clone, PartialEq, serde::Deserialize, serde::Serialize)]
 pub enum SidebarEdit {
     Pin(String, bool),
@@ -402,6 +416,7 @@ pub struct Shell {
     pub attention: bool,
     /// Unseen, unpinned MCP destinations; `None` while their source is unavailable.
     pub unread_destinations: Option<Arc<[SharedString]>>,
+    pub mcp_destinations: Arc<[McpDestination]>,
     pub security_available: bool,
     /// The MCP catalog has the `codex_security_cloud` destination: Explore lists `Security Cloud`.
     pub security_cloud_available: bool,
@@ -422,6 +437,8 @@ pub struct Shell {
     avatar_hovered: bool,
     /// The Explore `…` menu is open.
     pub explore_menu: bool,
+    explore_menu_motion: Option<(Instant, bool)>,
+    explore_menu_exit_task: Option<gpui::Task<()>>,
     explore_hovered: bool,
     sidebar: AnyView,
     main: AnyView,
@@ -515,6 +532,7 @@ impl Shell {
             main_opaque_scroll: None,
             attention: false,
             unread_destinations: None,
+            mcp_destinations: Arc::from([]),
             security_available: false,
             security_cloud_available: false,
             sidebar_layout: Arc::default(),
@@ -527,6 +545,8 @@ impl Shell {
             account: None,
             avatar_hovered: false,
             explore_menu: false,
+            explore_menu_motion: None,
+            explore_menu_exit_task: None,
             explore_hovered: false,
             sidebar,
             main,
@@ -1305,9 +1325,8 @@ impl Shell {
         let explore_hover =
             cx.listener(|this, hovered: &bool, _, _| this.explore_hovered = *hovered);
         let explore_click = cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.explore_menu ^= true;
             this.customizing_sidebar = false;
-            cx.notify();
+            this.set_explore_menu(!this.explore_menu, cx);
         });
         let mut item = |name: &'static str, glyph: &'static str| {
             let on = selected == Some(name);
@@ -1558,12 +1577,66 @@ impl Shell {
         pinned
     }
 
+    pub fn set_explore_menu(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.explore_menu == open {
+            return;
+        }
+        self.explore_menu = open;
+        self.explore_menu_exit_task = None;
+        if motion::reduced(cx) {
+            self.explore_menu_motion = None;
+            cx.notify();
+            return;
+        }
+        self.explore_menu_motion = Some((Instant::now(), open));
+        if !open {
+            self.explore_menu_exit_task = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(motion::BASIC).await;
+                this.update(cx, |this, cx| {
+                    if !this.explore_menu {
+                        this.explore_menu_motion = None;
+                        this.explore_menu_exit_task = None;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            }));
+        }
+        cx.notify();
+    }
+
+    fn explore_menu_frame(&self, window: &mut Window, cx: &App) -> (f32, f32) {
+        if motion::reduced(cx) {
+            return (if self.explore_menu { 1. } else { 0. }, 0.);
+        }
+        let Some((started, opening)) = self.explore_menu_motion else {
+            return (if self.explore_menu { 1. } else { 0. }, 0.);
+        };
+        let duration = if opening {
+            motion::MODERATE
+        } else {
+            motion::BASIC
+        };
+        let elapsed = started.elapsed();
+        if elapsed < duration {
+            window.request_animation_frame();
+        }
+        let t = (elapsed.as_secs_f32() / duration.as_secs_f32()).clamp(0., 1.);
+        let eased = if opening {
+            (motion::EASE_ENTER)(t)
+        } else {
+            1. - (motion::EASE_EXIT)(t)
+        };
+        (eased, (1. - eased) * -4.)
+    }
+
     fn explore_menu(
         &self,
         t: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let (opacity, offset_y) = self.explore_menu_frame(window, cx);
         let hover = t.menu_item_hover;
         let menu_item = |id: SharedString, label, window: &mut Window, cx: &mut Context<Self>| {
             let focus = focus::handle(id.clone(), 0, window, cx);
@@ -1621,23 +1694,78 @@ impl Shell {
                         .into_any_element()
                 } else {
                     row.on_click(cx.listener(move |this, _, window, cx| {
-                        this.explore_menu = false;
+                        this.set_explore_menu(false, cx);
                         window.dispatch_action((d.action)(), cx);
-                        cx.notify();
                     }))
                     .into_any_element()
                 }
             })
             .collect::<Vec<_>>();
+        let connected_apps = self
+            .mcp_destinations
+            .iter()
+            .enumerate()
+            .map(|(index, destination)| {
+                let id = SharedString::from(format!("explore-mcp-{index}"));
+                let focus = focus::handle(id.clone(), 0, window, cx);
+                let target = destination.clone();
+                let icon_color = t.info_solid;
+                let dot_color = t.info_solid;
+                let label = destination.label.clone();
+                let unread = destination.unread;
+                focus::ring(
+                    div()
+                        .id(id)
+                        .px(px(8.))
+                        .py(px(6.))
+                        .rounded(px(12.))
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .hover(move |s| s.bg(hover))
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(px(16.))
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(icon_color),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .child(text(label, 14., 20., 430., t.text)),
+                        )
+                        .when(unread, |d| {
+                            d.child(div().flex_none().size(px(6.)).rounded_full().bg(dot_color))
+                        }),
+                    &focus,
+                    px(12.),
+                    px(1.),
+                    cx,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.customizing_sidebar = false;
+                    this.set_explore_menu(false, cx);
+                    window.dispatch_action(Box::new(OpenMcpDestination(target.clone())), cx);
+                }))
+                .into_any_element()
+            })
+            .collect::<Vec<_>>();
+        let has_connected = !connected_apps.is_empty();
+        let divider_color = t.border;
+        let section_color = t.text_tertiary;
         div()
             .absolute()
             .left(RAIL_WIDTH)
-            .top(Theme::TITLEBAR_HEIGHT + px(180.))
+            .top(Theme::TITLEBAR_HEIGHT + px(180. + offset_y))
+            .opacity(opacity)
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 if !this.explore_hovered {
-                    this.explore_menu = false;
                     this.customizing_sidebar = false;
-                    cx.notify();
+                    this.set_explore_menu(false, cx);
                 }
             }))
             .child(composer::opaque_popover(
@@ -1645,12 +1773,26 @@ impl Shell {
                 if editing { 280. } else { 220. },
                 |d| {
                     d.children(rows)
+                        .when(has_connected, |d| {
+                            d.child(div().w_full().h(px(1.)).bg(divider_color).my(px(4.)))
+                                .child(div().px(px(8.)).py(px(4.)).child(text(
+                                    "Connected apps",
+                                    12.,
+                                    16.,
+                                    430.,
+                                    section_color,
+                                )))
+                                .children(connected_apps)
+                                .child(div().w_full().h(px(1.)).bg(divider_color).my(px(4.)))
+                        })
                         .child(mode.on_click(cx.listener(|this, _, _, cx| {
                             if this.customizing_sidebar {
-                                this.explore_menu = false;
+                                this.customizing_sidebar = false;
+                                this.set_explore_menu(false, cx);
+                            } else {
+                                this.customizing_sidebar = true;
+                                cx.notify();
                             }
-                            this.customizing_sidebar ^= true;
-                            cx.notify();
                         })))
                 },
             ))
@@ -2541,9 +2683,13 @@ impl Render for Shell {
             .child(self.titlebar(&t, window, cx))
             .child(skip_link)
             .when(self.profile_menu, |d| d.child(self.profile_menu(&t, cx)))
-            .when(self.explore_menu, |d| {
-                d.child(self.explore_menu(&t, window, cx))
-            })
+            .when(
+                self.explore_menu
+                    || self
+                        .explore_menu_motion
+                        .is_some_and(|(_, opening)| !opening),
+                |d| d.child(self.explore_menu(&t, window, cx)),
+            )
     }
 }
 
