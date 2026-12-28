@@ -14,7 +14,20 @@ CRATE_GUARD = re.compile(r'#!\[cfg\(target_os\s*=\s*"macos"\)\]')
 SKIP_MACRO = "skip_unless_macos!"
 SKIP_NOTICE = re.compile(r"^skipped (\S+): the Metal replay requires macOS$", re.M)
 
-EXCLUDED_OTHER_TESTS = {}
+EXCLUDED_OTHER_TESTS = {
+    "f3c::changing_models_preserves_an_explicit_approval_choice": (
+        "#1803",
+        "hosted VM hangs waiting for the model approval dialog",
+    ),
+    "git_commit::native_branch_controls_preserve_drafts_and_protect_changes": (
+        "#1803",
+        "hosted VM hangs at the native branch controls",
+    ),
+    "terminal_states::home_terminal_shortcuts_preserve_the_shell_and_project_directory": (
+        "#1803",
+        "hosted VM hangs waiting for terminal shortcut state",
+    ),
+}
 
 
 def other_test_files(root):
@@ -123,13 +136,15 @@ def run_suite(root, skip=None, timeout=240, log_dir=None, shard=1, shards=1, req
         print("::error::no other macOS-only app tests found")
         return 1
     errors = []
+    runnable = [target for target in selected if expected.get(target)]
+    for target in selected:
+        if not expected.get(target):
+            print(f"skip {target}: no non-ignored macOS tests", flush=True)
     started = time.monotonic()
     with guarded.DiskMonitor(root) as disk:
-        for target in selected:
+        for target in runnable:
             returncode, output, timed_out = guarded.run_target(root, target, skip, "", timeout, log_dir)
             wants = expected.get(target, [])
-            if not wants:
-                errors.append(f"{target}: no listed macOS tests")
             if timed_out:
                 errors.append(f"{target}: timed out after {timeout}s")
             if returncode != 0 and not timed_out:
@@ -175,8 +190,8 @@ def run_suite(root, skip=None, timeout=240, log_dir=None, shard=1, shards=1, req
     peak_delta = (disk.peak_used - disk.baseline_used) / gib
     min_free = disk.min_free / gib
     failed_targets = {error.split(":", 1)[0].split("::", 1)[0] for error in errors}
-    passed = len(selected) - len(failed_targets)
-    print(f"macOS-only other suites: {passed}/{len(selected)} targets without errors")
+    passed = len(runnable) - len(failed_targets)
+    print(f"macOS-only other suites: {passed}/{len(runnable)} targets without errors")
     print(f"timing: {elapsed:.1f}s elapsed")
     print(
         f"disk: baseline_used={baseline_used:.2f} GiB peak_used={peak_used:.2f} GiB "
@@ -192,7 +207,7 @@ def run_suite(root, skip=None, timeout=240, log_dir=None, shard=1, shards=1, req
         print(f"failed: {len(errors)} problems")
         return 1
     ran = selected_expected - selected_skipped
-    print(f"all {len(selected)} targets passed; {ran} listed tests ran")
+    print(f"all {len(runnable)} targets passed; {ran} listed tests ran")
     return 0
 
 

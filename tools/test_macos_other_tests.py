@@ -127,6 +127,30 @@ class EndToEnd(unittest.TestCase):
         cargo.chmod(cargo.stat().st_mode | stat.S_IXUSR)
         return bin_dir
 
+    def test_run_suite_skips_a_target_whose_only_tests_are_ignored(self):
+        with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
+            root = self.make_root(tmp)
+            tests = root / "crates" / "app" / "tests"
+            (tests / "empty_demo.rs").write_text(
+                '#![cfg(target_os = "macos")]\n'
+                '#[test]\n#[ignore = "manual"]\nfn e() {}\n'
+            )
+            bin_dir = self.fake_cargo(
+                tmp,
+                'case "$*" in\n'
+                '  *--test\\ skip_demo*) echo "test a ... ok"; echo "test b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *--test\\ crate_demo*) echo "test c ... ok"; echo "test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *empty_demo*) echo "UNEXPECTED empty_demo run"; exit 2 ;;\n'
+                'esac\n',
+            )
+            env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
+                rc = mo.run_suite(root, [], 5, None, 1, 1, require_macos=False)
+            self.assertEqual(rc, 0)
+            self.assertIn("skip empty_demo: no non-ignored macOS tests", out.getvalue())
+            self.assertIn("all 2 targets passed; 3 listed tests ran", out.getvalue())
+
     def test_run_suite_passes_when_every_listed_test_runs(self):
         with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
             root = self.make_root(tmp)
