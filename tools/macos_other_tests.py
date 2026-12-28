@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 import argparse
+import os
 import re
+import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -111,6 +114,34 @@ def exclusion_records(skip):
     return records
 
 
+def build_targets(root, targets, timeout):
+    command = ["cargo", "test", "--locked", "-p", "app", "--no-run"]
+    for target in targets:
+        command.extend(["--test", target])
+    print(f"== build {len(targets)} targets", flush=True)
+    with subprocess.Popen(
+        command,
+        cwd=root,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
+    ) as process:
+        try:
+            output, _ = process.communicate(timeout=timeout)
+            timed_out = False
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            try:
+                os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            output, _ = process.communicate()
+        returncode = process.returncode if process.returncode is not None else -1
+    print(output or "", end="", flush=True)
+    return returncode, output or "", timed_out
+
+
 def rerun_missing(root, target, names, timeout, log_dir):
     statuses = {}
     for name in names:
@@ -133,7 +164,16 @@ def rerun_missing(root, target, names, timeout, log_dir):
     return statuses
 
 
-def run_suite(root, skip=None, timeout=240, log_dir=None, shard=1, shards=1, require_macos=True):
+def run_suite(
+    root,
+    skip=None,
+    timeout=240,
+    log_dir=None,
+    shard=1,
+    shards=1,
+    require_macos=True,
+    build_timeout=1200,
+):
     skip = list(EXCLUDED_OTHER_TESTS) if skip is None else skip
     if require_macos and sys.platform != "darwin":
         print("::error::macOS-only app tests must run on macOS")
@@ -163,46 +203,56 @@ def run_suite(root, skip=None, timeout=240, log_dir=None, shard=1, shards=1, req
         if not expected.get(target):
             print(f"skip {target}: no non-ignored macOS tests", flush=True)
     started = time.monotonic()
+    build_failed = False
     with guarded.DiskMonitor(root) as disk:
-        for target in runnable:
-            returncode, output, timed_out = guarded.run_target(root, target, skip, "", timeout, log_dir)
-            wants = expected.get(target, [])
-            skipped_names = {
-                key.partition("::")[2] for key in skipped if key.startswith(target + "::")
-            }
-            if timed_out:
-                errors.append(f"{target}: timed out after {timeout}s")
-                statuses = guarded.parse_results(output)
-                running = set(re.findall(r"^test (\S+) \.\.\.\s*$", output, re.M))
-                missing = [
-                    name for name in wants if name not in statuses and name not in skipped_names
-                ]
-                if statuses or running:
-                    for name in missing:
-                        if name in running:
-                            statuses[name] = "timed out"
-                    rest = [name for name in missing if name not in running]
-                    statuses.update(rerun_missing(root, target, rest, timeout, log_dir))
-                    rerun_errors, _ = guarded.status_errors(target, statuses, wants, skipped)
-                    errors.extend(rerun_errors)
-                    guarded.cleanup_target(root, target)
-                    continue
-            elif returncode != 0:
-                statuses = guarded.parse_results(output)
-                missing = [
-                    name for name in wants if name not in statuses and name not in skipped_names
-                ]
-                if missing and statuses:
-                    statuses.update(rerun_missing(root, target, missing, timeout, log_dir))
-                    rerun_errors, _ = guarded.status_errors(target, statuses, wants, skipped)
-                    errors.extend(rerun_errors)
-                    if not rerun_errors:
-                        errors.append(f"{target}: cargo test exited {returncode}")
-                    guarded.cleanup_target(root, target)
-                    continue
-                errors.append(f"{target}: cargo test exited {returncode}")
-            errors.extend(verify_target(target, output, wants, skipped))
-            guarded.cleanup_target(root, target)
+        if runnable:
+            build_code, _, build_timed_out = build_targets(root, runnable, build_timeout)
+            if build_timed_out:
+                errors.append(f"build timed out after {build_timeout}s")
+                build_failed = True
+            elif build_code != 0:
+                errors.append(f"build exited {build_code}")
+                build_failed = True
+        if not build_failed:
+            for target in runnable:
+                returncode, output, timed_out = guarded.run_target(root, target, skip, "", timeout, log_dir)
+                wants = expected.get(target, [])
+                skipped_names = {
+                    key.partition("::")[2] for key in skipped if key.startswith(target + "::")
+                }
+                if timed_out:
+                    errors.append(f"{target}: timed out after {timeout}s")
+                    statuses = guarded.parse_results(output)
+                    running = set(re.findall(r"^test (\S+) \.\.\.\s*$", output, re.M))
+                    missing = [
+                        name for name in wants if name not in statuses and name not in skipped_names
+                    ]
+                    if statuses or running:
+                        for name in missing:
+                            if name in running:
+                                statuses[name] = "timed out"
+                        rest = [name for name in missing if name not in running]
+                        statuses.update(rerun_missing(root, target, rest, timeout, log_dir))
+                        rerun_errors, _ = guarded.status_errors(target, statuses, wants, skipped)
+                        errors.extend(rerun_errors)
+                        guarded.cleanup_target(root, target)
+                        continue
+                elif returncode != 0:
+                    statuses = guarded.parse_results(output)
+                    missing = [
+                        name for name in wants if name not in statuses and name not in skipped_names
+                    ]
+                    if missing and statuses:
+                        statuses.update(rerun_missing(root, target, missing, timeout, log_dir))
+                        rerun_errors, _ = guarded.status_errors(target, statuses, wants, skipped)
+                        errors.extend(rerun_errors)
+                        if not rerun_errors:
+                            errors.append(f"{target}: cargo test exited {returncode}")
+                        guarded.cleanup_target(root, target)
+                        continue
+                    errors.append(f"{target}: cargo test exited {returncode}")
+                errors.extend(verify_target(target, output, wants, skipped))
+                guarded.cleanup_target(root, target)
     elapsed = time.monotonic() - started
     gib = 1024 ** 3
     baseline_used = disk.baseline_used / gib
@@ -210,7 +260,7 @@ def run_suite(root, skip=None, timeout=240, log_dir=None, shard=1, shards=1, req
     peak_delta = (disk.peak_used - disk.baseline_used) / gib
     min_free = disk.min_free / gib
     failed_targets = {error.split(":", 1)[0].split("::", 1)[0] for error in errors}
-    passed = len(runnable) - len(failed_targets)
+    passed = 0 if build_failed else len(runnable) - len(failed_targets)
     print(f"macOS-only other suites: {passed}/{len(runnable)} targets without errors")
     print(f"timing: {elapsed:.1f}s elapsed")
     print(

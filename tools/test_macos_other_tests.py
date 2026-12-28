@@ -119,11 +119,13 @@ class EndToEnd(unittest.TestCase):
         )
         return root
 
-    def fake_cargo(self, base, body):
+    def fake_cargo(self, base, body, prebuild="exit 0"):
         bin_dir = Path(base) / "bin"
         bin_dir.mkdir()
         cargo = bin_dir / "cargo"
-        cargo.write_text("#!/bin/sh\n" + body)
+        cargo.write_text(
+            "#!/bin/sh\ncase \"$*\" in *--no-run*) " + prebuild + " ;; esac\n" + body
+        )
         cargo.chmod(cargo.stat().st_mode | stat.S_IXUSR)
         return bin_dir
 
@@ -228,6 +230,22 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn("demo::b: panicked", out.getvalue())
             self.assertNotIn("demo::c: did not run", out.getvalue())
+
+    def test_run_suite_fails_before_running_targets_when_the_prebuild_fails(self):
+        with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
+            root = self.make_root(tmp)
+            bin_dir = self.fake_cargo(
+                tmp,
+                'echo "UNEXPECTED TARGET RUN"; exit 2\n',
+                prebuild='echo "error[E0425]: cannot find value" >&2; exit 101',
+            )
+            env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
+                rc = mo.run_suite(root, [], 5, None, 1, 1, require_macos=False, build_timeout=5)
+            self.assertEqual(rc, 1)
+            self.assertIn("build exited 101", out.getvalue())
+            self.assertNotIn("UNEXPECTED TARGET RUN", out.getvalue())
 
     def test_run_suite_names_a_hanging_test_and_reruns_the_rest_individually(self):
         with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
