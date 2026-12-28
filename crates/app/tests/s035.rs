@@ -12,9 +12,12 @@ fn suggestion_hover_matches_original() -> Result<()> {
     let recording: Value =
         serde_json::from_str(include_str!("../../../refs/interactions/s035.json"))?;
     let reference = image::load_from_memory(include_bytes!(
-        "../../../refs/automations/dark@1280x832.png"
+        "../../../refs-26.1029/automations/dark@1280x832.png"
     ))?
     .into_rgba8();
+    let spec: Value = serde_json::from_str(include_str!(
+        "../../../refs/automations/dark@1280x832.spec.json"
+    ))?;
     let mut cx = HeadlessAppContext::with_platform(
         textsys::text_system(),
         Arc::new(theme::Assets),
@@ -73,27 +76,66 @@ fn suggestion_hover_matches_original() -> Result<()> {
         let icon = &recording["result"]["dom"][index]["icon"];
         let [x, y, w, h] =
             ["x", "y", "w", "h"].map(|key| icon["bbox"][key].as_f64().expect("icon bounds") as f32);
-        let bounds = |image: &image::RgbaImage| {
+        let bounds = |image: &image::RgbaImage, (x, y, w, h): (f32, f32, f32, f32)| {
             let scale = image.width() as f32 / 1280.;
             ((y * scale) as u32..((y + h) * scale) as u32).flat_map(move |py| {
                 ((x * scale) as u32..((x + w) * scale) as u32).map(move |px| (px, py))
             })
         };
-        // 26.1029 (26177af43) shows emoji cards: the recording's colors are the older icon's, so
-        // the icon keeps the three commonest colors of refs/automations besides the card fill.
+        let boxed = bounds(&reference, (x, y, w, h));
+        // The 26.1029 macOS capture holds Apple Color Emoji's colors; the 26.1120 capture came
+        // from Linux with Noto Color Emoji, whose flat colors a Mac never draws.
         let mut counts = std::collections::HashMap::<[u8; 3], usize>::new();
-        for (px, py) in bounds(&reference) {
+        for (px, py) in boxed {
             let [r, g, b, _] = reference.get_pixel(px, py).0;
             *counts.entry([r, g, b]).or_default() += 1;
         }
         let mut colors: Vec<_> = counts.into_iter().collect();
         colors.sort_by_key(|&(color, n)| (std::cmp::Reverse(n), color));
+        let rect = spec["texts"]
+            .as_array()
+            .context("texts")?
+            .iter()
+            .find(|t| t["text"] == "📚")
+            .context("emoji rect")?["rect"]
+            .as_array()
+            .context("rect")?;
+        let actual_box = (
+            rect[0].as_f64().context("x")? as f32,
+            rect[1].as_f64().context("y")? as f32,
+            rect[2].as_f64().context("w")? as f32,
+            rect[3].as_f64().context("h")? as f32,
+        );
+        let mut actual_counts = std::collections::HashMap::<[u8; 3], usize>::new();
+        for (px, py) in bounds(&image, actual_box) {
+            let [r, g, b, _] = image.get_pixel(px, py).0;
+            *actual_counts.entry([r, g, b]).or_default() += 1;
+        }
+        let mut actual_colors: Vec<_> = actual_counts.into_iter().collect();
+        actual_colors.sort_by_key(|&(color, n)| (std::cmp::Reverse(n), color));
         for &(expected, _) in &colors[1..4] {
-            let found = bounds(&image).any(|(px, py)| {
+            let found = bounds(&image, actual_box).any(|(px, py)| {
                 let actual = image.get_pixel(px, py).0;
                 (0..3).all(|channel| actual[channel].abs_diff(expected[channel]) <= 1)
             });
-            ensure!(found, "step {index}: icon lost its color {expected:?}");
+            if !found {
+                let nearest = actual_colors
+                    .iter()
+                    .map(|&(color, _)| {
+                        (
+                            color,
+                            (0..3)
+                                .map(|channel| color[channel].abs_diff(expected[channel]))
+                                .max()
+                                .unwrap_or(0),
+                        )
+                    })
+                    .min_by_key(|&(_, delta)| delta);
+                anyhow::bail!(
+                    "step {index}: icon lost its color {expected:?}; nearest {nearest:?}; first actual {:?}",
+                    &actual_colors[..actual_colors.len().min(8)]
+                );
+            }
         }
     }
     println!("s035: hover entry and exit match the card fill, adjacent card, and unchanged icon");

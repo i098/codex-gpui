@@ -601,12 +601,8 @@ fn the_host_filter_reads_and_writes_the_chosen_hosts_config() -> Result<()> {
 #[cfg(target_os = "macos")]
 fn prepare_instructions(fx: &mut Fx) -> Result<()> {
     fx.keys("cmd-,")?;
-    fx.click((200., 118.))?;
-    fx.keys("escape")?;
-    fx.type_text("Personalization")?;
-    press(fx, "tab enter")?;
-    fx.click((200., 118.))?;
-    fx.keys("escape")?;
+    fx.shot()?;
+    fx.click_id("settings-nav-Personalization")?;
     fx.wait("memory settings ready", |fx| {
         fx.read(|root, cx| {
             root.personal_instructions(cx)
@@ -619,7 +615,8 @@ fn prepare_instructions(fx: &mut Fx) -> Result<()> {
 #[cfg(target_os = "macos")]
 fn show_instructions(fx: &mut Fx) -> Result<()> {
     prepare_instructions(fx)?;
-    fx.click((800., 540.))
+    fx.shot()?;
+    fx.click_id("instructions-entry")
 }
 
 #[cfg(target_os = "macos")]
@@ -631,9 +628,8 @@ fn open_instructions(fx: &mut Fx) -> Result<()> {
                 .is_some_and(|view| view.read(cx).editor_focus(cx).is_some())
         })
     })?;
-    fx.click((200., 118.))?;
-    fx.keys("escape")?;
-    fx.click((449., 225.))?;
+    fx.shot()?;
+    fx.click_id("instructions-editor")?;
     fx.keys("left")?;
     Ok(())
 }
@@ -720,7 +716,8 @@ fn an_override_notice_keeps_the_personal_document_editable() -> Result<()> {
     fx.root
         .update(&mut fx.cx, |root, cx| root.set_host(host, cx));
     open_instructions(&mut fx)?;
-    fx.click((800., 380.))?;
+    fx.shot()?;
+    fx.click_id("instructions-editor")?;
     evidence(&mut fx, "instructions-override")?;
     fx.keys("cmd-a")?;
     fx.type_text("Keep instructions editable.")?;
@@ -759,23 +756,24 @@ fn source_and_preview_keep_the_same_unsaved_instructions() -> Result<()> {
     view.update(&mut fx.cx, |view, cx| {
         view.set_unified_instructions(true, cx)
     });
-    fx.click((800., 540.))?;
+    fx.shot()?;
+    fx.click_id("instructions-entry")?;
     fx.wait("Markdown instructions loaded", |fx| {
         fx.read(|root, cx| {
             root.personal_instructions(cx)
                 .is_some_and(|view| !view.read(cx).loading())
         })
     })?;
-    fx.click((700., 67.))?;
     evidence(&mut fx, "instructions-preview")?;
-    fx.click((1080., 67.))?;
+    fx.shot()?;
+    fx.click_id("instructions-mode")?;
     evidence(&mut fx, "instructions-source-initial")?;
     fx.keys("cmd-a")?;
     fx.type_text("# Updated rules\n\nKeep this **draft**.")?;
     evidence(&mut fx, "instructions-source")?;
-    fx.click((1080., 67.))?;
+    fx.click_id("instructions-mode")?;
     evidence(&mut fx, "instructions-preview-draft")?;
-    fx.click((1080., 67.))?;
+    fx.click_id("instructions-mode")?;
     fx.keys("cmd-a cmd-c")?;
     assert_eq!(
         fx.cx
@@ -783,7 +781,8 @@ fn source_and_preview_keep_the_same_unsaved_instructions() -> Result<()> {
             .as_deref(),
         Some("# Updated rules\n\nKeep this **draft**.")
     );
-    fx.click((1230., 67.))?;
+    fx.shot()?;
+    fx.click_id("instructions-save")?;
     fx.wait("Markdown instructions saved", |_| {
         std::fs::read_to_string(&path).ok().as_deref()
             == Some("# Updated rules\n\nKeep this **draft**.")
@@ -795,17 +794,20 @@ fn source_and_preview_keep_the_same_unsaved_instructions() -> Result<()> {
         })
     })?;
     std::fs::write(&path, "# Project rules\r\n\r\nUse spaces.\r\n")?;
-    fx.click((800., 540.))?;
+    fx.shot()?;
+    fx.click_id("instructions-entry")?;
     fx.wait("CRLF instructions loaded", |fx| {
         fx.read(|root, cx| {
             root.personal_instructions(cx)
                 .is_some_and(|view| view.read(cx).opened() && !view.read(cx).loading())
         })
     })?;
-    fx.click((1080., 67.))?;
+    fx.shot()?;
+    fx.click_id("instructions-mode")?;
     fx.keys("cmd-a")?;
     fx.type_text("# Updated rules\n\nKeep this **draft**.\n")?;
-    fx.click((1230., 67.))?;
+    fx.shot()?;
+    fx.click_id("instructions-save")?;
     fx.wait("CRLF instructions saved", |_| {
         std::fs::read_to_string(&path).ok().as_deref()
             == Some("# Updated rules\r\n\r\nKeep this **draft**.\r\n")
@@ -823,21 +825,52 @@ fn the_instructions_grip_resizes_the_field_down_to_its_minimum() -> Result<()> {
     fx.root
         .update(&mut fx.cx, |root, cx| root.set_host(host, cx));
     open_instructions(&mut fx)?;
-    // The focused field's blue bottom border, at a device row of the 2x shot.
-    let border = |fx: &mut Fx, css_y: f32| -> Result<bool> {
-        let pixel = *fx.shot()?.get_pixel(1600, (css_y * 2.) as u32);
-        Ok(pixel[0] == 58 && pixel[1] == 131 && pixel[2] == 247)
+    // The focused field's blue border, at device rows of the 2x shot.
+    let field_span = |fx: &mut Fx| -> Result<(u32, u32)> {
+        let image = fx.shot()?;
+        let rows: Vec<u32> = (0..image.height())
+            .filter(|&y| {
+                let pixel = image.get_pixel(1800, y);
+                pixel[0] < 100 && pixel[1] > 80 && pixel[1] < 180 && pixel[2] > 180
+            })
+            .collect();
+        Ok((
+            *rows.first().context("field top border")?,
+            *rows.last().context("field bottom border")?,
+        ))
     };
+    let grip_center = |fx: &mut Fx| -> Result<(f32, f32)> {
+        fx.shot()?;
+        let bounds = fx
+            .cx
+            .debug_bounds(fx.window, "textarea-resize")?
+            .context("instructions resize grip")?;
+        Ok((bounds.center().x.into(), bounds.center().y.into()))
+    };
+    let loaded = field_span(&mut fx)?;
+    let loaded_height = loaded.1 - loaded.0;
     ensure!(
-        border(&mut fx, 471.5)?,
-        "the field starts at its loaded height"
+        (514..=522).contains(&loaded_height),
+        "the field starts at its loaded height: {loaded_height} device px"
     );
-    // Far above the field: the 96 px `min-h-24` box ends at 212.59 + 96 CSS px.
-    fx.drag((1164., 464.), (1164., 100.), 4)?;
-    ensure!(!border(&mut fx, 471.5)? && border(&mut fx, 308.)?);
-    // From the minimum, 100 px down: the box ends at 308.59 + 100 CSS px.
-    fx.drag((1164., 300.), (1164., 400.), 4)?;
-    ensure!(border(&mut fx, 408.)? && !border(&mut fx, 308.)?);
+    // Far above the field: the 96 px `min-h-24` box is 192 device px tall.
+    let grip = grip_center(&mut fx)?;
+    fx.drag(grip, (grip.0, 100.), 4)?;
+    let minimum = field_span(&mut fx)?;
+    let minimum_height = minimum.1 - minimum.0;
+    ensure!(
+        (190..=194).contains(&minimum_height),
+        "the grip reaches the minimum height: {minimum_height} device px"
+    );
+    // From the minimum, 100 px down grows the box by 100 CSS px.
+    let grip = grip_center(&mut fx)?;
+    fx.drag(grip, (grip.0, grip.1 + 100.), 4)?;
+    let grown = field_span(&mut fx)?;
+    let grown_height = grown.1 - grown.0;
+    ensure!(
+        (388..=396).contains(&grown_height),
+        "the grip grows the box by 100 px: {grown_height} device px"
+    );
     Ok(())
 }
 
@@ -947,7 +980,13 @@ fn instruction_load_failure_can_retry_without_losing_the_page() -> Result<()> {
     fx.root
         .update(&mut fx.cx, |root, cx| root.set_host(host, cx));
     prepare_instructions(&mut fx)?;
-    let position = gpui::point(gpui::px(800.), gpui::px(540.));
+    fx.shot()?;
+    let bounds = fx
+        .cx
+        .debug_bounds(fx.window, "instructions-entry")?
+        .context("instructions entry")?;
+    let center = bounds.center();
+    let position = gpui::point(center.x, center.y);
     fx.cx.update_window(fx.window, |_, window, cx| {
         window.dispatch_event(
             gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
@@ -984,7 +1023,8 @@ fn instruction_load_failure_can_retry_without_losing_the_page() -> Result<()> {
     evidence(&mut fx, "instructions-load-error")?;
     std::fs::remove_dir(&path)?;
     std::fs::write(&path, "Recovered instructions.")?;
-    fx.click((1150., 218.))?;
+    fx.shot()?;
+    fx.click_id("instructions-retry")?;
     fx.wait("instructions retry ready", |fx| {
         fx.read(|root, cx| {
             root.personal_instructions(cx)
@@ -1224,7 +1264,8 @@ fn enabling_memory_updates_the_persisted_state_and_the_switch() -> Result<()> {
             .and_then(|view| view.read(cx).memory())
             .is_some_and(|memory| !memory.enabled())
     }));
-    fx.click((1140., 270.))?;
+    fx.shot()?;
+    fx.click_id("settings-switch-Enable Codex memories")?;
     fx.wait("enabled memory", |fx| {
         fx.read(|root, cx| {
             root.personal_instructions(cx)
@@ -1271,7 +1312,8 @@ fn deleting_memory_requires_confirmation_and_cancel_sends_no_reset() -> Result<(
     lines.extend(exchange("memory/reset", Value::Null));
     let mut fx = Fx::captured("dark", (1280., 832.), lines)?;
     prepare_instructions(&mut fx)?;
-    fx.click((1125., 392.))?;
+    fx.shot()?;
+    fx.click_id("memory-delete")?;
     assert_eq!(
         fx.read(|root, cx| root.dialog().map(|dialog| dialog.read(cx).kind())),
         Some(ui::dialog::Kind::DeleteMemories)
@@ -1284,7 +1326,8 @@ fn deleting_memory_requires_confirmation_and_cancel_sends_no_reset() -> Result<(
             .iter()
             .any(|request| request["method"] == "memory/reset")
     );
-    fx.click((1125., 392.))?;
+    fx.shot()?;
+    fx.click_id("memory-delete")?;
     press(&mut fx, "tab enter")?;
     fx.wait("memory reset", |fx| {
         fx.read(|root, cx| {
@@ -1377,7 +1420,8 @@ fn retrying_a_failed_writing_disable_does_not_reenable_a_saved_change() -> Resul
                 .is_some_and(|preference| preference.enabled)
         })
     })?;
-    fx.click((1140., 689.))?;
+    fx.shot()?;
+    fx.click_id("settings-switch-Reference my writing style")?;
     fx.wait("Writing retry", |fx| {
         fx.read(|root, cx| {
             root.personal_instructions(cx)
@@ -1392,7 +1436,8 @@ fn retrying_a_failed_writing_disable_does_not_reenable_a_saved_change() -> Resul
             .unwrap()
             .enabled
     }));
-    fx.click((800., 737.))?;
+    fx.shot()?;
+    fx.click_id("writing-retry")?;
     fx.wait("second Writing removal", |fx| {
         fx.sent().is_ok_and(|requests| {
             requests
@@ -1451,7 +1496,8 @@ fn writing_setup_opens_the_sample_draft_without_starting_a_turn() -> Result<()> 
                 .is_some()
         })
     })?;
-    fx.click((1140., 689.))?;
+    fx.shot()?;
+    fx.click_id("settings-switch-Reference my writing style")?;
     fx.wait("Writing setup", |fx| {
         fx.read(|root, cx| {
             root.dialog()
@@ -1461,7 +1507,8 @@ fn writing_setup_opens_the_sample_draft_without_starting_a_turn() -> Result<()> 
     drain(&mut fx)?;
     assert_eq!(fx.route(), app::Route::Home);
     evidence(&mut fx, "writing-setup")?;
-    fx.click((640., 680.))?;
+    fx.shot()?;
+    fx.click_id("writing-show-me")?;
     fx.wait("Writing draft", |fx| fx.route() == app::Route::Home)?;
     assert!(fx.read(|root, _| root.dialog().is_none()));
     assert!(
@@ -1606,14 +1653,16 @@ fn writing_setup_preserves_an_existing_instruction_draft() -> Result<()> {
                 .is_some()
         })
     })?;
-    fx.click((800., 540.))?;
+    fx.shot()?;
+    fx.click_id("instructions-entry")?;
     fx.wait("instructions editor", |fx| {
         fx.read(|root, cx| {
             root.personal_instructions(cx)
                 .is_some_and(|view| view.read(cx).editor_focus(cx).is_some())
         })
     })?;
-    fx.click((800., 225.))?;
+    fx.shot()?;
+    fx.click_id("instructions-editor")?;
     fx.keys("cmd-a")?;
     fx.type_text("Unsaved instruction draft.")?;
     assert!(fx.read(|root, cx| { root.personal_instructions(cx).unwrap().read(cx).dirty(cx) }));
