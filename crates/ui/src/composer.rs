@@ -1229,6 +1229,7 @@ pub struct Composer {
     /// The thread's last turn was interrupted: the app-server holds its queue until
     /// `thread/queue/start` or a new turn.
     queue_interrupted: bool,
+    requires_model: bool,
     on_submit: Option<SubmitHandler>,
     on_cancel_edit: Option<CancelEditHandler>,
     edit_pending: bool,
@@ -1378,6 +1379,7 @@ impl Composer {
             side_chat: false,
             queue_pending: false,
             queue_interrupted: false,
+            requires_model: true,
             on_submit: None,
             on_cancel_edit: None,
             edit_pending: false,
@@ -1759,6 +1761,11 @@ impl Composer {
 
     fn displayed_effort(&self) -> &str {
         self.effort.as_deref().unwrap_or("medium")
+    }
+
+    pub fn allow_without_model(&mut self, cx: &mut Context<Self>) {
+        self.requires_model = false;
+        cx.notify();
     }
 
     pub fn on_submit(&mut self, f: impl Fn(&Submission, &mut Window, &mut App) + 'static) {
@@ -2589,7 +2596,9 @@ impl Composer {
             self.send_goal(window, cx);
             return;
         }
-        if self.edit_pending || (!self.running && self.current_model().is_none()) {
+        if self.edit_pending
+            || (self.requires_model && !self.running && self.current_model().is_none())
+        {
             return;
         }
         if self.upload_status().is_some() {
@@ -3622,7 +3631,8 @@ impl Render for Composer {
             .on_action(cx.listener(Self::previous_command))
             .relative();
         if self.mini {
-            let enabled = self.current_model().is_some() && !self.content.trim().is_empty();
+            let enabled = (!self.requires_model || self.current_model().is_some())
+                && !self.content.trim().is_empty();
             return div().w_full().child(
                 card.key_context(KEY_CONTEXT)
                     .role(gpui::Role::TextInput)

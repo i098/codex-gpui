@@ -310,6 +310,7 @@ impl Page {
         let page_entity = cx.entity().downgrade();
         let composer = cx.new(|cx| {
             let mut composer = Composer::thread(window, cx);
+            composer.allow_without_model(cx);
             composer.set_placeholder("Message your dot...", cx);
             composer.on_submit(move |submission, _, cx| {
                 let submission = submission.clone();
