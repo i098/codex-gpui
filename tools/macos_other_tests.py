@@ -78,6 +78,10 @@ EXCLUDED_OTHER_TESTS = {
         "#1805",
         "hosted VM draws zero inline code background rows instead of two",
     ),
+    "git_revert_ui::source_selection_and_section_actions_reach_the_real_repository": (
+        "#1805",
+        "hosted VM section action click does not stage the edited file",
+    ),
     "s003_sections::custom_section_more_less_and_collapse_follow_the_original": (
         "#1644",
         "recorded section adapter fails: Show more outside=3399 text=99.864%",
