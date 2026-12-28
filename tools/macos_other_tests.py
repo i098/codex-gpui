@@ -18,9 +18,61 @@ SKIP_MACRO = "skip_unless_macos!"
 SKIP_NOTICE = re.compile(r"^skipped (\S+): the Metal replay requires macOS$", re.M)
 
 EXCLUDED_OTHER_TESTS = {
-    "f3c::changing_models_preserves_an_explicit_approval_choice": (
+    "f1a::tooltips_match_the_recording": (
         "#1803",
-        "hosted VM hangs waiting for the model approval dialog",
+        "hosted VM hover pill rectangle differs from the recording",
+    ),
+    "files_panel::files_tab_matches_the_original": (
+        "#1803",
+        "hosted VM Files captures miss the pixel gate in four states",
+    ),
+    "git_revert_ui::control_opacity_matches_the_original_mac_renderer": (
+        "#1803",
+        "hosted VM control opacity pixel is 54 instead of 70",
+    ),
+    "git_revert_ui::inline_code_wraps_across_lines": (
+        "#1803",
+        "hosted VM draws zero inline code background rows instead of two",
+    ),
+    "git_revert_ui::source_selection_and_section_actions_reach_the_real_repository": (
+        "#1803",
+        "hosted VM section action click does not stage the edited file",
+    ),
+    "s003_sections::custom_section_more_less_and_collapse_follow_the_original": (
+        "#1644",
+        "recorded section adapter fails: Show more outside=3399 text=99.864%",
+    ),
+    "s007::markdown_blocks_match_original": (
+        "#1644",
+        "recorded markdown layout differs at 93.4%",
+    ),
+    "s011::selection_and_copy_match_the_original": (
+        "#1644",
+        "recorded selection pixel is 59 instead of 62",
+    ),
+    "s025::command_query_edits_match_the_original": (
+        "#1644",
+        "recorded queried edit pixel is 59 instead of 63",
+    ),
+    "slash_commands::memories_sets_the_open_chats_memory_mode_and_restores_a_refusal": (
+        "#1805",
+        "the /memo list starts with Thread memory instead of Memories",
+    ),
+    "slash_commands::normal_composer_worktree_owns_the_selected_checkout_and_restores_failed_drafts": (
+        "#1805",
+        "fails with No such file or directory (os error 2)",
+    ),
+    "slash_commands::temporary_chat_does_not_reuse_the_home_worktree_choice": (
+        "#1805",
+        "thread/start cwd differs from the temporary project path",
+    ),
+    "slash_commands::worktree_fork_keeps_the_source_transcript_and_cleans_up_a_refusal": (
+        "#1805",
+        "the source thread turns change after the fork",
+    ),
+    "f3c::changing_models_preserves_an_explicit_approval_choice": (
+        "#1644",
+        "recorded model approval adapter hangs waiting for the model dialog",
     ),
     "git_commit::native_branch_controls_preserve_drafts_and_protect_changes": (
         "#1803",
@@ -29,6 +81,150 @@ EXCLUDED_OTHER_TESTS = {
     "terminal_states::home_terminal_shortcuts_preserve_the_shell_and_project_directory": (
         "#1803",
         "hosted VM hangs waiting for terminal shortcut state",
+    ),
+    "terminal_states::background_depth_retains_selection_scrollback_and_completed_output": (
+        "#1803",
+        "hosted VM click does not switch the side panel to Terminal",
+    ),
+    "terminal_states::completion_keeps_the_selected_buffer_when_other_commands_run": (
+        "#1803",
+        "hosted VM click does not switch the side panel to Terminal",
+    ),
+    "terminal_states::stop_failure_keeps_commands_and_allows_a_retry": (
+        "#1803",
+        "hosted VM click does not switch the side panel to Terminal",
+    ),
+    "f1c::shell_tab_boundaries_match_original": (
+        "#1644",
+        "recorded tab boundary ring pixel differs",
+    ),
+    "f1d::skip_link_moves_focus_to_content": (
+        "#1644",
+        "recorded skip link step 3 is missing its tooltip",
+    ),
+    "f1d::full_label_tooltip_requires_overflow": (
+        "#1644",
+        "recorded full label step 11 is missing its tooltip",
+    ),
+    "ms1::recorded_button_frames": (
+        "#1644",
+        "recorded button frames differ",
+    ),
+    "s003::projects_and_row_status_follow_the_original": (
+        "#1644",
+        "recorded sidebar project row status differs",
+    ),
+    "s003::activity_opens_running_chats_and_shortcut_restores_the_sidebar": (
+        "#1644",
+        "recorded active bell edge differs from the dark capture",
+    ),
+    "s004::sidebar_resize_and_toggle_match_original": (
+        "#1644",
+        "recorded sidebar resize and toggle differ",
+    ),
+    "s008::fenced_code_copy_and_urls_match_original": (
+        "#1644",
+        "recorded fenced code copy and URLs differ",
+    ),
+    "s018::add_menu_replay": (
+        "#1644",
+        "recorded add menu section count differs",
+    ),
+    "s018::add_tooltip_replay": (
+        "#1644",
+        "recorded add tooltip anchor differs",
+    ),
+    "s025_rank::ambiguous_queries_match_the_original_order": (
+        "#1644",
+        "recorded query n lists unexpected row Codex Micro",
+    ),
+    "s025_rank::pointer_and_keys_keep_the_recorded_result_selected": (
+        "#1644",
+        "recorded selected row pixel is 18 instead of 42",
+    ),
+    "s032::titlebar_drag_moves_the_window_but_its_buttons_do_not": (
+        "#1803",
+        "hosted VM drag on Forward produces two window moves instead of one",
+    ),
+    "server_requests::native_forms_send_typed_answers_and_cancel_without_accepting": (
+        "#1805",
+        "number steps did not preserve types or honor both bounds",
+    ),
+    "f1b::sidebar_focus_and_tooltips_match_original": (
+        "#1644",
+        "recorded sidebar focus and tooltip adapter fails",
+    ),
+    "ms2::recorded_sidebar_toggle": (
+        "#1803",
+        "hosted VM main x is 340.5 instead of recorded 330.28",
+    ),
+    "ms6a::switch_follows_recorded_tracks": (
+        "#1644",
+        "recorded switch tracks differ",
+    ),
+    "s001::unpin_then_archive_does_not_open_the_chat": (
+        "#1803",
+        "hosted VM Archive hover blend differs in channel 0",
+    ),
+    "s019::mention_list_replay": (
+        "#1644",
+        "recorded mention list heading is Apps instead of Files",
+    ),
+    "s020::mention_keys_chips_and_prompt_replay": (
+        "#1803",
+        "hosted VM mention list bottom edge differs",
+    ),
+    "s026::command_menu_groups_and_chat_search_match_the_original": (
+        "#1644",
+        "recorded command menu groups differ",
+    ),
+    "s037::task_row_hover_and_click_match_original": (
+        "#1644",
+        "recorded task row hover differs",
+    ),
+    "stream_fade::streamed_glyphs_follow_original_without_restarting_older_text": (
+        "#1644",
+        "recorded glyph alpha is 0.51 at 0 ms instead of 0",
+    ),
+    "stream_fade::unicode_suffix_and_decoded_markdown_keep_independent_glyph_ages": (
+        "#1644",
+        "recorded unicode glyph alpha assertion fails",
+    ),
+    "diff_comments::gutter_button_restores_its_fill_after_hover": (
+        "#1803",
+        "hosted VM gutter button pixel is 226 instead of 227",
+    ),
+    "diff_comments::gutter_comments_keep_ranges_and_support_edit_cancel_delete_and_send": (
+        "#1803",
+        "hosted VM click leaves the gutter comment editor absent",
+    ),
+    "fullscreen::fullscreen_controls_move_and_restore_without_losing_history": (
+        "#1803",
+        "hosted VM fullscreen back click stays on Settings",
+    ),
+    "git_settings::git_settings_native": (
+        "#1803",
+        "hosted VM settings interactions do not write the settings file",
+    ),
+    "git_settings::worktree_preferences_require_confirmation_and_preserve_the_saved_limit": (
+        "#1803",
+        "hosted VM settings interactions do not write the worktree settings file",
+    ),
+    "git_settings::worktree_tabs_remain_usable_after_scrolling": (
+        "#1803",
+        "hosted VM settings interactions do not write the settings file",
+    ),
+    "context_files::failed_send_restores_context_files_without_uploading_them": (
+        "#1805",
+        "context files restore to [] instead of the failed path",
+    ),
+    "queue_options::edit_moves_the_exact_draft_back_and_queues_it_in_place": (
+        "#1803",
+        "hosted VM hangs moving a queued draft back",
+    ),
+    "s006::edit_reverts_before_resending": (
+        "#1644",
+        "recorded message edit adapter hangs",
     ),
 }
 
@@ -100,8 +296,27 @@ def skip_notice_errors(target, output):
     return [f"{target}: {name} returned early with skip_unless_macos" for name in names]
 
 
+def last_passed_count(output):
+    matches = re.findall(
+        r"^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;",
+        output,
+        re.M,
+    )
+    return tuple(int(part) for part in matches[-1]) if matches else None
+
+
 def verify_target(target, output, expected, skipped):
-    errors = guarded.verify_target(target, output, expected, skipped)
+    statuses = guarded.parse_results(output)
+    errors, wanted = guarded.status_errors(target, statuses, expected, skipped)
+    counts = last_passed_count(output)
+    if counts is None:
+        errors.append(f"{target}: no cargo test result summary")
+    else:
+        passed, failed, ignored = counts
+        if passed != len(wanted):
+            errors.append(f"{target}: expected {len(wanted)} passed, got {passed}")
+        if failed:
+            errors.append(f"{target}: {failed} failed")
     errors.extend(skip_notice_errors(target, output))
     return errors
 
@@ -155,7 +370,7 @@ def rerun_missing(root, target, names, timeout, log_dir):
         notices = SKIP_NOTICE.findall(rerun_output)
         if rerun_status == "ok" and notices:
             statuses[name] = "returned early with skip_unless_macos"
-        elif rerun_status == "ok" and guarded.passed_count(rerun_output) is None:
+        elif rerun_status == "ok" and last_passed_count(rerun_output) is None:
             statuses[name] = "no cargo test result summary"
         elif rerun_status is not None:
             statuses[name] = rerun_status

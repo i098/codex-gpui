@@ -77,6 +77,17 @@ class Verification(unittest.TestCase):
         output = cargo_output({"a": "ok", "b": "ok"}, 2, 0, 0)
         self.assertEqual(mo.verify_target("demo", output, ["a", "b"], set()), [])
 
+    def test_uses_the_last_test_result_when_a_test_runs_a_nested_runner(self):
+        output = (
+            "running 2 tests\n"
+            "test a ... ok\n"
+            "test b ... ok\n"
+            "running 1 test\ntest b ... ok\n"
+            "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s\n"
+            "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n"
+        )
+        self.assertEqual(mo.verify_target("demo", output, ["a", "b"], set()), [])
+
     def test_fails_when_cargo_reports_zero_tests(self):
         output = cargo_output({}, 0, 0, 0)
         errors = mo.verify_target("demo", output, ["a"], set())
