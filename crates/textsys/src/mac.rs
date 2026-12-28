@@ -837,7 +837,9 @@ mod tests {
             ..gpui::font(".SystemUIFont")
         };
         let font_id = platform.font_id(&font)?;
-        let glyph = platform.glyph_for_char(font_id, '0')?;
+        let glyph = platform
+            .glyph_for_char(font_id, '0')
+            .ok_or_else(|| anyhow::anyhow!("glyph not found"))?;
         let advance = |font: &CTFont| {
             let mut advance = core_graphics::geometry::CGSize::new(0., 0.);
             unsafe {
