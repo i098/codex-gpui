@@ -163,7 +163,7 @@ impl State {
             Face::System { weight, italic } => system_font(*weight, *italic, css),
             Face::Fixed(font) => font.clone(),
         };
-        exact_copy(&base, f64::from(size), css)
+        exact_copy(&base, f64::from(size), css, false)
     }
 
     /// The CSS font size of `size` layout px; `opsz` and AAT `trak` follow it.
@@ -244,11 +244,17 @@ fn system_font(weight: f32, italic: bool, size: f64) -> CTFont {
     font
 }
 
-/// `font` at `size` with optical size `opsz` (Skia `SkCTFontCreateExactCopy`; its no-`trak`
-/// attribute is left out because Blink's advances include `trak`).
-fn exact_copy(font: &CTFont, size: f64, opsz: f64) -> CTFont {
-    let key = CFString::from_static_string("NSCTFontOpticalSizeAttribute");
-    copy_with(font, size, &[(key, CFNumber::from(opsz).as_CFType())])
+fn exact_copy(font: &CTFont, size: f64, opsz: f64, no_tracking: bool) -> CTFont {
+    let optical = CFString::from_static_string("NSCTFontOpticalSizeAttribute");
+    let tracing = CFString::from_static_string("NSCTFontUnscaledTrackingAttribute");
+    let optical = (optical, CFNumber::from(opsz).as_CFType());
+    let tracing = (tracing, CFNumber::from(0).as_CFType());
+    let attributes: &[(CFString, CFType)] = if no_tracking {
+        &[optical, tracing]
+    } else {
+        &[optical]
+    };
+    copy_with(font, size, attributes)
 }
 
 fn copy_with(font: &CTFont, size: f64, attributes: &[(CFString, CFType)]) -> CTFont {
@@ -347,7 +353,12 @@ impl SkiaMatchedTextSystem {
         let mut state = self.0.lock();
         let font = state.font(params.font_id, size);
         let css = f64::from(state.css_size(params.font_id, size));
-        exact_copy(&font, f64::from(size) * f64::from(params.scale_factor), css)
+        exact_copy(
+            &font,
+            f64::from(size) * f64::from(params.scale_factor),
+            css,
+            true,
+        )
     }
 
     fn sub_x(params: &RenderGlyphParams) -> f64 {
@@ -612,7 +623,7 @@ impl PlatformTextSystem for SkiaMatchedTextSystem {
             // Alternate a 1-ulp size change so CoreText never forms ligatures across runs.
             let font = if i % 2 == 0 {
                 let opsz = f64::from(state.css_size(run.font_id, css));
-                exact_copy(&font, f64::from(css.next_up()), opsz)
+                exact_copy(&font, f64::from(css.next_up()), opsz, false)
             } else {
                 font
             };
@@ -815,6 +826,59 @@ mod tests {
         });
         let width = system.ch_advance(font, px(14.))?;
         assert_eq!((f32::from(width) * 64.).round() / 64., 8.890625);
+        Ok(())
+    }
+
+    #[test]
+    fn drawing_font_has_no_optical_tracking() -> anyhow::Result<()> {
+        let platform = SkiaMatchedTextSystem::default();
+        let font = gpui::Font {
+            weight: gpui::FontWeight(430.),
+            ..gpui::font(".SystemUIFont")
+        };
+        let font_id = platform.font_id(&font)?;
+        let glyph = platform.glyph_for_char(font_id, '0')?;
+        let advance = |font: &CTFont| {
+            let mut advance = core_graphics::geometry::CGSize::new(0., 0.);
+            unsafe {
+                font.get_advances_for_glyphs(
+                    kCTFontDefaultOrientation,
+                    &(glyph.0 as u16),
+                    &mut advance,
+                    1,
+                );
+            }
+            advance.width as f32
+        };
+        let mut tracked = false;
+        for size in [8., 12., 14., 20.] {
+            let params = RenderGlyphParams {
+                font_id,
+                glyph_id: glyph,
+                font_size: px(size),
+                subpixel_variant: point(0, 0),
+                scale_factor: 2.,
+                is_emoji: false,
+                subpixel_rendering: false,
+                dilation: 0,
+            };
+            let untracked =
+                f32::from(platform.advance_at_size(font_id, glyph, px(size))?.width) * 2.;
+            let tracked_font = {
+                let mut state = platform.0.lock();
+                let base = state.font(font_id, size);
+                let css = f64::from(state.css_size(font_id, size));
+                exact_copy(&base, f64::from(size) * 2., css, false)
+            };
+            tracked |= (advance(&tracked_font) - untracked).abs() > 1e-4;
+            let drawing = platform.device_font(&params);
+            assert!(
+                (advance(&drawing) - untracked).abs() < 1e-4,
+                "size {size}: {} != {untracked}",
+                advance(&drawing)
+            );
+        }
+        assert!(tracked, "the sample sizes have no optical tracking");
         Ok(())
     }
 
