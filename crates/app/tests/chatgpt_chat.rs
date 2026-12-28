@@ -19,7 +19,7 @@ impl ChatGptBackendHost {
         }
     }
 
-    fn response(status: u16, body: Value) -> Value {
+    fn response(status: u16, body: &Value) -> Value {
         json!({"value": {"response": {"__response": {
             "status": status,
             "statusText": "",
@@ -45,7 +45,7 @@ impl app::host::Host for ChatGptBackendHost {
         if method == "GET" && url.starts_with("/conversations?") {
             return Ok(Self::response(
                 200,
-                json!({
+                &json!({
                     "items": [
                         {"id": "c-1", "title": "Weekend trip ideas"},
                         {"id": "c-2", "title": "Explain Bayes theorem"}
@@ -58,14 +58,16 @@ impl app::host::Host for ChatGptBackendHost {
         }
 
         if method == "GET" && url == "/conversation/c-1" {
-            let mut fail = self.fail_next_conversation.lock().unwrap();
-            if *fail {
-                *fail = false;
-                return Ok(Self::response(500, json!({"detail": "temporary failure"})));
+            let should_fail = {
+                let mut fail = self.fail_next_conversation.lock().unwrap();
+                std::mem::replace(&mut *fail, false)
+            };
+            if should_fail {
+                return Ok(Self::response(500, &json!({"detail": "temporary failure"})));
             }
             return Ok(Self::response(
                 200,
-                json!({
+                &json!({
                     "title": "Weekend trip",
                     "current_node": "n2",
                     "mapping": {
@@ -96,14 +98,14 @@ impl app::host::Host for ChatGptBackendHost {
         if method == "POST" && url == "/conversation/c-1/branch" {
             return Ok(Self::response(
                 200,
-                json!({"conversation_id": "c-branch-1"}),
+                &json!({"conversation_id": "c-branch-1"}),
             ));
         }
 
         if method == "GET" && url == "/conversation/c-branch-1" {
             return Ok(Self::response(
                 200,
-                json!({
+                &json!({
                     "title": "Weekend trip (branch)",
                     "current_node": "n2",
                     "mapping": {
@@ -133,14 +135,14 @@ impl app::host::Host for ChatGptBackendHost {
         if method == "POST" && url == "/share/create" {
             return Ok(Self::response(
                 200,
-                json!({"share_url": "https://chatgpt.com/share/share-abc"}),
+                &json!({"share_url": "https://chatgpt.com/share/share-abc"}),
             ));
         }
 
         if method == "GET" && url.starts_with("/gizmos/snorlax/sidebar") {
             return Ok(Self::response(
                 200,
-                json!({
+                &json!({
                     "items": [
                         {"gizmo": {"id": "g-p-1", "display": {"name": "Travel"}}}
                     ]
@@ -149,7 +151,7 @@ impl app::host::Host for ChatGptBackendHost {
         }
 
         if method == "PATCH" && url == "/conversation/c-branch-1" {
-            return Ok(Self::response(200, json!({"success": true})));
+            return Ok(Self::response(200, &json!({"success": true})));
         }
 
         bail!("unexpected host request: {method} {url}")
