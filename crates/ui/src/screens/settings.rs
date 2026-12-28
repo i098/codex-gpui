@@ -915,6 +915,7 @@ impl SettingsNav {
         };
         let control = div()
             .id("settings-search")
+            .debug_selector(|| "settings-search".into())
             .key_context("Editable")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
@@ -1005,6 +1006,7 @@ impl SettingsNav {
             })
             .child(rounded_clip(Theme::RADIUS_LG, Squircle, row));
         focus::ring(control, &focus, Theme::RADIUS_LG, px(2.), cx)
+            .debug_selector(move || format!("settings-nav-{label}"))
             .on_mouse_down(gpui::MouseButton::Left, focus_on_pointer(focus))
             .on_click(cx.listener(move |this, _, window, cx| this.open(label, window, cx)))
     }

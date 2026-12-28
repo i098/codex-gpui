@@ -19,16 +19,16 @@ OUT = ROOT / "assets/icons"
 
 NAMES = {
     # Navigation rail
-    "eb02f05388": "home-filled",
-    "8649a4e09d": "home",
+    "c363adc23e": "home-filled",
+    "d9ddcde39a": "home",
     "a0d5b02bf9": "space",
     "ee30e318e9": "scheduled",
     "92c861801e": "calendar-check",  # 26.1120 rail Scheduled
     "7b5de14ff5": "calendar-check-filled",
-    "44f0e1591f": "plugins",
+    "082e2e796c": "plugins",
     "42e7c49335": "explore",
     "da39a3ee5e": "code-review",
-    "2c370ecbbd": "sites",
+    "1a7ed673eb": "sites",
     # Sidebar header and window toolbar
     "44fbbf3301": "codex-wordmark",
     "e06d40d7cb": "chevron-down-medium",
