@@ -2,7 +2,7 @@
 
 mod common;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use app::Route;
 use app::host::{Host, ReplayHost, Request};
 use common::{Fx, RAIL_SPACE};
