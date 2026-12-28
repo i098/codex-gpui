@@ -234,6 +234,14 @@ EXCLUDED_OTHER_TESTS = {
         "#1805",
         "hosted VM settings interactions do not write the settings file",
     ),
+    "queue_options::open_in_side_chat_runs_the_queued_message_in_its_own_conversation": (
+        "#1805",
+        "the side-chat send asks for thread/goal/get, which the recorded server does not allow",
+    ),
+    "slash_commands::fork_from_here_uses_the_selected_server_boundary": (
+        "#1805",
+        "hosted VM hangs waiting for the fork dialog to open",
+    ),
     "queue_options::edit_moves_the_exact_draft_back_and_queues_it_in_place": (
         "#1805",
         "hosted VM hangs moving a queued draft back",
