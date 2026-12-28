@@ -297,6 +297,7 @@ impl Root {
                 shell.can_go_back = can_back;
                 shell.can_go_forward = can_forward;
                 shell.unread_destinations = self.unread_destinations.clone();
+                shell.mcp_destinations = self.mcp_destinations.clone();
                 shell.security_cloud_available = self.security_cloud;
                 shell.sidebar_layout = self.sidebar_layout.clone();
                 shell.selected_destination = match self.state.route {
