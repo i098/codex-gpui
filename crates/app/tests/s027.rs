@@ -115,7 +115,7 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
         fx.read(|root, cx| root.diff_panel().unwrap().read(cx).files[0].open),
         "expand file"
     );
-    let escape = line_bounds(&mut fx, "diff-line-R-1")?;
+    let escape = line_bounds(&mut fx, "diff-line-R-2")?;
     open_context(&mut fx, line_center(escape))?;
     fx.keys("escape")?;
     ensure!(menu(&fx).is_empty(), "Escape must close the menu");
