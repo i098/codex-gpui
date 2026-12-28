@@ -1,0 +1,280 @@
+{
+  "provenance": {
+    "appVersion": "26.1007.30912",
+    "queries": [
+      "GET /websites?limit=20",
+      "GET /websites/{project_id}",
+      "GET /websites/{project_id}/database/tables?limit=10",
+      "GET /websites/{project_id}/database/tables?limit=10&cursor=page-2",
+      "GET /websites/{project_id}/plugins",
+      "GET /websites/{project_id}/automations",
+      "POST /websites/{project_id}/automations/{automation_id}/run",
+      "POST /websites/{project_id}/automations/{automation_id}/pause",
+      "POST /websites/{project_id}/automations/{automation_id}/resume"
+    ],
+    "origin": "Synthetic offline fixture: GET /websites and GET /websites/{project_id} follow the Codex 26.1007.30912 zod schemas; database/tables, plugins, and automations paths and fields are synthetic offline contracts, not attested by a live account capture or original chunk."
+  },
+  "exchanges": [
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites?limit=20",
+          "method": "GET",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"items\":[{\"id\":\"site-000000000000000000000001\",\"is_pinned\":true,\"title\":\"Launch page\",\"description\":null,\"slug\":\"launch\",\"status\":\"active\",\"live_url\":\"https://launch.example.invalid\",\"hosted_url\":null,\"latest_edit_context\":null,\"screenshot_url\":null,\"current_user_role\":\"owner\",\"owner\":{\"name\":\"Demo User\",\"email\":\"user@example.com\"},\"sharing\":{\"access_mode\":\"private\",\"user_count\":0,\"group_count\":0},\"updated_at\":\"2026-10-15T23:00:00Z\"}],\"cursor\":null}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001",
+          "method": "GET",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"id\":\"site-000000000000000000000001\",\"is_pinned\":true,\"title\":\"Launch page\",\"description\":null,\"slug\":\"launch\",\"status\":\"active\",\"live_url\":\"https://launch.example.invalid\",\"hosted_url\":null,\"latest_edit_context\":null,\"screenshot_url\":null,\"current_user_role\":\"owner\",\"owner\":{\"name\":\"Demo User\",\"email\":\"user@example.com\"},\"sharing\":{\"access_mode\":\"private\",\"user_count\":0,\"group_count\":0},\"updated_at\":\"2026-10-15T23:00:00Z\"}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/database/tables?limit=10",
+          "method": "GET",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"items\":[{\"name\":\"users\",\"row_count\":1204,\"updated_at\":\"2026-10-15T22:58:00Z\"},{\"name\":\"projects\",\"row_count\":356,\"updated_at\":\"2026-10-15T22:00:00Z\"},{\"name\":\"events\",\"row_count\":18902,\"updated_at\":\"2026-10-15T20:00:00Z\"}],\"next_cursor\":\"page-2\",\"total_pages\":2}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/database/tables?limit=10&cursor=page-2",
+          "method": "GET",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"items\":[{\"name\":\"audit_logs\",\"row_count\":42,\"updated_at\":\"2026-10-15T19:00:00Z\"}],\"next_cursor\":null,\"total_pages\":2}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/plugins",
+          "method": "GET",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"items\":[{\"id\":\"plugin-analytics\",\"name\":\"Analytics\",\"description\":\"Page view counters\",\"version\":\"1.2.0\",\"enabled\":true},{\"id\":\"plugin-forms\",\"name\":\"Forms\",\"description\":\"Contact form inbox\",\"version\":\"0.8.1\",\"enabled\":false}]}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/automations",
+          "method": "GET",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"items\":[{\"id\":\"auto-1\",\"name\":\"Daily digest\",\"schedule\":\"Daily at 9:00 AM\",\"status\":\"active\",\"last_run_at\":\"2026-10-15T21:00:00Z\"}]}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/automations/auto-1/run",
+          "method": "POST",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"ok\":true}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/automations/auto-1/pause",
+          "method": "POST",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"ok\":true}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/automations/auto-1/resume",
+          "method": "POST",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"ok\":true}"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
