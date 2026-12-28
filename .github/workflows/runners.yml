@@ -22,6 +22,6 @@ jobs:
       linux: '"ubuntu-24.04"'
       windows: '"windows-latest"'
       mac-ci: '["macos-15"]'
-      mac-mini: '["self-hosted", "macOS", "ARM64", "macmini-arm64"]'
+      mac-mini: '["macos-15"]'
     steps:
       - run: echo "The runner labels are this job's outputs."
