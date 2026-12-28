@@ -1455,7 +1455,7 @@ impl SpacePage {
         cx.notify();
     }
 
-    pub fn submit_invite(&mut self, cx: &mut Context<Self>) {
+    pub fn submit_library_invite(&mut self, cx: &mut Context<Self>) {
         let Some(library) = self.library.as_ref() else {
             return;
         };
@@ -1487,7 +1487,7 @@ impl SpacePage {
         }
     }
 
-    pub fn copy_share_link(&mut self, node: &Node, cx: &mut Context<Self>) {
+    pub fn copy_library_share_link(&mut self, node: &Node, cx: &mut Context<Self>) {
         let url = share_link(node);
         cx.write_to_clipboard(ClipboardItem::new_string(url));
         let Some(library) = self.library.as_mut() else {
@@ -2163,6 +2163,7 @@ impl SpacePage {
         let selector = id.to_string();
         let focus = focus::handle(id.clone(), 0, window, cx);
         let press = std::rc::Rc::new(press);
+        let click_press = press.clone();
         focus::ring(
             div()
                 .id(id)
@@ -2191,7 +2192,7 @@ impl SpacePage {
             cx,
         )
         .debug_selector(move || selector.clone())
-        .on_click(cx.listener(move |page, _, window, cx| press(page, window, cx)))
+        .on_click(cx.listener(move |page, _, window, cx| click_press(page, window, cx)))
         .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
             if matches!(event.keystroke.key.as_str(), "enter" | "space") {
                 press(page, window, cx);
@@ -2540,6 +2541,7 @@ impl SpacePage {
         let selector = id.to_string();
         let focus = focus::handle(id.clone(), 0, window, cx);
         let press = std::rc::Rc::new(press);
+        let click_press = press.clone();
         focus::ring(
             div()
                 .id(id)
@@ -2565,7 +2567,7 @@ impl SpacePage {
         )
         .debug_selector(move || selector.clone())
         .on_click(cx.listener(move |page, _, window, cx| {
-            press(page, window, cx);
+            click_press(page, window, cx);
             cx.stop_propagation();
         }))
         .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
@@ -2987,7 +2989,7 @@ impl SpacePage {
             .bg(t.surface)
             .on_key_down(cx.listener(|page, event: &KeyDownEvent, _, cx| {
                 if event.keystroke.key.as_str() == "enter" {
-                    page.submit_invite(cx);
+                    page.submit_library_invite(cx);
                     cx.stop_propagation();
                 }
             }))
@@ -3064,7 +3066,7 @@ impl SpacePage {
                         32.,
                         window,
                         cx,
-                        move |page, _, cx| page.submit_invite(cx),
+                        move |page, _, cx| page.submit_library_invite(cx),
                     )),
             )
             .when_some(sharing.error.clone(), |d, error| {
@@ -3086,7 +3088,7 @@ impl SpacePage {
                             cx,
                             {
                                 let item = item.clone();
-                                move |page, _, cx| page.copy_share_link(&item, cx)
+                                move |page, _, cx| page.copy_library_share_link(&item, cx)
                             },
                         ))
                         .children(entries),
