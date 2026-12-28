@@ -451,6 +451,7 @@ fn check_state(fx: &mut Fx, state: &Value) -> Result<()> {
                 Route::Images => "images".to_owned(),
                 Route::Gpts(None) => "gpts".to_owned(),
                 Route::Gpts(Some(id)) => format!("g/{id}"),
+                Route::ChatGptChat(id) => format!("c/{id}"),
                 Route::Projects => "projects".to_owned(),
                 Route::Dots => "dots/home".to_owned(),
                 Route::Profile => "profile".to_owned(),
