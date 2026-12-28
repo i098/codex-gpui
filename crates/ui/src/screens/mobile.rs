@@ -671,6 +671,7 @@ impl Render for MobileSetupPage {
                 .expect("ring for button");
             let control = div()
                 .id(id)
+                .debug_selector(move || id.into())
                 .role(gpui::Role::Button)
                 .aria_label(label)
                 .aria_disabled(disabled)

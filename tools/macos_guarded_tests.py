@@ -23,106 +23,66 @@ EXCLUDED_TESTS = {
         "#1644",
         "re-runs every recorded interaction adapter through a nested cargo test (about 48 minutes)",
     ),
-    "pull_requests::original_cursor_page_preserves_the_existing_rows": (
-        "#1803",
-        "hosted VM pixel capture differs at the corner ring (146 px)",
-    ),
-    "s021::slash_menu_keyboard_replay": (
-        "#1803",
-        "hosted VM recorded menu surface differs at (922, 776)",
-    ),
-    "s024::recorded_escape_permissions_and_tab_order": (
-        "#1803",
-        "hosted VM drops the focus ring on Add files and more",
-    ),
-    "s027::diff_selection_and_context_actions_replay": (
-        "#1803",
-        "hosted VM selected text differs from the recording",
-    ),
-    "s035::suggestion_hover_matches_original": (
-        "#1803",
-        "hosted VM changes the suggestion icon color",
-    ),
-    "settings_actions::a_failed_instruction_save_keeps_the_draft_for_retry": (
-        "#1803",
-        "hosted VM never shows the save refusal toast and times out waiting",
-    ),
-    "settings_actions::an_override_notice_keeps_the_personal_document_editable": (
-        "#1803",
-        "hosted VM never shows the saved toast and hangs until timeout",
-    ),
-    "s016::header_interactions_match_the_original": (
-        "#1803",
-        "hosted VM draws the chat actions menu fill darker than the recording",
-    ),
-    "s023::stop_interrupts_only_the_active_turn": (
-        "#1803",
-        "hosted VM draws the stop interrupt glyph with different pixels",
-    ),
-    "settings_actions::deleting_memory_requires_confirmation_and_cancel_sends_no_reset": (
-        "#1803",
-        "hosted VM click at the memory delete control opens no confirmation dialog",
-    ),
-    "settings_actions::enabling_memory_updates_the_persisted_state_and_the_switch": (
-        "#1803",
-        "hosted VM does not enable the memory switch from the Personalization page",
-    ),
-    "settings_actions::instruction_load_failure_can_retry_without_losing_the_page": (
-        "#1803",
-        "hosted VM Personalization click never leaves the instructions loading state",
-    ),
-    "settings_actions::instructions_save_cancel_and_navigation_guard_preserve_the_document": (
-        "#1803",
-        "hosted VM Personalization navigation times out before the instructions save",
-    ),
-    "settings_actions::source_and_preview_keep_the_same_unsaved_instructions": (
-        "#1803",
-        "hosted VM source edit leaves the clipboard without the unsaved draft",
-    ),
-    "settings_actions::the_instructions_grip_resizes_the_field_down_to_its_minimum": (
-        "#1803",
-        "hosted VM Personalization navigation times out before the instructions resize",
-    ),
-    "settings_actions::resizing_instructions_keeps_the_document_and_scrolls_within_the_field": (
-        "#1803",
-        "hosted VM Personalization navigation times out before the instructions resize",
-    ),
-    "settings_actions::retrying_a_failed_writing_disable_does_not_reenable_a_saved_change": (
-        "#1803",
-        "hosted VM Personalization navigation times out before the writing setting check",
-    ),
-    "settings_actions::writing_setup_opens_the_sample_draft_without_starting_a_turn": (
-        "#1803",
-        "hosted VM Personalization navigation times out before the writing setup draft",
-    ),
-    "settings_actions::writing_setup_preserves_an_existing_instruction_draft": (
-        "#1803",
-        "hosted VM Personalization navigation helper fails as in the sibling instruction tests",
-    ),
-    "settings_actions::quit_from_a_clean_window_protects_another_windows_draft": (
-        "#1803",
-        "hosted VM Personalization navigation helper fails as in the sibling instruction tests",
-    ),
 }
 
 EXCLUDED_FLOWS = {
-    "parity_screenshot": ("#1637", "strict whole-window pixel parity flow fails today"),
-    "parity_settings": ("#1638", "strict whole-window pixel parity flow fails today"),
-    "parity_diff": ("#1639", "strict whole-window pixel parity flow fails today"),
-    "parity_terminal": ("#1640", "strict whole-window pixel parity flow fails today"),
-    "parity_sidebar": ("#1641", "strict whole-window pixel parity flow fails today"),
-    "parity_home": ("#1803", "hosted VM pixel parity differs from the reference"),
-    "parity_composer": ("#1803", "hosted VM pixel parity differs from the reference"),
-    "parity_thread": ("#1803", "hosted VM pixel parity differs from the reference"),
-    "parity_automations": ("#1803", "hosted VM pixel parity differs from the reference"),
-    "parity_mobile": ("#1803", "hosted VM pixel parity differs from the reference"),
-    "rail_thread_family": ("#1803", "hosted VM leaves the sidebar panel on Terminal"),
-    "mobile_focus_ring": ("#1803", "hosted VM Tab never draws a focus ring on Get started"),
-    "mobile_resize_three_widths": ("#1803", "hosted VM pill center differs at 767 px"),
-    "background_terminal_tab": ("#1803", "hosted VM returns no result for the terminal tab flow"),
-    "scroll_sidebar_extent": ("#1803", "hosted VM maximum scroll offset is 74 instead of 82"),
+    "parity_screenshot": (
+        "#1637",
+        "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; "
+        "checked by the parity-mac.yml nightly gate on macmini-arm64",
+    ),
+    "parity_settings": (
+        "#1638",
+        "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; "
+        "checked by the parity-mac.yml nightly gate on macmini-arm64",
+    ),
+    "parity_diff": (
+        "#1639",
+        "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; "
+        "checked by the parity-mac.yml nightly gate on macmini-arm64",
+    ),
+    "parity_terminal": (
+        "#1640",
+        "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; "
+        "checked by the parity-mac.yml nightly gate on macmini-arm64",
+    ),
+    "parity_sidebar": (
+        "#1641",
+        "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; "
+        "checked by the parity-mac.yml nightly gate on macmini-arm64",
+    ),
+    "parity_home": (
+        "#1803",
+        "hosted macOS 15 text and edge pixels differ from the Chromium reference; "
+        "the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64",
+    ),
+    "parity_composer": (
+        "#1803",
+        "hosted macOS 15 text and edge pixels differ from the Chromium reference; "
+        "the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64",
+    ),
+    "parity_thread": (
+        "#1803",
+        "hosted macOS 15 text and edge pixels differ from the Chromium reference; "
+        "the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64",
+    ),
+    "parity_automations": (
+        "#1803",
+        "hosted macOS 15 text and edge pixels differ from the Chromium reference; "
+        "the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64",
+    ),
+    "parity_mobile": (
+        "#1803",
+        "hosted macOS 15 text and edge pixels differ from the Chromium reference; "
+        "the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64",
+    ),
+    "rail_thread_family": (
+        "#1803",
+        "hosted VM Metal renders rail fade and icon edges one level off the reference; "
+        "checked on a Mac with an active GUI session by "
+        "cargo test -p app --test flows -- rail_thread_family",
+    ),
 }
-
 
 def app_test_files(root):
     tests_dir = root / "crates" / "app" / "tests"

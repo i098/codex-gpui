@@ -182,7 +182,7 @@ fn main_box(root: Bounds<Pixels>, left: Pixels, s: f32) -> Bounds<Pixels> {
 const RADIUS_BUTTON_XL: Pixels = px(12.5);
 const RADIUS_BUTTON_MD: Pixels = px(9.375);
 /// Rail buttons are `data-squircle`: 12.5 px `corner-shape: superellipse(1.5)`.
-const RADIUS_RAIL: Pixels = px(12.5);
+const RADIUS_RAIL: Pixels = px(8.);
 /// `-apple-system`, as the shell sets it.
 pub const SANS: &str = ".SystemUIFont";
 /// `ui-monospace`, which Chromium on macOS resolves to Menlo.
@@ -1284,7 +1284,6 @@ impl Shell {
             in_layer(
                 shapes::Decoration {
                     radius: Corners::all(RADIUS_RAIL),
-                    corner: shapes::Corner::Squircle,
                     fill: Some(color),
                     ..Default::default()
                 },
@@ -1330,7 +1329,7 @@ impl Shell {
                     .items_center()
                     .justify_center()
                     .rounded(RADIUS_RAIL)
-                    .when(on, |d| d.child(fill(hover_bg)))
+                    .when(on, |d| d.child(fill(blit(hover_bg, layout_color(t)))))
                     .child(motion::ButtonVisual {
                         glyph: icon::icon(&glyph, 20., fg).composited(Some(list)),
                         radius: RADIUS_RAIL,
