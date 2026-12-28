@@ -492,9 +492,8 @@ impl Root {
                     .and_then(serde_json::Value::as_str)
                     .unwrap_or(&slug)
                     .to_owned();
-                let live_url_override = value
-                    .get("live_url")
-                    .map(|v| v.as_str().map(str::to_owned));
+                let live_url_override =
+                    value.get("live_url").map(|v| v.as_str().map(str::to_owned));
                 (saved_slug, live_url_override)
             });
             page.update(cx, |page, cx| {

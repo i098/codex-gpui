@@ -218,7 +218,8 @@ fn site_detail_tabs_paging_and_actions() -> Result<()> {
 #[test]
 fn site_detail_share_url_and_settings() -> Result<()> {
     let mut fx = Fx::new()?;
-    let host = ReplayHost::from_recording(include_str!("../../../fixtures/site-detail-share.json"))?;
+    let host =
+        ReplayHost::from_recording(include_str!("../../../fixtures/site-detail-share.json"))?;
     fx.root
         .update(&mut fx.cx, |root, cx| root.set_host(Arc::new(host), cx));
     fx.click(RAIL_SITES)?;
@@ -231,7 +232,11 @@ fn site_detail_share_url_and_settings() -> Result<()> {
         |fx| matches!(detail(fx), Some(Load::Ready(site)) if site.title == "Launch page"),
     )?;
 
-    ensure!(fx.cx.debug_bounds(fx.window, "site-settings-card")?.is_some());
+    ensure!(
+        fx.cx
+            .debug_bounds(fx.window, "site-settings-card")?
+            .is_some()
+    );
     fx.click_id("site-share-toggle")?;
     fx.wait("share dialog open", |fx| {
         fx.read(|root, cx| {
@@ -272,8 +277,7 @@ fn site_detail_share_url_and_settings() -> Result<()> {
             root.sites_page()
                 .and_then(|page| page.read(cx).detail.as_ref())
                 .is_some_and(|d| {
-                    d.share_invites.len() == 1
-                        && d.share_invites[0].recipient == "maya@example.com"
+                    d.share_invites.len() == 1 && d.share_invites[0].recipient == "maya@example.com"
                 })
         })
     })?;
@@ -321,13 +325,15 @@ fn site_detail_share_url_and_settings() -> Result<()> {
     fx.keys("cmd-a backspace")?;
     fx.type_text("My Portfolio Site")?;
     fx.click_id("site-settings-save-name")?;
-    fx.wait("title updated", |fx| {
-        matches!(detail(fx), Some(Load::Ready(site)) if site.title == "My Portfolio Site")
-    })?;
+    fx.wait(
+        "title updated",
+        |fx| matches!(detail(fx), Some(Load::Ready(site)) if site.title == "My Portfolio Site"),
+    )?;
     fx.click_id("site-analytics-toggle")?;
-    fx.wait("analytics toggled off", |fx| {
-        matches!(detail(fx), Some(Load::Ready(site)) if !site.analytics_enabled)
-    })?;
+    fx.wait(
+        "analytics toggled off",
+        |fx| matches!(detail(fx), Some(Load::Ready(site)) if !site.analytics_enabled),
+    )?;
 
     fx.click_id("site-settings-change-url")?;
     fx.wait("change url dialog open", |fx| {

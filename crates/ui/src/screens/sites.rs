@@ -2133,6 +2133,7 @@ impl Page {
             )
             .child(
                 div()
+                    .id("site-share-modes")
                     .role(gpui::Role::RadioGroup)
                     .flex()
                     .flex_col()
@@ -3231,9 +3232,9 @@ impl Page {
         let show_leaving_dialog = detail
             .leaving_dialog
             .filter(|_| dialog_exit_alpha > 0.01 && !is_reduced);
-        let active_dialog_el = detail.active_dialog.map(|dialog| {
-            self.render_dialog(dialog, site, detail, dialog_enter_alpha, window, cx)
-        });
+        let active_dialog_el = detail
+            .active_dialog
+            .map(|dialog| self.render_dialog(dialog, site, detail, dialog_enter_alpha, window, cx));
         let leaving_dialog_el = show_leaving_dialog.map(|dialog| {
             div().absolute().child(self.render_dialog(
                 dialog,
