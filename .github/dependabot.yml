@@ -6,10 +6,17 @@ updates:
       interval: weekly
     commit-message:
       prefix: build
+    groups:
+      cargo-dependencies:
+        applies-to: version-updates
+        patterns:
+          - "*"
     ignore:
       # zed gpui_linux and gpui_windows (git rev in Cargo.toml) still use accesskit 0.24; bump together with zed.
       - dependency-name: "accesskit*"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "skia-safe"
+      - dependency-name: "skia-bindings"
   - package-ecosystem: github-actions
     directory: /
     schedule:
