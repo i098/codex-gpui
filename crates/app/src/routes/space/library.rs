@@ -648,9 +648,7 @@ fn search_body(library: &Library, retry: bool) -> Value {
         "library_providers": ["native", "native_shared", "onedrive"],
         "include_sites": false,
     });
-    if retry
-        && let Some(object) = filters.as_object_mut()
-    {
+    if retry && let Some(object) = filters.as_object_mut() {
         object.remove("include_sites");
         object.remove("file_types");
         object.remove("source");
