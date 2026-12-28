@@ -81,7 +81,11 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
     let mut fx = Fx::captured("dark", (1280., 832.), common::script(None, |_| {})?)?;
     fx.click(fx.at("sidebar", "Add a subtract")?)?;
     fx.wait_thread(common::SUBTRACT)?;
-    fx.click(fx.at("thread", "View changes")?)?;
+    fx.shot()?;
+    fx.click_id("view-changes")?;
+    fx.wait("changes panel", |fx| {
+        fx.read(|root, _| root.side_panel() == Some(app::SidePanel::Changes))
+    })?;
     let steps = recording["steps"].as_array().context("steps")?;
     let copy = steps
         .iter()
