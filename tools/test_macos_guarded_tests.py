@@ -102,32 +102,7 @@ class Verification(unittest.TestCase):
         for name, (issue, reason) in mg.EXCLUDED_FLOWS.items():
             self.assertRegex(issue, r"^#\d+$", name)
             self.assertTrue(reason, name)
-        self.assertEqual(
-            set(mg.EXCLUDED_TESTS),
-            {
-                "replay::recordings",
-                "pull_requests::original_cursor_page_preserves_the_existing_rows",
-                "s021::slash_menu_keyboard_replay",
-                "s024::recorded_escape_permissions_and_tab_order",
-                "s027::diff_selection_and_context_actions_replay",
-                "s035::suggestion_hover_matches_original",
-                "settings_actions::a_failed_instruction_save_keeps_the_draft_for_retry",
-                "settings_actions::an_override_notice_keeps_the_personal_document_editable",
-                "s016::header_interactions_match_the_original",
-                "s023::stop_interrupts_only_the_active_turn",
-                "settings_actions::deleting_memory_requires_confirmation_and_cancel_sends_no_reset",
-                "settings_actions::enabling_memory_updates_the_persisted_state_and_the_switch",
-                "settings_actions::instruction_load_failure_can_retry_without_losing_the_page",
-                "settings_actions::instructions_save_cancel_and_navigation_guard_preserve_the_document",
-                "settings_actions::source_and_preview_keep_the_same_unsaved_instructions",
-                "settings_actions::the_instructions_grip_resizes_the_field_down_to_its_minimum",
-                "settings_actions::resizing_instructions_keeps_the_document_and_scrolls_within_the_field",
-                "settings_actions::retrying_a_failed_writing_disable_does_not_reenable_a_saved_change",
-                "settings_actions::writing_setup_opens_the_sample_draft_without_starting_a_turn",
-                "settings_actions::writing_setup_preserves_an_existing_instruction_draft",
-                "settings_actions::quit_from_a_clean_window_protects_another_windows_draft",
-            },
-        )
+        self.assertEqual(set(mg.EXCLUDED_TESTS), {"replay::recordings"})
         self.assertEqual(
             set(mg.EXCLUDED_FLOWS),
             {
@@ -142,12 +117,10 @@ class Verification(unittest.TestCase):
                 "parity_automations",
                 "parity_mobile",
                 "rail_thread_family",
-                "mobile_focus_ring",
-                "mobile_resize_three_widths",
-                "background_terminal_tab",
-                "scroll_sidebar_extent",
             },
         )
+        for name, (_, reason) in mg.EXCLUDED_FLOWS.items():
+            self.assertIn("checked", reason, name)
 
     def test_expected_tests_rejects_unknown_skip(self):
         tests = [{"target": "demo", "name": "a", "ignored": False, "guarded": True, "mac_applicable": True}]
