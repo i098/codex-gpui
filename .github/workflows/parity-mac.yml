@@ -35,7 +35,35 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || 'main' }}
+          ref: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || github.sha }}
+      - name: Free disk space
+        run: |
+          df -h /
+          current=$(xcode-select -p)
+          current_app=$(cd "${current%%/Contents/Developer}" && pwd -P)
+          for app in /Applications/Xcode*.app; do
+            [ -d "$app" ] || continue
+            app_real=$(cd "$app" && pwd -P)
+            if [ "$app_real" != "$current_app" ]; then
+              sudo rm -rf -- "$app"
+            fi
+          done
+          sudo rm -rf -- \
+            /Library/Developer/CoreSimulator \
+            /Library/Developer/Xcode/DerivedData \
+            "$HOME/Library/Developer/CoreSimulator" \
+            "$HOME/Library/Developer/Xcode/DerivedData" \
+            /usr/local/lib/android \
+            /usr/local/share/dotnet \
+            /usr/local/.ghcup \
+            /opt/ghc \
+            "/Applications/Android Studio.app" \
+            "$HOME/Library/Caches/Homebrew" \
+            "$HOME/Library/Caches/CocoaPods" \
+            "$HOME/.cocoapods" \
+            "$HOME/Library/Caches/pip" \
+            "$HOME/.cache/pip"
+          df -h /
       # All scratch lives in one /tmp directory that the last step deletes. A run that dies before
       # that step leaves its directory behind, and the next run then fills the remaining disk. The
       # `parity-mac` concurrency group allows one run at a time, so no live run owns a /tmp/cgx-parity.*
@@ -72,6 +100,8 @@ jobs:
       - uses: i098/codex-gpui/.github/actions/setup-rust@main
       - name: Check the Metal compiler
         run: xcrun --find metal || { echo "::error::The runner has no Metal compiler (gpui_apple needs full Xcode, not only Command Line Tools)"; exit 1; }
+      - name: Run the drawing font test
+        run: cargo test --locked -p textsys --lib drawing_font_has_no_optical_tracking
       - name: Run the parity gate
         run: |
           mkdir -p "$SCRATCH/out"
@@ -85,7 +115,7 @@ jobs:
           fi
           # The default macOS shell has no pipefail, so read the exit code from PIPESTATUS.
           set +e
-          blaze run -p parity -- "${parity_args[@]}" \
+          cargo run --locked -p parity -- "${parity_args[@]}" \
             2>&1 | tee "$SCRATCH/out/parity.log"
           rc=${PIPESTATUS[0]}
           set -e
