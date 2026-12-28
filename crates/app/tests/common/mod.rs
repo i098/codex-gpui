@@ -153,6 +153,62 @@ pub fn install_panic_hook() {
     });
 }
 
+
+fn ensure_fixture_project() -> Result<()> {
+    static READY: std::sync::OnceLock<std::result::Result<(), String>> = std::sync::OnceLock::new();
+    READY
+        .get_or_init(|| {
+            let proj = Path::new(CWD);
+            let initial_math = "def add(a, b):\n    return a + b\n";
+            let changed_math =
+                "def add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n";
+            let result = (|| -> Result<()> {
+                if proj.exists() {
+                    fs::remove_dir_all(proj)?;
+                }
+                fs::create_dir_all(proj.join("src"))?;
+                fs::write(
+                    proj.join("README.md"),
+                    "# demo\nA tiny Python demo used by codex-gpui fixtures.\n",
+                )?;
+                fs::write(proj.join("hello.py"), "print(\"Hello, world\")\n")?;
+                fs::write(proj.join("src/__init__.py"), "")?;
+                fs::write(proj.join("src/math.py"), initial_math)?;
+                let run = |args: &[&str]| -> Result<()> {
+                    let out = Command::new("git")
+                        .current_dir(proj)
+                        .args(args)
+                        .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
+                        .env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
+                        .output()?;
+                    ensure!(
+                        out.status.success(),
+                        "git {args:?}: {}",
+                        String::from_utf8_lossy(&out.stderr)
+                    );
+                    Ok(())
+                };
+                run(&["init", "-q", "-b", "main"])?;
+                run(&["add", "-A"])?;
+                run(&[
+                    "-c",
+                    "user.name=demo",
+                    "-c",
+                    "user.email=demo@example.com",
+                    "commit",
+                    "-qm",
+                    "Initial commit",
+                ])?;
+                fs::write(proj.join("src/math.py"), changed_math)?;
+                Ok(())
+            })();
+            result.map_err(|e: anyhow::Error| format!("{e:#}"))
+        })
+        .as_ref()
+        .map_err(|e| anyhow!("fixture project {CWD}: {e}"))?;
+    Ok(())
+}
+
 /// The app on a replayed app-server in a headless window.
 pub struct Fx {
     pub cx: HeadlessAppContext,
@@ -315,6 +371,7 @@ impl Fx {
         route: Route,
         wait_ready: bool,
     ) -> Result<Self> {
+        ensure_fixture_project()?;
         #[cfg(target_os = "macos")]
         install_panic_hook();
         let clock = ui::screens::thread::view::Clock {
