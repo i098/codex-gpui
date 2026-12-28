@@ -704,12 +704,12 @@ impl Page {
                 let bg = if is_active {
                     t.text_alpha_5
                 } else {
-                    gpui::transparent_black().into()
+                    gpui::transparent_black()
                 };
                 let bar_color = if is_active {
                     t.accent
                 } else {
-                    gpui::transparent_black().into()
+                    gpui::transparent_black()
                 };
                 focus::ring(
                     div()
@@ -753,7 +753,6 @@ impl Page {
     }
 
     fn summary_card(
-        &self,
         id: &'static str,
         title: &'static str,
         subtitle: String,
@@ -862,7 +861,7 @@ impl Page {
                     .flex()
                     .flex_wrap()
                     .gap(px(12.))
-                    .child(self.summary_card(
+                    .child(Self::summary_card(
                         "site-overview-database",
                         "Database",
                         db_summary,
@@ -871,7 +870,7 @@ impl Page {
                         window,
                         cx,
                     ))
-                    .child(self.summary_card(
+                    .child(Self::summary_card(
                         "site-overview-plugins",
                         "Plugins",
                         plugins_summary,
@@ -880,7 +879,7 @@ impl Page {
                         window,
                         cx,
                     ))
-                    .child(self.summary_card(
+                    .child(Self::summary_card(
                         "site-overview-scheduled",
                         "Scheduled",
                         scheduled_summary,
@@ -954,7 +953,7 @@ impl Page {
                                 .bg(if is_selected {
                                     t.text_alpha_5
                                 } else {
-                                    gpui::transparent_black().into()
+                                    gpui::transparent_black()
                                 })
                                 .hover(|row| row.bg(t.text_alpha_5))
                                 .when(border_bottom, |row| row.border_b_1().border_color(t.border))
