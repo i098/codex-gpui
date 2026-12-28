@@ -158,12 +158,49 @@ fn ensure_fixture_project() -> Result<()> {
     READY
         .get_or_init(|| {
             let proj = Path::new(CWD);
+            let parent = proj.parent().expect("fixture parent");
+            let lock = parent.join("proj.lock");
+            let ready = parent.join("proj.ready");
+            let fixture_ready = || ready.is_file() && proj.join("src/math.py").is_file();
             let initial_math = "def add(a, b):\n    return a + b\n";
             let changed_math =
                 "def add(a, b):\n    return a + b\n\n\ndef subtract(a, b):\n    return a - b\n";
             let result = (|| -> Result<()> {
-                if proj.exists() {
-                    fs::remove_dir_all(proj)?;
+                fs::create_dir_all(parent)?;
+                let deadline = Instant::now() + Duration::from_secs(60);
+                loop {
+                    match fs::create_dir(&lock) {
+                        Ok(()) => break,
+                        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                            if fixture_ready() {
+                                return Ok(());
+                            }
+                            let stale = fs::metadata(&lock)
+                                .and_then(|m| m.modified())
+                                .is_ok_and(|t| {
+                                    t.elapsed().is_ok_and(|a| a > Duration::from_secs(120))
+                                });
+                            if stale {
+                                fs::remove_dir_all(&lock).ok();
+                                continue;
+                            }
+                            ensure!(
+                                Instant::now() < deadline,
+                                "timed out waiting for fixture project lock {}",
+                                lock.display()
+                            );
+                            thread::sleep(Duration::from_millis(10));
+                        }
+                        Err(e) => {
+                            return Err(e).with_context(|| {
+                                format!("create fixture lock {}", lock.display())
+                            });
+                        }
+                    }
+                }
+                let _unlock = FixtureLock(lock);
+                if fixture_ready() {
+                    return Ok(());
                 }
                 fs::create_dir_all(proj.join("src"))?;
                 fs::write(
@@ -187,18 +224,21 @@ fn ensure_fixture_project() -> Result<()> {
                     );
                     Ok(())
                 };
-                run(&["init", "-q", "-b", "main"])?;
-                run(&["add", "-A"])?;
-                run(&[
-                    "-c",
-                    "user.name=demo",
-                    "-c",
-                    "user.email=demo@example.com",
-                    "commit",
-                    "-qm",
-                    "Initial commit",
-                ])?;
+                if !proj.join(".git").is_dir() {
+                    run(&["init", "-q", "-b", "main"])?;
+                    run(&["add", "-A"])?;
+                    run(&[
+                        "-c",
+                        "user.name=demo",
+                        "-c",
+                        "user.email=demo@example.com",
+                        "commit",
+                        "-qm",
+                        "Initial commit",
+                    ])?;
+                }
                 fs::write(proj.join("src/math.py"), changed_math)?;
+                fs::write(&ready, "")?;
                 Ok(())
             })();
             result.map_err(|e: anyhow::Error| format!("{e:#}"))
@@ -206,6 +246,14 @@ fn ensure_fixture_project() -> Result<()> {
         .as_ref()
         .map_err(|e| anyhow!("fixture project {CWD}: {e}"))?;
     Ok(())
+}
+
+struct FixtureLock(PathBuf);
+
+impl Drop for FixtureLock {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
 }
 
 /// The app on a replayed app-server in a headless window.
