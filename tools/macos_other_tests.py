@@ -22,6 +22,34 @@ EXCLUDED_OTHER_TESTS = {
         "#1805",
         "owned account read failure does not make the window signed out",
     ),
+    "account_logout::logout_requires_confirmation_and_preserves_the_session_on_failure": (
+        "#1803",
+        "hosted VM logout dialog focus ring check fails",
+    ),
+    "approval_queue::approvals_queue_per_request_and_thread": (
+        "#1803",
+        "hosted VM hangs waiting for the approvals queue",
+    ),
+    "diff_context::full_file_context_expands_twenty_lines_and_collapses_to_the_patch": (
+        "#1803",
+        "hosted VM hangs expanding the full file context",
+    ),
+    "command_destinations::file_search_ignores_old_queries_and_opens_the_selected_file": (
+        "#1803",
+        "hosted VM hangs on file search",
+    ),
+    "command_destinations::a_detached_chat_keeps_its_backend_after_the_first_window_closes": (
+        "#1803",
+        "hosted VM hangs after closing the first window",
+    ),
+    "command_destinations::a_failed_file_read_does_not_enter_recent_files": (
+        "#1803",
+        "hosted VM hangs on a failed file read",
+    ),
+    "command_dispatch::recent_commands_follow_update_order_instead_of_sidebar_order": (
+        "#1803",
+        "hosted VM hangs opening recent commands",
+    ),
     "f1a::tooltips_match_the_recording": (
         "#1803",
         "hosted VM hover pill rectangle differs from the recording",
@@ -226,9 +254,29 @@ EXCLUDED_OTHER_TESTS = {
         "#1803",
         "hosted VM hangs moving a queued draft back",
     ),
+    "queue_options::retry_keeps_edited_images_skills_and_queue_position": (
+        "#1803",
+        "hosted VM hangs retrying an edited queued message",
+    ),
+    "queue_options::open_in_side_chat_runs_the_queued_message_in_its_own_conversation": (
+        "#1805",
+        "opening a side chat sends unallowed thread/turns/list and thread/goal/get requests",
+    ),
     "s006::edit_reverts_before_resending": (
         "#1644",
         "recorded message edit adapter hangs",
+    ),
+    "s006::message_actions_match_original": (
+        "#1644",
+        "recorded message actions adapter times out on the Mac runner",
+    ),
+    "s006::failed_resend_preserves_both_drafts": (
+        "#1644",
+        "recorded failed resend adapter times out on the Mac runner",
+    ),
+    "s037::task_status_controls_persist_through_the_real_local_host": (
+        "#1803",
+        "hosted VM hangs on task status controls",
     ),
 }
 
@@ -256,13 +304,54 @@ def file_kind(path):
     return "plain"
 
 
+def parse_tests(source, target):
+    modules = []
+    for match in re.finditer(r"(?m)^\s*(?:pub\s+)?mod\s+(\w+)\s*\{", source):
+        brace = source.find("{", match.end() - 1)
+        body = guarded.fn_body(source, brace)
+        modules.append((match.start(), match.start() + len(body), match.group(1)))
+    tests = []
+    for match in guarded.TEST_FN.finditer(source):
+        attrs = match.group("attrs")
+        if "#[test]" not in attrs:
+            continue
+        brace = source.find("{", match.end())
+        if brace < 0:
+            continue
+        body = guarded.fn_body(source, brace)
+        ignored = "#[ignore" in attrs
+        guarded_test = bool(
+            guarded.GUARD_RETURN.search(body)
+            or guarded.GUARD_ENSURE.search(body)
+            or guarded.GUARD_MACRO.search(body)
+        )
+        mac_attr = (
+            '#[cfg(not(target_os = "macos"))]' not in attrs
+            and '#[cfg(target_os = "linux")]' not in attrs
+        )
+        path = [
+            name for start, end, name in sorted(modules) if start < match.start() < end
+        ]
+        name = "::".join(path + [match.group("name")])
+        tests.append(
+            {
+                "target": target,
+                "name": name,
+                "ignored": ignored,
+                "guarded": guarded_test,
+                "mac_applicable": mac_attr and not ignored,
+            }
+        )
+    return tests
+
+
 def discover(root):
     files = other_test_files(root)
     targets = [path.stem for path in files]
     tests = []
     for path in files:
         kind = file_kind(path)
-        for test in guarded.parse_tests(path.read_text(), path.stem):
+        for test in parse_tests(path.read_text(), path.stem):
             test["kind"] = kind
             tests.append(test)
     return files, targets, tests

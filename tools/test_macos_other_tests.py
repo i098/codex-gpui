@@ -40,6 +40,9 @@ class Inventory(unittest.TestCase):
         self.assertEqual(len(applicable), 288)
         ignored = [test for test in tests if test["ignored"]]
         self.assertEqual(len(ignored), 5)
+        account = {test["name"] for test in tests if test["target"] == "account_logout"}
+        self.assertIn("signin_checks::managed_signin_restrictions_hide_methods_and_api_paste_submits_once", account)
+        self.assertIn("signin_checks::bedrock_restart_requires_warning_confirmation", account)
 
     def test_every_exclusion_names_a_listed_test_with_a_reason_and_an_issue(self):
         _, _, tests = mo.discover(mo.ROOT)
