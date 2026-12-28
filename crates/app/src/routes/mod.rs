@@ -3,6 +3,7 @@ use gpui::Div;
 
 mod archive;
 mod automations;
+mod chatgpt_chat;
 mod dots;
 mod gpts;
 mod home;
@@ -63,6 +64,7 @@ pub enum Route {
     Images,
     /// Explore ▸ `GPTs` (`/gpts`), or one GPT's page (`/g/:gizmoId`).
     Gpts(Option<String>),
+    ChatGptChat(String),
     /// Explore ▸ `Projects` (`/projects`).
     Projects,
     /// Sidebar `Your dot` (`/dots/home`): the dots eligibility landing.
@@ -184,10 +186,13 @@ impl Root {
     pub(crate) fn select_route(&mut self, cx: &mut Context<Self>) {
         let id = match &self.state.route {
             Route::Thread(id) => Some(id.clone()),
+            Route::ChatGptChat(id) => Some(format!("/c/{id}")),
             _ => None,
         };
         self.sidebar.update(cx, |s, cx| s.select(id.as_deref(), cx));
-        if let Some(id) = id {
+        if let Some(id) = id
+            && !id.starts_with("/c/")
+        {
             self.read_automation_run(&id, cx);
         }
     }
@@ -235,6 +240,7 @@ impl Root {
         self.maps_page = None;
         self.images_page = None;
         self.gpts_page = None;
+        self.chatgpt_chat_page = None;
         self.projects_page = None;
         self.onboarding_page = None;
         self.cloud_modal = None;
@@ -268,6 +274,7 @@ impl Root {
             Route::Maps => Some(maps::page(self, cx)),
             Route::Images => Some(images::page(self, cx)),
             Route::Gpts(id) => Some(gpts::page(self, id, window, cx)),
+            Route::ChatGptChat(id) => Some(chatgpt_chat::page(self, id, window, cx)),
             Route::Projects => Some(projects::page(self, window, cx)),
             Route::Dots => Some(dots::page(self, window, cx)),
             Route::Profile => Some(profile::page(self, window, cx)),
@@ -411,6 +418,11 @@ impl Root {
                 .mobile_page
                 .as_ref()
                 .and_then(|page| page.read(cx).focus())
+                .unwrap_or_else(|| self.focus.clone()),
+            Route::ChatGptChat(_) => self
+                .chatgpt_chat_page
+                .as_ref()
+                .map(|page| page.read(cx).composer.focus_handle(cx))
                 .unwrap_or_else(|| self.focus.clone()),
             _ if self.page.is_some() => self.focus.clone(),
             Route::Thread(_) => self.focus.clone(),
