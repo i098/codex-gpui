@@ -76,5 +76,120 @@ class SharedSetup(unittest.TestCase):
                         self.assertNotRegex(step.get("uses", "") + "\n" + step.get("run", ""), INLINE_SETUP)
 
 
+def unwrap_expr(value):
+    text = str(value).strip()
+    if text.startswith("${{") and text.endswith("}}"):
+        return text[3:-2].strip()
+    return text
+
+
+def eval_expr(expr, event_name, code, draft, changes_result):
+    tokens = {
+        "github.event_name": repr(event_name),
+        "github.event.pull_request.draft": repr(draft),
+        "needs.changes.outputs.code": repr("true" if code else "false"),
+        "needs.changes.result": repr(changes_result),
+    }
+    py_expr = unwrap_expr(expr)
+    for src, dst in tokens.items():
+        py_expr = py_expr.replace(src, dst)
+    py_expr = py_expr.replace("&&", " and ").replace("||", " or ")
+    py_expr = re.sub(r"!(?!=)", " not ", py_expr)
+    return eval(py_expr, {"__builtins__": {}}, {})
+
+
+def as_list(value):
+    return [value] if isinstance(value, str) else list(value)
+
+
+def alls_green_passes(results, allowed_skips):
+    allowed = {item.strip() for item in allowed_skips.split(",") if item.strip()}
+    for name, result in results.items():
+        if result == "success":
+            continue
+        if result == "skipped" and name in allowed:
+            continue
+        return False
+    return True
+
+
+class PreBatchGate(unittest.TestCase):
+    def test_rust_job_times_out_at_45_minutes(self):
+        rust = load(WORKFLOWS / "ci.yml")["jobs"]["rust"]
+        timeout = rust.get("timeout-minutes")
+        self.assertIs(type(timeout), int)
+        self.assertEqual(timeout, 45)
+
+    def test_quick_runs_fmt_and_clippy_before_rust_and_windows(self):
+        jobs = load(WORKFLOWS / "ci.yml")["jobs"]
+        quick_runs = [step.get("run", "") for step in jobs["quick"]["steps"]]
+        rust_runs = [step.get("run", "") for step in jobs["rust"]["steps"]]
+        self.assertIn("cargo fmt --check", quick_runs)
+        self.assertIn("cargo clippy --workspace --all-targets -- -D warnings", quick_runs)
+        self.assertFalse(any("cargo clippy" in run for run in rust_runs))
+        for job_id in ("rust", "windows"):
+            self.assertIn("quick", as_list(jobs[job_id].get("needs", [])))
+
+    def test_ci_ok_gating_holds_for_every_event_state(self):
+        jobs = load(WORKFLOWS / "ci.yml")["jobs"]
+        ci_ok_needs = as_list(jobs["ci-ok"]["needs"])
+        self.assertTrue({"runners", "changes", "quick", "rust", "windows"}.issubset(ci_ok_needs))
+        allowed_expr = jobs["ci-ok"]["steps"][0]["with"]["allowed-skips"]
+        for event_name in ("push", "pull_request", "workflow_dispatch", "merge_group"):
+            code_values = (True, False) if event_name == "pull_request" else (True,)
+            draft_values = (True, False) if event_name == "pull_request" else (False,)
+            for code in code_values:
+                for draft in draft_values:
+                    for changes_result in ("success", "failure"):
+                        for quick_outcome in ("success", "failure", "cancelled"):
+                            with self.subTest(
+                                event=event_name,
+                                code=code,
+                                draft=draft,
+                                changes=changes_result,
+                                quick=quick_outcome,
+                            ):
+                                results = {"runners": "success", "changes": changes_result}
+                                quick_runs = changes_result == "success" and bool(
+                                    eval_expr(jobs["quick"]["if"], event_name, code, draft, changes_result)
+                                )
+                                results["quick"] = quick_outcome if quick_runs else "skipped"
+                                for job_id in ("rust", "windows"):
+                                    deps = as_list(jobs[job_id].get("needs", []))
+                                    deps_ok = all(results.get(dep) == "success" for dep in deps)
+                                    runs = deps_ok and bool(
+                                        eval_expr(jobs[job_id]["if"], event_name, code, draft, changes_result)
+                                    )
+                                    results[job_id] = "success" if runs else "skipped"
+                                allowed = eval_expr(allowed_expr, event_name, code, draft, changes_result)
+                                allowed_set = {item.strip() for item in allowed.split(",") if item.strip()}
+                                ok = alls_green_passes(results, allowed)
+                                if changes_result != "success":
+                                    self.assertFalse(ok)
+                                elif not code:
+                                    self.assertEqual(allowed_set, {"quick", "rust", "windows"})
+                                    self.assertEqual(results["quick"], "skipped")
+                                    self.assertEqual(results["rust"], "skipped")
+                                    self.assertEqual(results["windows"], "skipped")
+                                    self.assertTrue(ok)
+                                elif draft:
+                                    self.assertEqual(allowed_set, {"rust", "windows"})
+                                    self.assertTrue(quick_runs)
+                                    self.assertEqual(results["rust"], "skipped")
+                                    self.assertEqual(results["windows"], "skipped")
+                                    self.assertEqual(ok, quick_outcome == "success")
+                                else:
+                                    self.assertEqual(allowed_set, set())
+                                    self.assertTrue(quick_runs)
+                                    if quick_outcome == "success":
+                                        self.assertEqual(results["rust"], "success")
+                                        self.assertEqual(results["windows"], "success")
+                                        self.assertTrue(ok)
+                                    else:
+                                        self.assertEqual(results["rust"], "skipped")
+                                        self.assertEqual(results["windows"], "skipped")
+                                        self.assertFalse(ok)
+
+
 if __name__ == "__main__":
     unittest.main()
