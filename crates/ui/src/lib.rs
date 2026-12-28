@@ -135,6 +135,7 @@ pub struct McpDestination {
     pub server: SharedString,
     pub tool: SharedString,
     pub resource_uri: SharedString,
+    pub connector_id: Option<SharedString>,
     pub unread: bool,
 }
 

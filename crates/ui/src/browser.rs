@@ -39,6 +39,7 @@ pub(crate) struct McpWidget {
     host: std::sync::Arc<bridge::widget::WidgetHost>,
     /// The widget shows in a side tab (`fullscreen`), not in the thread (`inline`).
     fullscreen: bool,
+    can_inline: bool,
     can_fullscreen: bool,
     _loading: Task<()>,
     _messages: Option<Task<()>>,
@@ -52,13 +53,39 @@ fn display_mode(fullscreen: bool) -> &'static str {
     if fullscreen { "fullscreen" } else { "inline" }
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn display_modes(can_inline: bool, can_fullscreen: bool) -> &'static [&'static str] {
+    match (can_inline, can_fullscreen) {
+        (true, true) => &["inline", "fullscreen"],
+        (true, false) => &["inline"],
+        (false, true) => &["fullscreen"],
+        (false, false) => &[],
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn resolved_display_mode(
+    requested: Option<&str>,
+    current: bool,
+    can_inline: bool,
+    can_fullscreen: bool,
+) -> bool {
+    match requested {
+        Some("fullscreen") if can_fullscreen => true,
+        Some("inline") if can_inline => false,
+        _ => current,
+    }
+}
+
 #[cfg(target_os = "macos")]
 impl McpWidget {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         host: std::sync::Arc<bridge::widget::WidgetHost>,
         input: &serde_json::Value,
         result: &serde_json::Value,
         covered: std::rc::Rc<std::cell::Cell<bool>>,
+        can_inline: bool,
         can_fullscreen: bool,
         cx: &mut Context<Self>,
         resource: impl Future<Output = Option<String>> + 'static,
@@ -71,11 +98,7 @@ impl McpWidget {
                 return;
             };
             let _ = widget.update(cx, |widget, cx| {
-                let modes = if widget.can_fullscreen {
-                    &["inline", "fullscreen"][..]
-                } else {
-                    &["inline"][..]
-                };
+                let modes = display_modes(widget.can_inline, widget.can_fullscreen);
                 let context = serde_json::json!({
                     "displayMode": display_mode(widget.fullscreen),
                     "availableDisplayModes": modes,
@@ -91,11 +114,16 @@ impl McpWidget {
             height: px(240.),
             covered,
             host,
-            fullscreen: false,
+            fullscreen: !can_inline && can_fullscreen,
+            can_inline,
             can_fullscreen,
             _loading: loading,
             _messages: None,
         }
+    }
+
+    pub(crate) fn can_inline(&self) -> bool {
+        self.can_inline
     }
 
     /// Moves the widget between the thread and its side tab and tells the app its new mode.
@@ -148,11 +176,12 @@ impl McpWidget {
                         && (id.is_string() || id.is_number())
                     {
                         let _ = widget.update(cx, |widget, cx| {
-                            let fullscreen = match params["mode"].as_str() {
-                                Some("fullscreen") => widget.can_fullscreen,
-                                Some("inline") => false,
-                                _ => widget.fullscreen,
-                            };
+                            let fullscreen = resolved_display_mode(
+                                params["mode"].as_str(),
+                                widget.fullscreen,
+                                widget.can_inline,
+                                widget.can_fullscreen,
+                            );
                             if fullscreen != widget.fullscreen {
                                 cx.emit(RequestDisplayMode(fullscreen));
                             }
@@ -1339,7 +1368,39 @@ impl Focusable for BrowserTab {
 
 #[cfg(test)]
 mod tests {
-    use super::address_url;
+    use super::{address_url, display_modes, resolved_display_mode};
+
+    #[test]
+    fn widget_display_modes_match_supported_slots() {
+        assert_eq!(display_modes(true, true), &["inline", "fullscreen"]);
+        assert_eq!(display_modes(true, false), &["inline"]);
+        assert_eq!(display_modes(false, true), &["fullscreen"]);
+        assert!(display_modes(false, false).is_empty());
+
+        for current in [false, true] {
+            assert!(resolved_display_mode(Some("fullscreen"), current, true, true));
+            assert!(!resolved_display_mode(Some("inline"), current, true, true));
+            assert_eq!(
+                resolved_display_mode(Some("other"), current, true, true),
+                current
+            );
+            assert!(!resolved_display_mode(Some("fullscreen"), current, true, false));
+            assert!(!resolved_display_mode(Some("inline"), current, true, false));
+            assert!(resolved_display_mode(Some("fullscreen"), current, false, true));
+            assert_eq!(
+                resolved_display_mode(Some("inline"), current, false, true),
+                current
+            );
+            assert_eq!(
+                resolved_display_mode(Some("fullscreen"), current, false, false),
+                current
+            );
+            assert_eq!(
+                resolved_display_mode(Some("inline"), current, false, false),
+                current
+            );
+        }
+    }
 
     #[test]
     fn address_bar_text_resolves_to_a_page_or_a_search() {

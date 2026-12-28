@@ -217,11 +217,39 @@ impl Clock {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum WidgetKey {
+    ToolCall(String),
+    Destination {
+        id: String,
+        server: String,
+        tool: String,
+        resource_uri: String,
+    },
+}
+
 #[cfg(target_os = "macos")]
 struct ThreadWidget {
     view: gpui::Entity<crate::browser::McpWidget>,
     title: SharedString,
+    server: SharedString,
+    tool: SharedString,
+    resource_uri: SharedString,
     in_panel: Cell<bool>,
+}
+
+#[cfg(target_os = "macos")]
+struct WidgetMount<'a> {
+    server: &'a str,
+    tool: &'a str,
+    uri: &'a str,
+    connector_id: Option<&'a Value>,
+    origin: Option<String>,
+    input: &'a Value,
+    result: &'a Value,
+    can_inline: bool,
+    title: SharedString,
 }
 
 pub struct ThreadView {
@@ -229,7 +257,7 @@ pub struct ThreadView {
     #[cfg(target_os = "macos")]
     widget_bridge: Option<Arc<bridge::Bridge>>,
     #[cfg(target_os = "macos")]
-    widgets: RefCell<HashMap<String, ThreadWidget>>,
+    widgets: RefCell<HashMap<WidgetKey, ThreadWidget>>,
     #[cfg(target_os = "macos")]
     widget_tabs: bool,
     #[cfg(target_os = "macos")]
@@ -993,11 +1021,151 @@ impl ThreadView {
         if let Some(widget) = self.widget(key)
             && widget.in_panel.replace(in_panel) != in_panel
         {
-            widget
-                .view
-                .update(cx, |view, cx| view.set_fullscreen(in_panel, cx));
+            widget.view.update(cx, |view, cx| {
+                if !in_panel && !view.can_inline() {
+                    view.hide();
+                } else {
+                    view.set_fullscreen(in_panel, cx);
+                }
+            });
             cx.notify();
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn create_widget_entity(
+        &self,
+        bridge: &Arc<bridge::Bridge>,
+        mount: WidgetMount<'_>,
+        cx: &mut Context<Self>,
+    ) -> ThreadWidget {
+        let thread = self.thread_id.clone();
+        let host = Arc::new(bridge::widget::WidgetHost::new(
+            bridge.clone(),
+            mount.server,
+            &thread,
+        ));
+        let request = resource_read_request(
+            &thread,
+            mount.server,
+            mount.uri,
+            mount.connector_id,
+            mount.origin.as_deref(),
+        );
+        let bridge = bridge.clone();
+        let expected_uri = mount.uri.to_owned();
+        let origin = mount.origin;
+        let view = cx.new(|cx| {
+            crate::browser::McpWidget::new(
+                host,
+                mount.input,
+                mount.result,
+                self.widgets_covered.clone(),
+                mount.can_inline,
+                self.widget_tabs,
+                cx,
+                async move {
+                    let reply: Value = bridge
+                        .request("mcpServer/resource/read", request)
+                        .await
+                        .ok()?;
+                    widget_html(&reply, &expected_uri, origin.as_deref())
+                },
+            )
+        });
+        let key = view.entity_id();
+        cx.subscribe(
+            &view,
+            move |_, _, event: &crate::browser::RequestDisplayMode, cx| {
+                if event.0 {
+                    cx.emit(OpenMcpApp(key));
+                } else {
+                    cx.emit(CloseMcpApp(key));
+                }
+            },
+        )
+        .detach();
+        ThreadWidget {
+            view,
+            title: mount.title,
+            server: mount.server.to_owned().into(),
+            tool: mount.tool.to_owned().into(),
+            resource_uri: mount.uri.to_owned().into(),
+            in_panel: Cell::default(),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn open_mcp_destination(
+        &mut self,
+        destination: &crate::McpDestination,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::EntityId> {
+        if !self.widget_tabs
+            || destination.server.is_empty()
+            || destination.tool.is_empty()
+            || !valid_widget_uri(&destination.resource_uri)
+        {
+            return None;
+        }
+        let existing = {
+            let widgets = self.widgets.borrow();
+            let candidates: Vec<_> = widgets
+                .iter()
+                .map(|(widget_key, widget)| {
+                    (
+                        widget_key,
+                        widget.view.entity_id(),
+                        widget.in_panel.get(),
+                        widget.server.as_ref(),
+                        widget.tool.as_ref(),
+                        widget.resource_uri.as_ref(),
+                    )
+                })
+                .collect();
+            select_matching_widget(
+                &candidates,
+                &destination.id,
+                &destination.server,
+                &destination.tool,
+                &destination.resource_uri,
+            )
+        };
+        if let Some(key) = existing {
+            return Some(key);
+        }
+        let bridge = self.widget_bridge.clone()?;
+        let connector_id = destination
+            .connector_id
+            .as_ref()
+            .map(|id| Value::String(id.to_string()));
+        let empty = Value::Object(serde_json::Map::new());
+        let widget = self.create_widget_entity(
+            &bridge,
+            WidgetMount {
+                server: &destination.server,
+                tool: &destination.tool,
+                uri: &destination.resource_uri,
+                connector_id: connector_id.as_ref(),
+                origin: None,
+                input: &empty,
+                result: &empty,
+                can_inline: false,
+                title: destination_title(&destination.label, &destination.server),
+            },
+            cx,
+        );
+        let key = widget.view.entity_id();
+        self.widgets.borrow_mut().insert(
+            WidgetKey::Destination {
+                id: destination.id.to_string(),
+                server: destination.server.to_string(),
+                tool: destination.tool.to_string(),
+                resource_uri: destination.resource_uri.to_string(),
+            },
+            widget,
+        );
+        Some(key)
     }
 
     #[cfg(target_os = "macos")]
@@ -1048,7 +1216,8 @@ impl ThreadView {
                 if status != "completed" || result["isError"] == true {
                     return None;
                 }
-                if let Some(widget) = widgets.get(id) {
+                let widget_key = WidgetKey::ToolCall(id.clone());
+                if let Some(widget) = widgets.get(&widget_key) {
                     return Some(if widget.in_panel.get() {
                         self.opened_widget_row(widget, cx)
                     } else {
@@ -1085,56 +1254,11 @@ impl ThreadView {
                     }
                     return None;
                 };
-                let parsed = url::Url::parse(uri).ok()?;
-                if parsed.scheme() != "ui" || parsed.host().is_none() {
+                if !valid_widget_uri(uri) {
                     return None;
                 }
-                let widget = widgets.entry(id.clone()).or_insert_with(|| {
-                    let thread = self.thread_id.clone();
-                    let bridge = bridge.clone();
-                    let host = Arc::new(bridge::widget::WidgetHost::new(
-                        bridge.clone(),
-                        server,
-                        &thread,
-                    ));
+                let widget = widgets.entry(widget_key).or_insert_with(|| {
                     let origin = (server == "codex_apps" && context.is_some()).then(|| id.clone());
-                    let request = serde_json::json!({
-                        "threadId": thread,
-                        "server": server,
-                        "uri": uri,
-                        "connectorId": context.and_then(|value| value.get("connectorId")),
-                        "originCallId": origin,
-                    });
-                    let uri = uri.to_owned();
-                    let view = cx.new(|cx| {
-                        crate::browser::McpWidget::new(
-                            host,
-                            arguments,
-                            result,
-                            self.widgets_covered.clone(),
-                            self.widget_tabs,
-                            cx,
-                            async move {
-                                let reply: Value = bridge
-                                    .request("mcpServer/resource/read", request)
-                                    .await
-                                    .ok()?;
-                                widget_html(&reply, &uri, origin.as_deref())
-                            },
-                        )
-                    });
-                    let key = view.entity_id();
-                    cx.subscribe(
-                        &view,
-                        move |_, _, event: &crate::browser::RequestDisplayMode, cx| {
-                            if event.0 {
-                                cx.emit(OpenMcpApp(key));
-                            } else {
-                                cx.emit(CloseMcpApp(key));
-                            }
-                        },
-                    )
-                    .detach();
                     let title = [
                         context.and_then(|value| value["title"].as_str()),
                         result["_meta"]["openai/widgetTitle"].as_str(),
@@ -1145,11 +1269,21 @@ impl ThreadView {
                     .find(|title| !title.is_empty())
                     .unwrap_or(server)
                     .into();
-                    ThreadWidget {
-                        view,
-                        title,
-                        in_panel: Cell::default(),
-                    }
+                    self.create_widget_entity(
+                        bridge,
+                        WidgetMount {
+                            server,
+                            tool,
+                            uri,
+                            connector_id: context.and_then(|value| value.get("connectorId")),
+                            origin,
+                            input: arguments,
+                            result,
+                            can_inline: true,
+                            title,
+                        },
+                        cx,
+                    )
                 });
                 Some(self.widget_card(widget, window, cx))
             }))
@@ -4323,6 +4457,64 @@ async fn widget_catalog(
 }
 
 #[cfg(any(target_os = "macos", test))]
+fn valid_widget_uri(uri: &str) -> bool {
+    url::Url::parse(uri).is_ok_and(|parsed| parsed.scheme() == "ui" && parsed.host().is_some())
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn destination_title(label: &str, server: &str) -> SharedString {
+    let trimmed = label.trim();
+    if trimmed.is_empty() { server } else { trimmed }
+        .to_owned()
+        .into()
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn resource_read_request(
+    thread: &str,
+    server: &str,
+    uri: &str,
+    connector_id: Option<&Value>,
+    origin: Option<&str>,
+) -> Value {
+    serde_json::json!({
+        "threadId": thread,
+        "server": server,
+        "uri": uri,
+        "connectorId": connector_id,
+        "originCallId": origin,
+    })
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn select_matching_widget<K: Copy + Ord>(
+    entries: &[(&WidgetKey, K, bool, &str, &str, &str)],
+    destination_id: &str,
+    server: &str,
+    tool: &str,
+    resource_uri: &str,
+) -> Option<K> {
+    entries
+        .iter()
+        .filter(|(_, _, _, item_server, item_tool, item_uri)| {
+            *item_server == server && *item_tool == tool && *item_uri == resource_uri
+        })
+        .min_by_key(|(key, id, in_panel, _, _, _)| {
+            let same_dest =
+                matches!(key, WidgetKey::Destination { id: dest_id, .. } if dest_id == destination_id);
+            let rank = match (*in_panel, same_dest, key) {
+                (true, true, _) => 0u8,
+                (true, false, _) => 1,
+                (false, true, _) => 2,
+                (false, false, WidgetKey::ToolCall(_)) => 3,
+                (false, false, WidgetKey::Destination { .. }) => 4,
+            };
+            (rank, *id)
+        })
+        .map(|(_, id, _, _, _, _)| *id)
+}
+
+#[cfg(any(target_os = "macos", test))]
 fn widget_html(reply: &Value, uri: &str, origin: Option<&str>) -> Option<String> {
     if origin.is_some() && reply["originCallId"].as_str() != origin {
         return None;
@@ -4361,6 +4553,118 @@ mod tests {
         );
         reply["originCallId"] = Value::String("call-2".into());
         assert!(widget_html(&reply, "ui://notes/widget", Some("call-1")).is_none());
+        assert_eq!(
+            widget_html(&reply, "ui://notes/widget", None).as_deref(),
+            Some("<p>Notes</p>")
+        );
+    }
+
+    #[test]
+    fn mcp_destination_helpers_validate_build_request_and_resolve_title() {
+        assert!(valid_widget_uri("ui://linear/app"));
+        assert!(!valid_widget_uri("https://linear.app"));
+        assert!(!valid_widget_uri("ui:///no-host"));
+        assert!(!valid_widget_uri("not a uri"));
+        assert_eq!(destination_title("  Linear  ", "linear").as_ref(), "Linear");
+        assert_eq!(destination_title("   ", "linear").as_ref(), "linear");
+        let connector = Value::String("connector_notes".into());
+        assert_eq!(
+            resource_read_request("t1", "codex_apps", "ui://notes/app", Some(&connector), None),
+            serde_json::json!({
+                "threadId": "t1",
+                "server": "codex_apps",
+                "uri": "ui://notes/app",
+                "connectorId": "connector_notes",
+                "originCallId": null,
+            })
+        );
+        assert_eq!(
+            resource_read_request("t1", "linear", "ui://linear/app", None, Some("call-1")),
+            serde_json::json!({
+                "threadId": "t1",
+                "server": "linear",
+                "uri": "ui://linear/app",
+                "connectorId": null,
+                "originCallId": "call-1",
+            })
+        );
+    }
+
+    #[test]
+    fn matching_widget_selection_is_deterministic_across_states() {
+        let same_dest = WidgetKey::Destination {
+            id: "dest-a".into(),
+            server: "linear".into(),
+            tool: "open".into(),
+            resource_uri: "ui://linear/app".into(),
+        };
+        let other_dest = WidgetKey::Destination {
+            id: "dest-b".into(),
+            server: "linear".into(),
+            tool: "open".into(),
+            resource_uri: "ui://linear/app".into(),
+        };
+        let tool_call = WidgetKey::ToolCall("call-1".into());
+        let kinds = [&same_dest, &other_dest, &tool_call];
+
+        for mask in 0..(1usize << 6) {
+            let mut entries = Vec::new();
+            for (index, key) in kinds.iter().enumerate() {
+                let present = (mask & (1 << index)) != 0;
+                let in_panel = (mask & (1 << (index + 3))) != 0;
+                if present {
+                    entries.push((
+                        *key,
+                        index,
+                        in_panel,
+                        "linear",
+                        "open",
+                        "ui://linear/app",
+                    ));
+                }
+            }
+            let picked = select_matching_widget(
+                &entries,
+                "dest-a",
+                "linear",
+                "open",
+                "ui://linear/app",
+            );
+            let expected = [
+                (true, 0usize),
+                (true, 1),
+                (true, 2),
+                (false, 0),
+                (false, 2),
+                (false, 1),
+            ]
+            .into_iter()
+            .find_map(|(want_panel, want_index)| {
+                entries
+                    .iter()
+                    .find(|(_, index, in_panel, _, _, _)| {
+                        *index == want_index && *in_panel == want_panel
+                    })
+                    .map(|(_, index, _, _, _, _)| *index)
+            });
+            assert_eq!(picked, expected, "mask {mask:#b}");
+        }
+
+        let mismatches = [
+            (&same_dest, 1usize, true, "other", "open", "ui://linear/app"),
+            (&same_dest, 2, true, "linear", "other", "ui://linear/app"),
+            (&same_dest, 3, true, "linear", "open", "ui://linear/other"),
+        ];
+        assert_eq!(
+            select_matching_widget(
+                &mismatches,
+                "dest-a",
+                "linear",
+                "open",
+                "ui://linear/app",
+            ),
+            None
+        );
     }
 
     #[gpui::test]
