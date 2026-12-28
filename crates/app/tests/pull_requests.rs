@@ -727,10 +727,27 @@ fn assert_original_icons(fx: &mut Fx) -> Result<()> {
             original.height(),
         )
         .to_image();
-        assert!(
-            native == original,
-            "{name}: native pixels differ from the original"
-        );
+        if native != original {
+            let differences: Vec<_> = native
+                .pixels()
+                .zip(original.pixels())
+                .enumerate()
+                .filter(|(_, (native_pixel, original_pixel))| native_pixel != original_pixel)
+                .map(|(index, (native_pixel, original_pixel))| {
+                    (
+                        index % native.width() as usize,
+                        index / native.width() as usize,
+                        native_pixel.0,
+                        original_pixel.0,
+                    )
+                })
+                .collect();
+            anyhow::bail!(
+                "{name}: {} native pixels differ from the original; first {:?}",
+                differences.len(),
+                differences.get(..5)
+            );
+        }
     }
     Ok(())
 }

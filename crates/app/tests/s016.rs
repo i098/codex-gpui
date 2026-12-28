@@ -102,6 +102,8 @@ fn header_interactions_match_the_original() -> Result<()> {
         fx.shot()?;
         if step["target"]["text"] == "Chat actions" {
             fx.hover_id("chat-actions")?;
+        } else if step["target"]["text"] == "Toggle summary" {
+            fx.hover_id("toggle-summary")?;
         } else {
             fx.hover(center(&step["target"]["bbox"]))?;
         }

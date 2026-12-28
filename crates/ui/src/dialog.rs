@@ -2653,6 +2653,7 @@ impl Dialog {
         let primary = index == 1 && self.kind != Kind::Branches;
         div()
             .id(("dialog-button", index))
+            .debug_selector(move || format!("dialog-button-{index}"))
             .role(gpui::Role::Button)
             .aria_label(label)
             .track_focus(&self.controls[index])

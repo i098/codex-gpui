@@ -88,12 +88,36 @@ fn suggestion_hover_matches_original() -> Result<()> {
         }
         let mut colors: Vec<_> = counts.into_iter().collect();
         colors.sort_by_key(|&(color, n)| (std::cmp::Reverse(n), color));
+        let mut actual_counts = std::collections::HashMap::<[u8; 3], usize>::new();
+        for (px, py) in bounds(&image) {
+            let [r, g, b, _] = image.get_pixel(px, py).0;
+            *actual_counts.entry([r, g, b]).or_default() += 1;
+        }
+        let mut actual_colors: Vec<_> = actual_counts.into_iter().collect();
+        actual_colors.sort_by_key(|&(color, n)| (std::cmp::Reverse(n), color));
         for &(expected, _) in &colors[1..4] {
             let found = bounds(&image).any(|(px, py)| {
                 let actual = image.get_pixel(px, py).0;
                 (0..3).all(|channel| actual[channel].abs_diff(expected[channel]) <= 1)
             });
-            ensure!(found, "step {index}: icon lost its color {expected:?}");
+            if !found {
+                let nearest = actual_colors
+                    .iter()
+                    .map(|&(color, _)| {
+                        (
+                            color,
+                            (0..3)
+                                .map(|channel| color[channel].abs_diff(expected[channel]))
+                                .max()
+                                .unwrap_or(0),
+                        )
+                    })
+                    .min_by_key(|&(_, delta)| delta);
+                anyhow::bail!(
+                    "step {index}: icon lost its color {expected:?}; nearest {nearest:?}; first actual {:?}",
+                    &actual_colors[..actual_colors.len().min(8)]
+                );
+            }
         }
     }
     println!("s035: hover entry and exit match the card fill, adjacent card, and unchanged icon");

@@ -825,21 +825,52 @@ fn the_instructions_grip_resizes_the_field_down_to_its_minimum() -> Result<()> {
     fx.root
         .update(&mut fx.cx, |root, cx| root.set_host(host, cx));
     open_instructions(&mut fx)?;
-    // The focused field's blue bottom border, at a device row of the 2x shot.
-    let border = |fx: &mut Fx, css_y: f32| -> Result<bool> {
-        let pixel = *fx.shot()?.get_pixel(1600, (css_y * 2.) as u32);
-        Ok(pixel[0] == 58 && pixel[1] == 131 && pixel[2] == 247)
+    // The focused field's blue border, at device rows of the 2x shot.
+    let field_span = |fx: &mut Fx| -> Result<(u32, u32)> {
+        let image = fx.shot()?;
+        let rows: Vec<u32> = (0..image.height())
+            .filter(|&y| {
+                let pixel = image.get_pixel(1800, y);
+                pixel[0] < 100 && pixel[1] > 80 && pixel[1] < 180 && pixel[2] > 180
+            })
+            .collect();
+        Ok((
+            *rows.first().context("field top border")?,
+            *rows.last().context("field bottom border")?,
+        ))
     };
+    let grip_center = |fx: &mut Fx| -> Result<(f32, f32)> {
+        fx.shot()?;
+        let bounds = fx
+            .cx
+            .debug_bounds(fx.window, "textarea-resize")?
+            .context("instructions resize grip")?;
+        Ok((bounds.center().x.into(), bounds.center().y.into()))
+    };
+    let loaded = field_span(&mut fx)?;
+    let loaded_height = loaded.1 - loaded.0;
     ensure!(
-        border(&mut fx, 471.5)?,
-        "the field starts at its loaded height"
+        (514..=522).contains(&loaded_height),
+        "the field starts at its loaded height: {loaded_height} device px"
     );
-    // Far above the field: the 96 px `min-h-24` box ends at 212.59 + 96 CSS px.
-    fx.drag((1164., 464.), (1164., 100.), 4)?;
-    ensure!(!border(&mut fx, 471.5)? && border(&mut fx, 308.)?);
-    // From the minimum, 100 px down: the box ends at 308.59 + 100 CSS px.
-    fx.drag((1164., 300.), (1164., 400.), 4)?;
-    ensure!(border(&mut fx, 408.)? && !border(&mut fx, 308.)?);
+    // Far above the field: the 96 px `min-h-24` box is 192 device px tall.
+    let grip = grip_center(&mut fx)?;
+    fx.drag(grip, (grip.0, 100.), 4)?;
+    let minimum = field_span(&mut fx)?;
+    let minimum_height = minimum.1 - minimum.0;
+    ensure!(
+        (190..=194).contains(&minimum_height),
+        "the grip reaches the minimum height: {minimum_height} device px"
+    );
+    // From the minimum, 100 px down grows the box by 100 CSS px.
+    let grip = grip_center(&mut fx)?;
+    fx.drag(grip, (grip.0, grip.1 + 100.), 4)?;
+    let grown = field_span(&mut fx)?;
+    let grown_height = grown.1 - grown.0;
+    ensure!(
+        (388..=396).contains(&grown_height),
+        "the grip grows the box by 100 px: {grown_height} device px"
+    );
     Ok(())
 }
 

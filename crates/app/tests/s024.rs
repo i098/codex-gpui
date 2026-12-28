@@ -102,7 +102,24 @@ fn recorded_escape_permissions_and_tab_order() -> Result<()> {
     for (index, step) in rec["steps"].as_array().unwrap().iter().enumerate() {
         match step["type"].as_str().unwrap() {
             "click" if step["waitThread"].is_string() => open_thread(&mut fx, &rec)?,
-            "click" => fx.click(center(&step["target"]["bbox"]))?,
+            "click" => {
+                let target = &step["target"];
+                let text = target["text"].as_str();
+                if target["selector"] == "[aria-label=\"Change permissions\"]" {
+                    fx.shot()?;
+                    fx.click_id("permissions")?;
+                } else if target["selector"].is_null()
+                    && matches!(text, Some("Approve for me" | "Ask for approval" | "Full access"))
+                {
+                    fx.shot()?;
+                    fx.click_id(&format!("permission-option-{}", text.unwrap()))?;
+                } else if text == Some("Confirm") {
+                    fx.shot()?;
+                    fx.click_id("dialog-button-1")?;
+                } else {
+                    fx.click(center(&target["bbox"]))?;
+                }
+            }
             "type" => fx.type_text(step["text"].as_str().unwrap())?,
             "key" => fx.keys(step["portKey"].as_str().unwrap())?,
             "bridge" => {

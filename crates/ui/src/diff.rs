@@ -4043,6 +4043,7 @@ fn file_header(
                 .child(
                     small("diff-more")
                         .id(("diff-actions", i))
+                        .debug_selector(move || format!("diff-file-actions-{i}"))
                         .role(gpui::Role::Button)
                         .aria_label("File actions")
                         .focusable()

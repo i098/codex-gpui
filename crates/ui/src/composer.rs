@@ -3820,6 +3820,7 @@ impl Render for Composer {
                     .child(
                         div()
                             .id("textarea-resize")
+                            .debug_selector(|| "textarea-resize".into())
                             .absolute()
                             .right_0()
                             .bottom_0()
