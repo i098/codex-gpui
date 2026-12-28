@@ -228,6 +228,7 @@ pub struct Page {
     project_menu_fade: HoverFade,
     pub notice: Option<Notice>,
     notice_fade: HoverFade,
+    epoch: std::time::Instant,
     pub busy: bool,
     pub composer: Entity<Composer>,
     streaming_message_id: Option<String>,
@@ -254,13 +255,20 @@ impl Page {
             projects: Vec::new(),
             projects_loaded: false,
             project_menu_open: false,
-            project_menu_fade: HoverFade::new(false),
+            project_menu_fade: HoverFade::settled(0.0),
             notice: None,
-            notice_fade: HoverFade::new(false),
+            notice_fade: HoverFade::settled(0.0),
+            epoch: cx.background_executor().now(),
             busy: false,
             composer,
             streaming_message_id: None,
         }
+    }
+
+    fn elapsed(&self, cx: &App) -> Duration {
+        cx.background_executor()
+            .now()
+            .saturating_duration_since(self.epoch)
     }
 
     pub fn current_node(&self) -> Option<String> {
@@ -281,7 +289,7 @@ impl Page {
     }
 
     pub fn show_notice(&mut self, text: impl Into<String>, error: bool, cx: &mut Context<Self>) {
-        let now = cx.background_executor().now();
+        let now = self.elapsed(cx);
         self.notice = Some(Notice {
             text: text.into(),
             error,
@@ -291,13 +299,13 @@ impl Page {
     }
 
     pub fn clear_notice(&mut self, cx: &mut Context<Self>) {
-        let now = cx.background_executor().now();
+        let now = self.elapsed(cx);
         self.notice_fade.transition(0.0, now, BASIC, EASE_IN_OUT);
         cx.notify();
     }
 
     pub fn toggle_project_menu(&mut self, cx: &mut Context<Self>) {
-        let now = cx.background_executor().now();
+        let now = self.elapsed(cx);
         self.project_menu_open = !self.project_menu_open;
         let target = if self.project_menu_open { 1.0 } else { 0.0 };
         self.project_menu_fade
@@ -312,7 +320,7 @@ impl Page {
         if !self.project_menu_open {
             return;
         }
-        let now = cx.background_executor().now();
+        let now = self.elapsed(cx);
         self.project_menu_open = false;
         self.project_menu_fade
             .transition(0.0, now, MENU_DURATION, EASE_IN_OUT);
@@ -404,7 +412,7 @@ impl Page {
         window: &mut Window,
         cx: &mut Context<Self>,
         on_press: impl Fn(&mut Self, &mut Context<Self>) + 'static,
-    ) -> impl IntoElement {
+    ) -> gpui::AnyElement {
         let t = cx.theme().clone();
         let handle = focus::handle(id, 0, window, cx);
         let on_press_key = std::rc::Rc::new(on_press);
@@ -434,9 +442,10 @@ impl Page {
                     cx.stop_propagation();
                 }
             }))
+            .into_any_element()
     }
 
-    fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn header(&self, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
         let t = cx.theme().clone();
         let title: SharedString = match &self.load {
             Load::Ready(conv) => conv.title.clone().into(),
@@ -489,6 +498,7 @@ impl Page {
                     .child(share_btn)
                     .child(project_btn),
             )
+            .into_any_element()
     }
 
     fn project_menu(
@@ -496,7 +506,7 @@ impl Page {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::AnyElement> {
-        let now = cx.background_executor().now();
+        let now = self.elapsed(cx);
         let progress = self.project_menu_fade.value(now);
         let animating = self.project_menu_fade.is_animating(now);
         if animating {
@@ -615,7 +625,7 @@ impl Page {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::AnyElement> {
-        let now = cx.background_executor().now();
+        let now = self.elapsed(cx);
         let progress = self.notice_fade.value(now);
         let animating = self.notice_fade.is_animating(now);
         if animating {
@@ -714,7 +724,7 @@ impl Page {
         }
     }
 
-    fn retry(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn retry(&self, window: &mut Window, cx: &mut Context<Self>) -> gpui::AnyElement {
         let t = cx.theme().clone();
         let handle = focus::handle("chatgpt-retry", 0, window, cx);
         let btn = div()
@@ -740,6 +750,7 @@ impl Page {
                     cx.stop_propagation();
                 }
             }))
+            .into_any_element()
     }
 }
 

@@ -108,7 +108,7 @@ pub(super) fn page(
     })
     .detach();
     cx.subscribe_in(&page, window, |this, page, _: &Branch, window, cx| {
-        this.branch_chatgpt_chat(page, window, cx)
+        this.branch_chatgpt_chat(page.clone(), window, cx)
     })
     .detach();
     cx.subscribe(&page, |this, page, _: &Share, cx| {
@@ -316,19 +316,17 @@ impl Root {
         cx.spawn(async move |_, cx| {
             while let Ok(update) = receive.recv().await {
                 let finished = matches!(update, StreamUpdate::Done(_));
-                let ok = page
-                    .update(cx, |page, cx| match update {
-                        StreamUpdate::Reply(reply) => page.update_streaming_reply(&reply, cx),
-                        StreamUpdate::Done(Ok(done)) => {
-                            page.finish_streaming_reply(done.message_id, &done.reply, cx);
-                        }
-                        StreamUpdate::Done(Err(error)) => {
-                            page.finish_streaming_reply(None, "", cx);
-                            page.show_notice(format!("Couldn't send message: {error}"), true, cx);
-                        }
-                    })
-                    .is_ok();
-                if !ok || finished {
+                page.update(cx, |page, cx| match update {
+                    StreamUpdate::Reply(reply) => page.update_streaming_reply(&reply, cx),
+                    StreamUpdate::Done(Ok(done)) => {
+                        page.finish_streaming_reply(done.message_id, &done.reply, cx);
+                    }
+                    StreamUpdate::Done(Err(error)) => {
+                        page.finish_streaming_reply(None, "", cx);
+                        page.show_notice(format!("Couldn't send message: {error}"), true, cx);
+                    }
+                });
+                if finished {
                     break;
                 }
             }
