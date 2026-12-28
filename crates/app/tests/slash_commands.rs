@@ -8,7 +8,7 @@ mod common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, LocalHost};
-use common::{Fx, GREETING, SUBTRACT, exchange, recorded_thread, refusal, script};
+use common::{Fx, GREETING, SUBTRACT, exchange, paged_thread, recorded_thread, refusal, script};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -188,11 +188,17 @@ fn memories_sets_the_open_chats_memory_mode_and_restores_a_refusal() -> Result<(
     lines.extend(refusal("thread/memoryMode/set", "refused"));
     let mut fx = captured(lines)?;
     open_chat(&mut fx)?;
-    fx.type_text("/memo")?;
+    fx.type_text("/memory")?;
     let found = rows(&fx)?;
-    // Recorded skills (`… Memo`) match too; the command ranks first, so Enter picks it.
     ensure!(
-        found.first().map(String::as_str) == Some("Memories"),
+        found.first().map(String::as_str) == Some("Thread memory"),
+        "{found:?}"
+    );
+    fx.keys("backspace backspace")?;
+    let found = rows(&fx)?;
+    ensure!(
+        found.first().map(String::as_str) == Some("Memories")
+            && found.iter().any(|row| row == "Thread memory"),
         "{found:?}"
     );
     shot(&mut fx, "memories-slash")?;
@@ -462,6 +468,26 @@ fn git(root: &std::path::Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(output.stdout)?.trim().to_owned())
 }
 
+fn without_paged_thread(lines: Vec<Value>, id: &str) -> Vec<Value> {
+    let mut kept = Vec::new();
+    let mut index = 0;
+    while index < lines.len() {
+        let line = &lines[index];
+        let params = &line["msg"]["params"];
+        let paged = line["dir"] == "send"
+            && params["threadId"] == id
+            && ((line["msg"]["method"] == "thread/read" && params["includeTurns"] == false)
+                || line["msg"]["method"] == "thread/turns/list");
+        if paged {
+            index += 2;
+        } else {
+            kept.push(line.clone());
+            index += 1;
+        }
+    }
+    kept
+}
+
 fn worktree_project() -> Result<(tempfile::TempDir, Arc<LocalHost>, std::path::PathBuf)> {
     let temp = tempfile::tempdir()?;
     let source = temp.path().join("project");
@@ -496,8 +522,7 @@ fn worktree_project() -> Result<(tempfile::TempDir, Arc<LocalHost>, std::path::P
         ],
     )?;
     let host = Arc::new(LocalHost::new(temp.path().join("codex")));
-    let project = source.join("nested");
-    host.add_project(&project)?;
+    let project = std::path::PathBuf::from(host.add_project(&source.join("nested"))?);
     Ok((temp, host, project))
 }
 
@@ -552,8 +577,9 @@ fn normal_composer_worktree_owns_the_selected_checkout_and_restores_failed_draft
         fx.wait("Git project probe", |fx| {
             fx.read(|root, cx| root.home().read(cx).location.worktree_available == Some(true))
         })?;
+        fx.advance(std::time::Duration::ZERO)?;
         fx.focus_composer()?;
-        fx.keys("shift-tab space")?;
+        fx.keys("shift-tab shift-tab space")?;
         shot(&mut fx, "worktree-menu")?;
         fx.keys("down enter")?;
         shot(&mut fx, "worktree-selected")?;
@@ -591,7 +617,7 @@ fn normal_composer_worktree_owns_the_selected_checkout_and_restores_failed_draft
 fn worktree_fork_keeps_the_source_transcript_and_cleans_up_a_refusal() -> Result<()> {
     for accepted in [false, true] {
         let (_temp, host, project) = worktree_project()?;
-        let mut lines = script(None, |_| {})?;
+        let mut lines = without_paged_thread(script(None, |_| {})?, GREETING);
         for line in &mut lines {
             if line.pointer("/msg/result/thread/id") == Some(&json!(GREETING)) {
                 line["msg"]["result"]["thread"]["cwd"] = json!(project);
@@ -599,13 +625,12 @@ fn worktree_fork_keeps_the_source_transcript_and_cleans_up_a_refusal() -> Result
         }
         let mut original = recorded_thread(GREETING)?;
         original["cwd"] = json!(project);
+        lines.extend(paged_thread(&original)?);
         if accepted {
             let mut forked = original.clone();
             forked["id"] = "worktree-fork".into();
             lines.extend(exchange("thread/fork", json!({"thread": forked})));
-            let mut reread = exchange("thread/read", json!({"thread": original}));
-            reread[0]["msg"]["params"] = json!({"threadId": GREETING, "includeTurns": true});
-            lines.extend(reread);
+            lines.extend(paged_thread(&original)?);
         }
         let mut fx = captured(lines)?;
         fx.root
@@ -680,8 +705,9 @@ fn temporary_chat_does_not_reuse_the_home_worktree_choice() -> Result<()> {
     fx.wait("Git project probe", |fx| {
         fx.read(|root, cx| root.home().read(cx).location.worktree_available == Some(true))
     })?;
+    fx.advance(std::time::Duration::ZERO)?;
     fx.focus_composer()?;
-    fx.keys("shift-tab space down enter")?;
+    fx.keys("shift-tab shift-tab space down enter")?;
     let action = fx
         .cx
         .update(|cx| cx.build_action("app::NewTemporaryChat", None))?;
@@ -720,7 +746,7 @@ fn worktree_choice_stays_disabled_for_a_project_without_git() -> Result<()> {
         fx.read(|root, cx| root.home().read(cx).location.worktree_available == Some(false))
     })?;
     fx.focus_composer()?;
-    fx.keys("shift-tab space down enter")?;
+    fx.keys("shift-tab shift-tab space down enter")?;
     ensure!(
         fx.read(|root, cx| root.home().read(cx).location.mode) == ui::screens::hotkey::Mode::Local
     );

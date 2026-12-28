@@ -2466,6 +2466,14 @@ impl Composer {
         self.restore_text(crate::screens::diff::panel::comments::prompt_body(text), cx);
     }
 
+    pub fn restore_failed(&mut self, submission: &Submission, cx: &mut Context<Self>) {
+        self.restore_text(&submission.text, cx);
+        self.drop_files(&submission.attachments, cx);
+        for file in &submission.context_files {
+            self.add_context_file(file.clone(), cx);
+        }
+    }
+
     /// Opens the model picker as after typing the draft (the parity capture): the slider's
     /// focus ring shows, as Chromium's `:focus-visible` keeps it after keyboard input.
     pub fn open_model_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
