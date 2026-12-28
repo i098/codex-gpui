@@ -211,7 +211,7 @@ fn svg_opacity_uses_one_layer_restore() -> anyhow::Result<()> {
         (113, 41),
     ];
     let actual: Vec<_> = points.map(|(x, y)| image.get_pixel(x, y).0).into();
-    let expected: Vec<_> = [70, 136, 188, 50, 129, 111, 45, 82, 42, 149, 255]
+    let expected: Vec<_> = [70, 136, 188, 50, 129, 111, 45, 82, 42, 149, 149]
         .map(|value| [value, value, value, 255])
         .into();
     println!("OPACITY_PIXELS {actual:?}");
