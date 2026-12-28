@@ -2107,7 +2107,7 @@ impl Page {
             .rounded(px(14.))
             .border_1()
             .border_color(t.border_strong)
-            .bg(t.surface_elevated)
+            .bg(t.background_elevated_primary_opaque)
             .occlude()
             .child(
                 div()
@@ -2292,7 +2292,7 @@ impl Page {
             .rounded(px(14.))
             .border_1()
             .border_color(t.border_strong)
-            .bg(t.surface_elevated)
+            .bg(t.background_elevated_primary_opaque)
             .occlude()
             .child(
                 div()
@@ -2470,7 +2470,7 @@ impl Page {
             .rounded(px(14.))
             .border_1()
             .border_color(t.border_strong)
-            .bg(t.surface_elevated)
+            .bg(t.background_elevated_primary_opaque)
             .occlude()
             .child(
                 div()
