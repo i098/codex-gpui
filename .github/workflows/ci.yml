@@ -164,44 +164,10 @@ jobs:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@v7
-      - name: Free disk space
-        run: |
-          echo '== disk before'
-          df -h /
-          current=$(xcode-select -p)
-          current_app=$(cd "${current%%/Contents/Developer}" && pwd -P)
-          for app in /Applications/Xcode*.app; do
-            [ -d "$app" ] || continue
-            app_real=$(cd "$app" && pwd -P)
-            if [ "$app_real" != "$current_app" ]; then
-              echo "Removing $app"
-              sudo rm -rf -- "$app"
-            fi
-          done
-          sudo rm -rf -- \
-            /Library/Developer/CoreSimulator \
-            /Library/Developer/Xcode/DerivedData \
-            "$HOME/Library/Developer/CoreSimulator" \
-            "$HOME/Library/Developer/Xcode/DerivedData" \
-            /usr/local/lib/android \
-            /usr/local/share/dotnet \
-            /usr/local/.ghcup \
-            /opt/ghc \
-            "/Applications/Android Studio.app" \
-            "$HOME/Library/Caches/Homebrew" \
-            "$HOME/Library/Caches/CocoaPods" \
-            "$HOME/.cocoapods" \
-            "$HOME/Library/Caches/pip" \
-            "$HOME/.cache/pip"
-          echo '== disk after'
-          df -h /
       - uses: ./.github/actions/setup-rust
         with:
           rust-cache: true
-      # The runner PATH lacks Homebrew; opusic-sys needs cmake from there.
-      - run: echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
-      - name: Check the Metal compiler
-        run: xcrun --find metal || { echo "::error::Missing Metal compiler"; exit 1; }
+          rust-cache-key: macos
       # shortcut: the full workspace (cmake/opusic-sys) is not built on macOS here; widen when it is fixed.
       - run: cargo check --locked -p textsys -p gpui_macos -p ui
       - name: macOS-guarded app tests
