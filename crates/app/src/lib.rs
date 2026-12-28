@@ -10409,9 +10409,11 @@ impl Render for Root {
             .on_action(cx.listener(|this, action: &ui::EditSidebar, _, cx| {
                 this.edit_sidebar(action.0.clone(), cx);
             }))
-            .on_action(cx.listener(|this, action: &ui::OpenMcpDestination, window, cx| {
-                this.open_mcp_destination(action.0.clone(), window, cx);
-            }));
+            .on_action(
+                cx.listener(|this, action: &ui::OpenMcpDestination, window, cx| {
+                    this.open_mcp_destination(action.0.clone(), window, cx);
+                }),
+            );
         let root = hotkey::actions(root, self.popout.is_some(), cx);
         let root = features::actions(root, self, cx)
             .on_action(cx.listener(|this, _: &ForceReloadSkills, _, cx| this.refresh_skills(cx)))

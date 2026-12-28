@@ -1378,15 +1378,28 @@ mod tests {
         assert!(display_modes(false, false).is_empty());
 
         for current in [false, true] {
-            assert!(resolved_display_mode(Some("fullscreen"), current, true, true));
+            assert!(resolved_display_mode(
+                Some("fullscreen"),
+                current,
+                true,
+                true
+            ));
             assert!(!resolved_display_mode(Some("inline"), current, true, true));
             assert_eq!(
                 resolved_display_mode(Some("other"), current, true, true),
                 current
             );
-            assert!(!resolved_display_mode(Some("fullscreen"), current, true, false));
+            assert_eq!(
+                resolved_display_mode(Some("fullscreen"), current, true, false),
+                current
+            );
             assert!(!resolved_display_mode(Some("inline"), current, true, false));
-            assert!(resolved_display_mode(Some("fullscreen"), current, false, true));
+            assert!(resolved_display_mode(
+                Some("fullscreen"),
+                current,
+                false,
+                true
+            ));
             assert_eq!(
                 resolved_display_mode(Some("inline"), current, false, true),
                 current

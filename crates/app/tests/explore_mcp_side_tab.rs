@@ -8,10 +8,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 #[cfg(target_os = "macos")]
 use {
-    app::SidePanel,
-    std::path::Path,
-    std::time::Duration,
-    ui::screens::diff::panel::CloseSideTab,
+    app::SidePanel, std::path::Path, std::time::Duration, ui::screens::diff::panel::CloseSideTab,
 };
 
 #[cfg(target_os = "macos")]
@@ -38,7 +35,9 @@ impl Host for ScopedHost {
 }
 
 fn fixture(line: &mut Value) {
-    if line["dir"] == "recv" && line["msg"]["result"]["data"][0]["name"] == "codex_apps" {
+    if line["dir"] == "recv"
+        && line.pointer("/msg/result/data/0/name") == Some(&json!("codex_apps"))
+    {
         line["msg"]["result"] = json!({
             "data": [
                 {
@@ -90,7 +89,9 @@ fn fixture(line: &mut Value) {
     }
     if line["dir"] == "recv"
         && line["msg"]["result"]["thread"]["id"] == SUBTRACT
-        && let Some(items) = line["msg"]["result"]["thread"]["turns"][0]["items"].as_array_mut()
+        && let Some(items) = line
+            .pointer_mut("/msg/result/thread/turns/0/items")
+            .and_then(Value::as_array_mut)
     {
         items.push(json!({
             "type": "mcpToolCall",
@@ -171,7 +172,7 @@ fn explore_connected_apps_open_and_reuse_mcp_side_tabs() -> Result<()> {
         .clone();
     let mcp = script
         .iter()
-        .find(|line| line["msg"]["result"]["data"][0]["name"] == "linear")
+        .find(|line| line.pointer("/msg/result/data/0/name") == Some(&json!("linear")))
         .context("fixture MCP catalog")?["msg"]["result"]
         .clone();
     for _ in 0..8 {
@@ -286,8 +287,10 @@ fn explore_connected_apps_open_and_reuse_mcp_side_tabs() -> Result<()> {
 
         click_connected_app(&mut fx, "Linear", None)?;
         ensure!(
-            fx.read(|root, _| root.side_panel() == Some(SidePanel::McpApp(linear_key))
-                && root.side_tabs() == [SidePanel::McpApp(linear_key)]),
+            fx.read(
+                |root, _| root.side_panel() == Some(SidePanel::McpApp(linear_key))
+                    && root.side_tabs() == [SidePanel::McpApp(linear_key)]
+            ),
             "repeated Linear click must reuse the open tab"
         );
         ensure!(
@@ -301,8 +304,10 @@ fn explore_connected_apps_open_and_reuse_mcp_side_tabs() -> Result<()> {
         })?;
         click_connected_app(&mut fx, "Linear", None)?;
         ensure!(
-            fx.read(|root, _| root.side_panel() == Some(SidePanel::McpApp(linear_key))
-                && root.side_tabs() == [SidePanel::McpApp(linear_key)]),
+            fx.read(
+                |root, _| root.side_panel() == Some(SidePanel::McpApp(linear_key))
+                    && root.side_tabs() == [SidePanel::McpApp(linear_key)]
+            ),
             "reopening Linear must reuse the mounted widget"
         );
         ensure!(

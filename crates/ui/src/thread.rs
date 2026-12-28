@@ -4613,23 +4613,11 @@ mod tests {
                 let present = (mask & (1 << index)) != 0;
                 let in_panel = (mask & (1 << (index + 3))) != 0;
                 if present {
-                    entries.push((
-                        *key,
-                        index,
-                        in_panel,
-                        "linear",
-                        "open",
-                        "ui://linear/app",
-                    ));
+                    entries.push((*key, index, in_panel, "linear", "open", "ui://linear/app"));
                 }
             }
-            let picked = select_matching_widget(
-                &entries,
-                "dest-a",
-                "linear",
-                "open",
-                "ui://linear/app",
-            );
+            let picked =
+                select_matching_widget(&entries, "dest-a", "linear", "open", "ui://linear/app");
             let expected = [
                 (true, 0usize),
                 (true, 1),
@@ -4656,13 +4644,7 @@ mod tests {
             (&same_dest, 3, true, "linear", "open", "ui://linear/other"),
         ];
         assert_eq!(
-            select_matching_widget(
-                &mismatches,
-                "dest-a",
-                "linear",
-                "open",
-                "ui://linear/app",
-            ),
+            select_matching_widget(&mismatches, "dest-a", "linear", "open", "ui://linear/app",),
             None
         );
     }

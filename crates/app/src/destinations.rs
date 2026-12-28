@@ -628,7 +628,8 @@ impl Root {
                 );
                 return;
             };
-            let Some(key) = thread.update(cx, |view, cx| view.open_mcp_destination(&destination, cx))
+            let Some(key) =
+                thread.update(cx, |view, cx| view.open_mcp_destination(&destination, cx))
             else {
                 self.toast(
                     ui::toast::Toast::danger(format!("Could not open {}", destination.label)),
@@ -1216,7 +1217,9 @@ mod tests {
         let mut blank = tool("open");
         blank["_meta"]["connector_id"] = json!("   ");
         assert_eq!(
-            destination("codex_apps", &blank, None).unwrap().connector_id,
+            destination("codex_apps", &blank, None)
+                .unwrap()
+                .connector_id,
             None
         );
     }
