@@ -122,7 +122,7 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
     let drag = steps.iter().find(|s| s["type"] == "drag").context("drag")?;
     let first = line_bounds(&mut fx, "diff-line-R-5")?;
     let last = line_bounds(&mut fx, "diff-line-R-6")?;
-    let from = (first.0 + 8., line_center_y(first));
+    let from = (first.0 + 60., line_center_y(first));
     let to = (last.2 - 8., line_center_y(last));
     fx.drag(from, to, 10)?;
     let selected = fx.read(|root, cx| root.diff_panel().unwrap().read(cx).selected_text());
@@ -187,7 +187,7 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
     }
     let whitespace = &recording["whitespaceSelection"];
     let context_line = line_bounds(&mut fx, "diff-line-R-2")?;
-    let whitespace_from = (context_line.0 + 8., line_center_y(context_line));
+    let whitespace_from = (context_line.0 + 60., line_center_y(context_line));
     let whitespace_to = (context_line.2 - 8., line_center_y(context_line));
     fx.drag(whitespace_from, whitespace_to, 10)?;
     fx.keys("cmd-c")?;
@@ -223,7 +223,7 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
     });
     fx.cx.run_until_parked();
     let long = line_bounds(&mut fx, "diff-line-R-1")?;
-    fx.drag((long.0 + 8., long.1 + 5.), (long.2 - 8., long.3 - 5.), 10)?;
+    fx.drag((long.0 + 60., long.1 + 5.), (long.2 - 8., long.3 - 5.), 10)?;
     fx.keys("cmd-c")?;
     fx.shot()?
         .save(screenshots.path().join("s027-wrapped-selection.png"))?;
