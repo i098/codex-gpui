@@ -229,6 +229,32 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("demo::b: panicked", out.getvalue())
             self.assertNotIn("demo::c: did not run", out.getvalue())
 
+    def test_run_suite_names_a_hanging_test_and_reruns_the_rest_individually(self):
+        with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
+            root = Path(tmp)
+            tests = root / "crates" / "app" / "tests"
+            tests.mkdir(parents=True)
+            (tests / "demo.rs").write_text(
+                '#![cfg(target_os = "macos")]\n'
+                "#[test]\nfn a() {}\n#[test]\nfn b() {}\n#[test]\nfn c() {}\n"
+            )
+            bin_dir = self.fake_cargo(
+                tmp,
+                'case "$*" in\n'
+                '  *" b --exact"*) echo "test b ... ok"; echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *" c --exact"*) echo "test c ... "; sleep 5 ;;\n'
+                '  *) echo "test a ... ok"; echo "test b ... "; sleep 5 ;;\n'
+                'esac\n',
+            )
+            env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
+                rc = mo.run_suite(root, [], 1, None, 1, 1, require_macos=False)
+            self.assertEqual(rc, 1)
+            self.assertIn("demo::c: timed out", out.getvalue())
+            self.assertNotIn("demo::a: did not run", out.getvalue())
+            self.assertNotIn("demo::b: did not run", out.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

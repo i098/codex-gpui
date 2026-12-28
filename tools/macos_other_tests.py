@@ -111,6 +111,28 @@ def exclusion_records(skip):
     return records
 
 
+def rerun_missing(root, target, names, timeout, log_dir):
+    statuses = {}
+    for name in names:
+        rerun_code, rerun_output, rerun_timeout = guarded.run_single_test(
+            root, target, name, min(timeout, 60), log_dir
+        )
+        if rerun_timeout:
+            statuses[name] = "timed out"
+            continue
+        rerun_status = guarded.parse_results(rerun_output).get(name)
+        notices = SKIP_NOTICE.findall(rerun_output)
+        if rerun_status == "ok" and notices:
+            statuses[name] = "returned early with skip_unless_macos"
+        elif rerun_status == "ok" and guarded.passed_count(rerun_output) is None:
+            statuses[name] = "no cargo test result summary"
+        elif rerun_status is not None:
+            statuses[name] = rerun_status
+        else:
+            statuses[name] = f"cargo test exited {rerun_code}"
+    return statuses
+
+
 def run_suite(root, skip=None, timeout=240, log_dir=None, shard=1, shards=1, require_macos=True):
     skip = list(EXCLUDED_OTHER_TESTS) if skip is None else skip
     if require_macos and sys.platform != "darwin":
@@ -145,41 +167,39 @@ def run_suite(root, skip=None, timeout=240, log_dir=None, shard=1, shards=1, req
         for target in runnable:
             returncode, output, timed_out = guarded.run_target(root, target, skip, "", timeout, log_dir)
             wants = expected.get(target, [])
+            skipped_names = {
+                key.partition("::")[2] for key in skipped if key.startswith(target + "::")
+            }
             if timed_out:
                 errors.append(f"{target}: timed out after {timeout}s")
-            if returncode != 0 and not timed_out:
                 statuses = guarded.parse_results(output)
-                skipped_names = {
-                    key.partition("::")[2] for key in skipped if key.startswith(target + "::")
-                }
+                running = set(re.findall(r"^test (\S+) \.\.\.\s*$", output, re.M))
+                missing = [
+                    name for name in wants if name not in statuses and name not in skipped_names
+                ]
+                if statuses or running:
+                    for name in missing:
+                        if name in running:
+                            statuses[name] = "timed out"
+                    rest = [name for name in missing if name not in running]
+                    statuses.update(rerun_missing(root, target, rest, timeout, log_dir))
+                    rerun_errors, _ = guarded.status_errors(target, statuses, wants, skipped)
+                    errors.extend(rerun_errors)
+                    guarded.cleanup_target(root, target)
+                    continue
+            elif returncode != 0:
+                statuses = guarded.parse_results(output)
                 missing = [
                     name for name in wants if name not in statuses and name not in skipped_names
                 ]
                 if missing and statuses:
-                    for name in missing:
-                        rerun_code, rerun_output, rerun_timeout = guarded.run_single_test(
-                            root, target, name, min(timeout, 90), log_dir
-                        )
-                        if rerun_timeout:
-                            statuses[name] = "timed out"
-                            continue
-                        rerun_status = guarded.parse_results(rerun_output).get(name)
-                        notices = SKIP_NOTICE.findall(rerun_output)
-                        if rerun_status == "ok" and notices:
-                            statuses[name] = "returned early with skip_unless_macos"
-                        elif rerun_status == "ok" and guarded.passed_count(rerun_output) is None:
-                            statuses[name] = "no cargo test result summary"
-                        elif rerun_status is not None:
-                            statuses[name] = rerun_status
-                        else:
-                            statuses[name] = f"cargo test exited {rerun_code}"
+                    statuses.update(rerun_missing(root, target, missing, timeout, log_dir))
                     rerun_errors, _ = guarded.status_errors(target, statuses, wants, skipped)
                     errors.extend(rerun_errors)
                     if not rerun_errors:
                         errors.append(f"{target}: cargo test exited {returncode}")
                     guarded.cleanup_target(root, target)
                     continue
-            if returncode != 0:
                 errors.append(f"{target}: cargo test exited {returncode}")
             errors.extend(verify_target(target, output, wants, skipped))
             guarded.cleanup_target(root, target)
