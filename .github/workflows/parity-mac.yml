@@ -19,6 +19,9 @@ on:
       changed:
         description: Git ref for changed-screens-only mode (e.g. origin/main)
         required: false
+      commit:
+        description: Commit SHA or ref to check out
+        required: false
   schedule:
     # Nightly full-screen gate (07:00 UTC).
     - cron: '0 7 * * *'
@@ -35,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || github.sha }}
+          ref: ${{ inputs.commit || (inputs.pr && format('refs/pull/{0}/head', inputs.pr) || github.sha) }}
       - name: Free disk space
         run: |
           df -h /
