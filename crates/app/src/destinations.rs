@@ -290,7 +290,7 @@ fn destination_label(
         .or_else(|| tool["_meta"]["connector_name"].as_str())
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| if name.is_empty() { server } else { name })
+        .unwrap_or(if name.is_empty() { server } else { name })
         .to_owned()
         .into()
 }
