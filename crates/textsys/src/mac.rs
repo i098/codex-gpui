@@ -4,8 +4,9 @@
 //!
 //! - Fonts: `system-ui` is `CTFontCreateUIFontForLanguage` + bold trait at >= 600 + `wght`
 //!   variation (Blink `MatchSystemUIFont`); other families use CSS weight matching over the
-//!   family members. Every size gets `opsz` = CSS size and no `trak` (Skia
-//!   `SkCTFontCreateExactCopy`), so advances equal Chromium's.
+//!   family members. Every size gets `opsz` = CSS size. Layout keeps CoreText's AAT `trak`,
+//!   while the drawing font turns it off (`SkCTFontCreateExactCopy`), so advances and glyph
+//!   rasterization equal Chromium's.
 //! - Glyph masks: `-webkit-font-smoothing: antialiased` = Skia A8, unhinted: CoreGraphics draws
 //!   black on white without font smoothing at the device size, 4 horizontal subpixel offsets,
 //!   no gamma pre-blend (Chromium-Mac does not define `SK_GAMMA_APPLY_TO_A8`).
