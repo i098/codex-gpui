@@ -7,6 +7,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 ## [Unreleased]
 
 ### Added
+- Space ▸ Files: preview a file, open a shared file, rename, move, create folders, delete files and folders, search, filter by file type and source, use the Suggested, Images, Folders and Favorites tabs, select multiple items, share files and folders with a dialog, and copy a share link (#1600).
 - Sites detail now has a Share dialog (Just me, Workspace, Internet, invite people, copy link), Change URL with availability check, and a Site settings card and dialog for name, URL, access, and analytics (#983).
 - Sites detail now has Overview, Database, Plugins, and Scheduled tabs. Database lists tables with row counts and paging. Scheduled lists site automations with Run now and Pause/Resume (#984).
 - Settings ▸ Parental controls: edit Quiet hours and Study hours schedules (enabled state, days of the week, and start/end times) and view the teen's age verification status row with a Manage action (#1051).

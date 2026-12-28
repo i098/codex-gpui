@@ -60,7 +60,7 @@ impl Host for Backend {
         let reply = match (method, path) {
             ("GET", "/spaces/v2") => json!({"items": [], "next_cursor": null}),
             ("GET", "/files/library/nodes") => {
-                ensure!(param("entry_surface").as_deref() == Some("spaces"));
+                ensure!(param("entry_surface").as_deref() == Some("library"));
                 let parent = param("parent_directory_id");
                 let mut items = Vec::new();
                 if parent.is_none() {
@@ -308,12 +308,12 @@ fn library_lists_favorites_and_trash() -> Result<()> {
 
     let log = backend.log.lock().unwrap();
     for line in [
-        "GET /files/library/nodes?entry_surface=spaces&include_files=true&include_saved_entities=true",
-        "GET /files/library/nodes?entry_surface=spaces&parent_directory_id=dir-walks&include_files=true&include_saved_entities=true",
-        "GET /files/library/nodes?entry_surface=spaces&include_files=false&include_saved_entities=true",
+        "GET /files/library/nodes?entry_surface=library&include_files=true&include_saved_entities=true",
+        "GET /files/library/nodes?entry_surface=library&parent_directory_id=dir-walks&include_files=true&include_saved_entities=true",
+        "GET /files/library/nodes?entry_surface=library&include_files=false&include_saved_entities=true",
         "POST /files/library/favorites/status",
         "POST /files/library/favorites",
-        "GET /files/library/favorites?limit=50",
+        "GET /files/library/favorites?limit=50&include_sites=false",
         "DELETE /files/library/favorites/fav-notes",
         "DELETE /files/library/files/notes?file_id=f-notes&file_name=walking-notes.txt&soft_delete=true",
         "POST /files/library",
