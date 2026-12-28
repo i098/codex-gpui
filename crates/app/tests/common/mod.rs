@@ -175,11 +175,12 @@ fn ensure_fixture_project() -> Result<()> {
                             if fixture_ready() {
                                 return Ok(());
                             }
-                            let stale = fs::metadata(&lock)
-                                .and_then(|m| m.modified())
-                                .is_ok_and(|t| {
-                                    t.elapsed().is_ok_and(|a| a > Duration::from_secs(120))
-                                });
+                            let stale =
+                                fs::metadata(&lock)
+                                    .and_then(|m| m.modified())
+                                    .is_ok_and(|t| {
+                                        t.elapsed().is_ok_and(|a| a > Duration::from_secs(120))
+                                    });
                             if stale {
                                 fs::remove_dir_all(&lock).ok();
                                 continue;
