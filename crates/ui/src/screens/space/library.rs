@@ -163,15 +163,16 @@ impl Node {
 
     /// The extension shown on the preview's file card (`PDF`, `XLSX`, `TXT`).
     pub fn type_label(&self) -> String {
-        if let Some(ext) = &self.extension {
-            if !ext.is_empty() {
-                return ext.to_ascii_uppercase();
-            }
+        if let Some(ext) = &self.extension
+            && !ext.is_empty()
+        {
+            return ext.to_ascii_uppercase();
         }
-        if let Some(name) = self.name.rsplit_once('.').map(|(_, ext)| ext) {
-            if !name.is_empty() && name.len() <= 5 {
-                return name.to_ascii_uppercase();
-            }
+        if let Some(name) = self.name.rsplit_once('.').map(|(_, ext)| ext)
+            && !name.is_empty()
+            && name.len() <= 5
+        {
+            return name.to_ascii_uppercase();
         }
         "FILE".into()
     }
@@ -232,15 +233,16 @@ impl PreviewFile {
     }
 
     pub fn type_label(&self) -> String {
-        if let Some(ext) = &self.extension {
-            if !ext.is_empty() {
-                return ext.to_ascii_uppercase();
-            }
+        if let Some(ext) = &self.extension
+            && !ext.is_empty()
+        {
+            return ext.to_ascii_uppercase();
         }
-        if let Some(ext) = self.name.rsplit_once('.').map(|(_, ext)| ext) {
-            if !ext.is_empty() && ext.len() <= 5 {
-                return ext.to_ascii_uppercase();
-            }
+        if let Some(ext) = self.name.rsplit_once('.').map(|(_, ext)| ext)
+            && !ext.is_empty()
+            && ext.len() <= 5
+        {
+            return ext.to_ascii_uppercase();
         }
         "FILE".into()
     }
@@ -309,7 +311,7 @@ pub struct MoveDialog {
 #[derive(Clone, Debug, PartialEq)]
 pub enum DialogKind {
     NewFolder { parent: Option<String> },
-    Rename { node: Node },
+    Rename { node: Box<Node> },
     Move(MoveDialog),
 }
 
@@ -539,12 +541,7 @@ pub enum Action {
 
 /// The share URL the original's `share-link` builder (`s`) writes to the clipboard.
 pub fn share_link(node: &Node) -> String {
-    if node.folder {
-        format!(
-            "https://chatgpt.com/library/share/{}?account_id=personal",
-            encode_path(&node.id)
-        )
-    } else if is_shared_file_id(&node.id) {
+    if node.folder || is_shared_file_id(&node.id) {
         format!(
             "https://chatgpt.com/library/share/{}?account_id=personal",
             encode_path(&node.id)
@@ -997,10 +994,6 @@ impl SpacePage {
         self.library_field.update(cx, |field, cx| {
             field.set_text(value, cx);
         });
-    }
-
-    fn library_state_mut(&mut self) -> Option<&mut Library> {
-        self.library.as_mut()
     }
 
     fn phase_slot(library: &mut Library, slot: Slot) -> &mut Phase {
@@ -1561,7 +1554,9 @@ impl SpacePage {
         };
         self.open_dialog(
             Dialog {
-                kind: DialogKind::Rename { node: node.clone() },
+                kind: DialogKind::Rename {
+                    node: Box::new(node.clone()),
+                },
                 error: None,
                 pending: false,
             },
@@ -1734,7 +1729,10 @@ impl SpacePage {
                     dialog.pending = true;
                     dialog.error = None;
                 }
-                cx.emit(Action::Rename { node, name: full });
+                cx.emit(Action::Rename {
+                    node: *node,
+                    name: full,
+                });
                 cx.notify();
             }
             DialogKind::Move(_) => {
@@ -1849,9 +1847,7 @@ impl SpacePage {
             if *outcome == Outcome::Confirm {
                 let nodes = nodes_for_action.clone();
                 if permanent {
-                    if nodes.len() == 1 && !nodes[0].folder {
-                        cx.emit(Action::DeletePermanent(nodes[0].clone()));
-                    } else if nodes.len() == 1 && nodes[0].folder {
+                    if nodes.len() == 1 {
                         cx.emit(Action::DeletePermanent(nodes[0].clone()));
                     } else {
                         cx.emit(Action::DeleteSelection {
@@ -2097,7 +2093,7 @@ impl SpacePage {
             .into_iter()
             .map(|category| {
                 let checked = categories.contains(&category);
-                self.filter_row(
+                Self::filter_row(
                     SharedString::from(format!("library-filter-category-{}", category.key())),
                     category.label(),
                     checked,
@@ -2112,7 +2108,7 @@ impl SpacePage {
             .into_iter()
             .map(|source| {
                 let checked = sources.contains(&source);
-                self.filter_row(
+                Self::filter_row(
                     SharedString::from(format!("library-filter-source-{}", source.key())),
                     source.label(),
                     checked,
@@ -2151,7 +2147,6 @@ impl SpacePage {
     }
 
     fn filter_row(
-        &self,
         id: SharedString,
         label: &'static str,
         checked: bool,
@@ -2340,7 +2335,7 @@ impl SpacePage {
             Items::Ready(nodes) if nodes.is_empty() => {
                 let empty_folder = !library.trash && !library.path.is_empty();
                 let filtered = library.filter_count() > 0 || !library.search.is_empty();
-                let source = if library.categories.iter().any(|c| *c == Category::Images) {
+                let source = if library.categories.contains(&Category::Images) {
                     "No images yet"
                 } else {
                     "No files found"
@@ -2518,17 +2513,15 @@ impl SpacePage {
                     page.open_preview(&click_node, cx);
                 }
             }));
-        let row = if menu_open {
+        if menu_open {
             let popup = self.menu_popup(library, node, t, window, cx);
             row.child(popup)
         } else {
             row
-        };
-        row
+        }
     }
 
     fn menu_item(
-        &self,
         id: SharedString,
         label: impl Into<SharedString>,
         danger: bool,
@@ -2595,7 +2588,7 @@ impl SpacePage {
         if library.trash {
             let restore = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-restore".into(),
                     "Restore",
                     false,
@@ -2608,7 +2601,7 @@ impl SpacePage {
             );
             let delete = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-permanent-delete".into(),
                     "Permanently delete",
                     true,
@@ -2624,7 +2617,7 @@ impl SpacePage {
         } else if node.folder {
             let share = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-share".into(),
                     "Share",
                     false,
@@ -2637,7 +2630,7 @@ impl SpacePage {
             );
             let rename = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-rename".into(),
                     "Rename",
                     false,
@@ -2650,7 +2643,7 @@ impl SpacePage {
             );
             let move_node = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-move".into(),
                     "Move…",
                     false,
@@ -2663,7 +2656,7 @@ impl SpacePage {
             );
             let delete = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-delete".into(),
                     "Delete folder",
                     true,
@@ -2679,7 +2672,7 @@ impl SpacePage {
         } else {
             let preview = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-preview".into(),
                     "Preview",
                     false,
@@ -2692,7 +2685,7 @@ impl SpacePage {
             );
             let share = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-share".into(),
                     "Share",
                     false,
@@ -2705,7 +2698,7 @@ impl SpacePage {
             );
             let rename = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-rename".into(),
                     "Rename",
                     false,
@@ -2718,7 +2711,7 @@ impl SpacePage {
             );
             let move_node = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-move".into(),
                     "Move…",
                     false,
@@ -2731,7 +2724,7 @@ impl SpacePage {
             );
             let favorite = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-favorite".into(),
                     fav_label,
                     false,
@@ -2744,7 +2737,7 @@ impl SpacePage {
             );
             let delete = node.clone();
             items.push(
-                self.menu_item(
+                Self::menu_item(
                     "library-menu-delete".into(),
                     "Delete",
                     true,
