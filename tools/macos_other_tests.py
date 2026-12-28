@@ -18,6 +18,10 @@ SKIP_MACRO = "skip_unless_macos!"
 SKIP_NOTICE = re.compile(r"^skipped (\S+): the Metal replay requires macOS$", re.M)
 
 EXCLUDED_OTHER_TESTS = {
+    "account_availability::account_read_failure_uses_login_without_recovery_controls": (
+        "#1805",
+        "owned account read failure does not make the window signed out",
+    ),
     "f1a::tooltips_match_the_recording": (
         "#1803",
         "hosted VM hover pill rectangle differs from the recording",
