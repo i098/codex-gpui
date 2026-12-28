@@ -100,10 +100,7 @@ fn slash_menu_keyboard_replay() -> Result<()> {
             }
         }
         if expected["menu"]["selected"].get("bbox").is_some() {
-            let row = format!(
-                "slash-row-{}",
-                selected.context("selected slash row")?
-            );
+            let row = format!("slash-row-{}", selected.context("selected slash row")?);
             let bounds = fx
                 .cx
                 .debug_bounds(fx.window, &row)?

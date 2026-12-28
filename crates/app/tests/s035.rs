@@ -15,8 +15,9 @@ fn suggestion_hover_matches_original() -> Result<()> {
         "../../../refs-26.1029/automations/dark@1280x832.png"
     ))?
     .into_rgba8();
-    let spec: Value =
-        serde_json::from_str(include_str!("../../../refs/automations/dark@1280x832.spec.json"))?;
+    let spec: Value = serde_json::from_str(include_str!(
+        "../../../refs/automations/dark@1280x832.spec.json"
+    ))?;
     let mut cx = HeadlessAppContext::with_platform(
         textsys::text_system(),
         Arc::new(theme::Assets),

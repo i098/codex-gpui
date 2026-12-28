@@ -109,7 +109,10 @@ fn recorded_escape_permissions_and_tab_order() -> Result<()> {
                     fx.shot()?;
                     fx.click_id("permissions")?;
                 } else if target["selector"].is_null()
-                    && matches!(text, Some("Approve for me" | "Ask for approval" | "Full access"))
+                    && matches!(
+                        text,
+                        Some("Approve for me" | "Ask for approval" | "Full access")
+                    )
                 {
                     fx.shot()?;
                     fx.click_id(&format!("permission-option-{}", text.unwrap()))?;

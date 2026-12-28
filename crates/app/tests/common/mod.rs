@@ -153,7 +153,6 @@ pub fn install_panic_hook() {
     });
 }
 
-
 fn ensure_fixture_project() -> Result<()> {
     static READY: std::sync::OnceLock<std::result::Result<(), String>> = std::sync::OnceLock::new();
     READY
