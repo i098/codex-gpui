@@ -8,7 +8,7 @@ use app::host::{Host, ReplayHost, Request};
 use common::{Fx, RAIL_SPACE};
 use serde_json::{Value, json};
 use std::sync::{
-    Arc,
+    Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
 use ui::screens::space::{PageRetry, Pages, Retry, Spaces, View};
@@ -110,6 +110,93 @@ fn rail_space_lists_spaces_from_every_page() -> Result<()> {
 
     fx.click_id("back")?;
     ensure!(fx.route() == Route::Home, "Back: {:?}", fx.route());
+    Ok(())
+}
+
+/// Answers the landing reads and records every request, so the test sees `POST /pages`.
+struct CreateHost(Mutex<Vec<Value>>);
+
+impl Host for CreateHost {
+    fn fetch(&self, request: &Request) -> Result<Value> {
+        let Request::Http(http) = request else {
+            bail!("unexpected local request");
+        };
+        self.0.lock().unwrap().push(http.clone());
+        let url = http["url"].as_str().unwrap_or_default();
+        if http["method"] == "POST" && url == "/pages" {
+            return Ok(json!({
+                "status": 200,
+                "body": r#"{"metadata":{"page_id":"created-page","document_type":"page"}}"#,
+            }));
+        }
+        if url.starts_with("/pages?") {
+            return Ok(json!({
+                "status": 200,
+                "body": r#"{"items":[{"page_id":"old-page","title":"Old page","document_type":"page","last_used_at":"2026-12-27T20:00:00Z"}],"next_cursor":null}"#,
+            }));
+        }
+        if url.starts_with("/spaces/v2?") {
+            return Ok(json!({
+                "status": 200,
+                "body": r#"{"items":[],"next_cursor":null}"#,
+            }));
+        }
+        bail!("unexpected {http}")
+    }
+}
+
+#[test]
+fn rail_space_new_page_posts_the_create_and_prepends_the_row() -> Result<()> {
+    let mut fx = Fx::new()?;
+    let host = Arc::new(CreateHost(Mutex::default()));
+    fx.root
+        .update(&mut fx.cx, |root, cx| root.set_host(host.clone(), cx));
+    fx.cx.update_window(fx.window, |_, window, cx| {
+        window.dispatch_action(Box::new(ui::OpenSpace), cx);
+    })?;
+    fx.wait("the initial Pages list", |fx| {
+        page_titles(fx) == Some(vec!["Old page".into()])
+    })?;
+
+    fx.click_id("space-new-page")?;
+
+    fx.wait("the created Page row", |fx| {
+        page_titles(fx) == Some(vec!["Untitled".into(), "Old page".into()])
+    })?;
+    let sent = host.0.lock().unwrap();
+    let posts: Vec<&Value> = sent
+        .iter()
+        .filter(|http| http["method"] == "POST" && http["url"] == "/pages")
+        .collect();
+    ensure!(posts.len() == 1, "expected one POST /pages, got {posts:?}");
+    let body: Value = serde_json::from_str(posts[0]["body"].as_str().context("POST /pages body")?)?;
+    let key = body["idempotency_key"]
+        .as_str()
+        .context("idempotency_key")?;
+    uuid::Uuid::parse_str(key)?;
+    let mut without_key = body.clone();
+    without_key["idempotency_key"] = json!("<uuid>");
+    ensure!(
+        without_key
+            == json!({
+                "destination": "personal_file_drive",
+                "idempotency_key": "<uuid>",
+                "initial_blocks": [],
+                "title": "",
+            }),
+        "body {body}"
+    );
+    let ids = fx.read(|root, cx| {
+        let page = root.space_page()?.read(cx);
+        let Pages::Ready(pages) = &page.pages else {
+            return None;
+        };
+        Some(pages.iter().map(|page| page.id.clone()).collect::<Vec<_>>())
+    });
+    ensure!(
+        ids == Some(vec!["created-page".into(), "old-page".into()]),
+        "ids {ids:?}"
+    );
     Ok(())
 }
 
