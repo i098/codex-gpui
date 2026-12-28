@@ -358,7 +358,7 @@ fn site_detail_share_url_and_settings() -> Result<()> {
         })
     })?;
     fx.click_id("site-url-save")?;
-    ensure!(matches!(detail(fx), Some(Load::Ready(site)) if site.slug == "launch"));
+    ensure!(matches!(detail(&fx), Some(Load::Ready(site)) if site.slug == "launch"));
 
     fx.click_id("site-url-input")?;
     fx.keys("cmd-a backspace")?;
