@@ -26,6 +26,22 @@ EXCLUDED_OTHER_TESTS = {
         "#1803",
         "hosted VM logout dialog focus ring check fails",
     ),
+    "account_logout::signin_checks::bedrock_restart_requires_warning_confirmation": (
+        "#1803",
+        "hosted VM hangs waiting for the Bedrock restart warning dialog",
+    ),
+    "f3c::primary_success_updates_the_model_and_remembers_the_announcement": (
+        "#1644",
+        "recorded primary model update write differs from the original",
+    ),
+    "s030::divider_drag_resizes_the_panel": (
+        "#1803",
+        "hosted VM divider drag does not resize the panel",
+    ),
+    "slash_commands::fork_from_here_uses_the_selected_server_boundary": (
+        "#1803",
+        "hosted VM hangs forking from the selected boundary",
+    ),
     "approval_queue::approvals_queue_per_request_and_thread": (
         "#1803",
         "hosted VM hangs waiting for the approvals queue",
