@@ -89,6 +89,7 @@ pub struct DatabasePage {
     pub items: Vec<DatabaseTable>,
     pub next_cursor: Option<String>,
     pub total_pages: Option<usize>,
+    pub total: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -197,12 +198,16 @@ pub fn database_page(body: &Value) -> Result<DatabasePage, String> {
         .and_then(Value::as_str)
         .filter(|value| !value.is_empty())
         .map(str::to_owned);
+    let total = body
+        .get("total")
+        .and_then(Value::as_u64)
+        .map(|value| value as usize);
     let total_pages = body
         .get("total_pages")
         .and_then(Value::as_u64)
         .map(|value| value.max(1) as usize)
         .or_else(|| {
-            let total = body.get("total").and_then(Value::as_u64)?;
+            let total = total? as u64;
             let limit = body
                 .get("limit")
                 .and_then(Value::as_u64)
@@ -214,6 +219,7 @@ pub fn database_page(body: &Value) -> Result<DatabasePage, String> {
         items,
         next_cursor,
         total_pages,
+        total,
     })
 }
 
@@ -321,6 +327,10 @@ pub struct Page {
 
 impl EventEmitter<Event> for Page {}
 
+pub fn encode_segment(value: &str) -> String {
+    url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
+}
+
 impl Page {
     pub fn new(clock: Clock) -> Self {
         Self {
@@ -341,7 +351,7 @@ impl Page {
     /// The path this page reads: the list, or the opened site.
     pub fn url(&self) -> String {
         match &self.detail {
-            Some(detail) => format!("/websites/{}", detail.id),
+            Some(detail) => format!("/websites/{}", encode_segment(&detail.id)),
             None => "/websites?limit=20".into(),
         }
     }
@@ -350,23 +360,26 @@ impl Page {
         let detail = self.detail.as_ref()?;
         let mut url = format!(
             "/websites/{}/database/tables?limit={DATABASE_PAGE_LIMIT}",
-            detail.id
+            encode_segment(&detail.id)
         );
         if let Some(cursor) = &detail.database_paging.cursor {
             url.push_str("&cursor=");
-            url.push_str(cursor);
+            url.push_str(&encode_segment(cursor));
         }
         Some(url)
     }
 
     pub fn plugins_url(&self) -> Option<String> {
         let detail = self.detail.as_ref()?;
-        Some(format!("/websites/{}/plugins", detail.id))
+        Some(format!("/websites/{}/plugins", encode_segment(&detail.id)))
     }
 
     pub fn automations_url(&self) -> Option<String> {
         let detail = self.detail.as_ref()?;
-        Some(format!("/websites/{}/automations", detail.id))
+        Some(format!(
+            "/websites/{}/automations",
+            encode_segment(&detail.id)
+        ))
     }
 
     /// Stores a response for [`Self::url`].
@@ -805,14 +818,22 @@ impl Page {
     ) -> AnyElement {
         let t = cx.theme().clone();
         let db_summary = match &detail.database {
-            Load::Ready(page) => {
-                let count = page.items.len();
-                if count == 1 {
-                    "1 table".into()
-                } else {
-                    format!("{count} tables")
+            Load::Ready(page) => match page.total {
+                Some(1) => "1 table".into(),
+                Some(count) => format!("{count} tables"),
+                None if page.next_cursor.is_none() && !detail.database_paging.can_prev() => {
+                    let count = page.items.len();
+                    if count == 1 {
+                        "1 table".into()
+                    } else {
+                        format!("{count} tables")
+                    }
                 }
-            }
+                None => match page.total_pages {
+                    Some(pages) if pages > 1 => format!("{pages} pages"),
+                    _ => "View tables".into(),
+                },
+            },
             Load::Failed(_) => "Unable to load".into(),
             Load::Loading => "Open Database tab".into(),
         };
@@ -1446,6 +1467,9 @@ impl Page {
                     .filter(|_| exit_alpha > 0.01 && !is_reduced)
                     .map(|tab| {
                         div()
+                            .absolute()
+                            .inset_0()
+                            .overflow_hidden()
                             .opacity(exit_alpha)
                             .mt(px((1.0 - exit_alpha) * 6.0))
                             .child(self.render_tab_panel(tab, site, detail, window, cx))
@@ -1459,22 +1483,37 @@ impl Page {
                     .leaving_notice
                     .as_ref()
                     .filter(|_| notice_exit_alpha > 0.01 && !is_reduced)
-                    .map(|notice| self.render_notice_banner(notice, notice_exit_alpha, cx));
+                    .map(|notice| {
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .right_0()
+                            .child(self.render_notice_banner(notice, notice_exit_alpha, cx))
+                    });
+
+                let notice_slot = (notice_el.is_some() || leaving_notice_el.is_some()).then(|| {
+                    div()
+                        .relative()
+                        .children(leaving_notice_el)
+                        .children(notice_el)
+                });
+                let panel_slot = div().relative().children(leaving_panel).child(
+                    div()
+                        .relative()
+                        .occlude()
+                        .opacity(enter_alpha)
+                        .mt(px((1.0 - enter_alpha) * 6.0))
+                        .child(active_panel),
+                );
 
                 div()
                     .flex()
                     .flex_col()
                     .child(self.site_details(site, cx))
                     .child(self.tab_bar(detail.tab, window, cx))
-                    .children(leaving_notice_el)
-                    .children(notice_el)
-                    .children(leaving_panel)
-                    .child(
-                        div()
-                            .opacity(enter_alpha)
-                            .mt(px((1.0 - enter_alpha) * 6.0))
-                            .child(active_panel),
-                    )
+                    .children(notice_slot)
+                    .child(panel_slot)
                     .into_any_element()
             }
             Load::Failed(error) => self
@@ -1635,6 +1674,7 @@ mod tests {
         assert_eq!(page.items[0].row_count, 1204);
         assert_eq!(page.next_cursor.as_deref(), Some("cursor-2"));
         assert_eq!(page.total_pages, Some(3));
+        assert_eq!(page.total, Some(25));
         assert!(database_page(&json!({})).is_err());
     }
 
@@ -1713,5 +1753,35 @@ mod tests {
             Load::Ready(db) => assert_eq!(db.items[0].name, "fresh"),
             other => panic!("expected Ready, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn urls_percent_encode_ids_and_cursors() {
+        let clock = Clock {
+            utc_offset: 0,
+            pinned_now: Some(1_792_180_800),
+            elapsed_since: None,
+        };
+        let mut page = Page::detail(clock, "site+1&a#b%2".into());
+        assert_eq!(page.url(), "/websites/site%2B1%26a%23b%252");
+        assert_eq!(
+            page.plugins_url().as_deref(),
+            Some("/websites/site%2B1%26a%23b%252/plugins")
+        );
+        assert_eq!(
+            page.automations_url().as_deref(),
+            Some("/websites/site%2B1%26a%23b%252/automations")
+        );
+        page.detail
+            .as_mut()
+            .unwrap()
+            .database_paging
+            .push_next("c+2&x#y%z".into());
+        assert_eq!(
+            page.database_url().as_deref(),
+            Some(
+                "/websites/site%2B1%26a%23b%252/database/tables?limit=10&cursor=c%2B2%26x%23y%25z"
+            )
+        );
     }
 }

@@ -12,7 +12,7 @@
       "POST /websites/{project_id}/automations/{automation_id}/pause",
       "POST /websites/{project_id}/automations/{automation_id}/resume"
     ],
-    "origin": "Synthetic offline fixture for Sites detail tabs, database paging, plugins, and scheduled tasks."
+    "origin": "Synthetic offline fixture: GET /websites and GET /websites/{project_id} follow the Codex 26.1007.30912 zod schemas; database/tables, plugins, and automations paths and fields are synthetic offline contracts, not attested by a live account capture or original chunk."
   },
   "exchanges": [
     {

@@ -257,7 +257,11 @@ impl Root {
         automation_id: String,
         cx: &mut Context<Self>,
     ) {
-        let url = format!("/websites/{site_id}/automations/{automation_id}/run");
+        let url = format!(
+            "/websites/{}/automations/{}/run",
+            sites::encode_segment(&site_id),
+            sites::encode_segment(&automation_id)
+        );
         let id = automation_id.clone();
         page.update(cx, |page, cx| {
             page.set_automation_running(&id, true);
@@ -295,7 +299,11 @@ impl Root {
         cx: &mut Context<Self>,
     ) {
         let action = if pause { "pause" } else { "resume" };
-        let url = format!("/websites/{site_id}/automations/{automation_id}/{action}");
+        let url = format!(
+            "/websites/{}/automations/{}/{action}",
+            sites::encode_segment(&site_id),
+            sites::encode_segment(&automation_id)
+        );
         let host = self.host.clone();
         let run = cx.background_spawn(async move {
             host.fetch(&http_request("POST", url))
