@@ -124,7 +124,6 @@ fn skip_signin_obeys_compile_time_qa_flag() -> Result<()> {
                 "--exact",
                 "skip_signin_obeys_compile_time_qa_flag",
                 "--nocapture",
-                app::qa::SKIP_SIGNIN_ARG,
             ])
             .env("QA_SKIP_CHILD", "1")
             .env(app::qa::SKIP_SIGNIN_ENV, "1")
@@ -133,6 +132,9 @@ fn skip_signin_obeys_compile_time_qa_flag() -> Result<()> {
         return Ok(());
     }
     assert_eq!(app::qa::build_info()["qa"], app::qa::ENABLED);
+    assert!(app::qa::skip_signin_arg([std::ffi::OsString::from(
+        app::qa::SKIP_SIGNIN_ARG
+    )]));
     assert_eq!(app::qa::skip_signin_requested(), app::qa::ENABLED);
     assert_eq!(app::qa::skip_signin_active(true), app::qa::ENABLED);
     assert!(!app::qa::skip_signin_active(false));
