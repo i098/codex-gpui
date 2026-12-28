@@ -1330,7 +1330,7 @@ impl Shell {
                     .items_center()
                     .justify_center()
                     .rounded(RADIUS_RAIL)
-                    .when(on, |d| d.child(fill(hover_bg)))
+                    .when(on, |d| d.child(fill(blit(hover_bg, layout_color(t)))))
                     .child(motion::ButtonVisual {
                         glyph: icon::icon(&glyph, 20., fg).composited(Some(list)),
                         radius: RADIUS_RAIL,
