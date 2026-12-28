@@ -81,16 +81,17 @@ fn slash_menu_keyboard_replay() -> Result<()> {
         if index == 1 || index == 8 {
             image.save(std::env::temp_dir().join(format!("cgx-s021-port-{index}.png")))?;
         }
-        let b = &expected["menu"]["bbox"];
-        let x = b["x"].as_u64().context("menu x")? as u32;
-        let y = b["y"].as_u64().context("menu y")? as u32;
-        let w = b["w"].as_u64().context("menu width")? as u32;
-        let h = b["h"].as_u64().context("menu height")? as u32;
-        let scale = image.width() / 1280;
+        let menu = fx
+            .cx
+            .debug_bounds(fx.window, "slash-menu")?
+            .context("slash menu bounds")?;
+        let (left, top) = (f32::from(menu.left()), f32::from(menu.top()));
+        let (right, bottom) = (f32::from(menu.right()), f32::from(menu.bottom()));
+        let scale = image.width() as f32 / 1280.;
         // Filtered rows cover the scrollbar gutter. Check the menu's padding, not a row's paint.
-        for row in [y + 2, y + 3, y + h - 4, y + h - 3] {
-            for py in row * scale..(row + 1) * scale {
-                for px in (x + 20) * scale..(x + w - 20) * scale {
+        for row in [top + 2., top + 3., bottom - 4., bottom - 3.] {
+            for py in (row * scale) as u32..((row + 1.) * scale) as u32 {
+                for px in ((left + 20.) * scale) as u32..((right - 20.) * scale) as u32 {
                     ensure!(
                         image.get_pixel(px, py).0[..3] == [45, 45, 45],
                         "step {index}: recorded menu surface differs at ({px}, {py})"
@@ -98,12 +99,16 @@ fn slash_menu_keyboard_replay() -> Result<()> {
                 }
             }
         }
-        if let Some(b) = expected["menu"]["selected"].get("bbox") {
-            let x = b["x"].as_u64().context("selected x")? as u32;
-            let y = b["y"].as_u64().context("selected y")? as u32;
-            let w = b["w"].as_u64().context("selected width")? as u32;
+        if expected["menu"]["selected"].get("bbox").is_some() {
+            let row = format!("slash-row-{}", selected.context("selected slash row")?);
+            let bounds = fx
+                .cx
+                .debug_bounds(fx.window, &row)?
+                .with_context(|| format!("no {row} element"))?;
+            let x = f32::from(bounds.right()) - 12.;
+            let y = f32::from(bounds.center().y);
             ensure!(
-                image.get_pixel((x + w - 12) * scale, (y + 14) * scale).0[..3] == [62, 62, 62],
+                image.get_pixel((x * scale) as u32, (y * scale) as u32).0[..3] == [62, 62, 62],
                 "step {index}: selected row color differs"
             );
         }

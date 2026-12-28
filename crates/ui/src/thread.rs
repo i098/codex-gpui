@@ -1953,6 +1953,7 @@ impl ThreadView {
                     .when(has_changes, |d| {
                         d.child(
                             row("thread-summary-changes", "Changes".into(), 32., 0, window)
+                                .debug_selector(|| "thread-summary-changes".into())
                                 .relative()
                                 .group("summary-changes")
                                 .mx(px(12.))

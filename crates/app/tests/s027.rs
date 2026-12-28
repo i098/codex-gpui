@@ -10,21 +10,6 @@ fn proxy() {
     common::proxy_child();
 }
 
-fn point(value: &Value) -> Result<(f32, f32)> {
-    Ok((
-        value["x"].as_f64().context("x")? as f32,
-        value["y"].as_f64().context("y")? as f32,
-    ))
-}
-
-fn center(value: &Value) -> Result<(f32, f32)> {
-    let (x, y) = point(value)?;
-    Ok((
-        x + value["w"].as_f64().context("width")? as f32 / 2.,
-        y + value["h"].as_f64().context("height")? as f32 / 2.,
-    ))
-}
-
 fn menu(fx: &Fx) -> Vec<(String, bool)> {
     fx.read(|root, cx| {
         root.diff_panel()
@@ -60,6 +45,28 @@ fn open_context(fx: &mut Fx, at: (f32, f32)) -> Result<()> {
     fx.wait("diff context menu", |fx| !menu(fx).is_empty())
 }
 
+fn line_bounds(fx: &mut Fx, selector: &str) -> Result<(f32, f32, f32, f32)> {
+    fx.shot()?;
+    let bounds = fx
+        .cx
+        .debug_bounds(fx.window, selector)?
+        .with_context(|| format!("no {selector} element"))?;
+    Ok((
+        bounds.left().into(),
+        bounds.top().into(),
+        bounds.right().into(),
+        bounds.bottom().into(),
+    ))
+}
+
+fn line_center_y(bounds: (f32, f32, f32, f32)) -> f32 {
+    (bounds.1 + bounds.3) / 2.
+}
+
+fn line_center(bounds: (f32, f32, f32, f32)) -> (f32, f32) {
+    ((bounds.0 + bounds.2) / 2., line_center_y(bounds))
+}
+
 #[test]
 fn diff_selection_and_context_actions_replay() -> Result<()> {
     #[cfg(target_os = "macos")]
@@ -74,43 +81,50 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
     let mut fx = Fx::captured("dark", (1280., 832.), common::script(None, |_| {})?)?;
     fx.click(fx.at("sidebar", "Add a subtract")?)?;
     fx.wait_thread(common::SUBTRACT)?;
-    fx.click(fx.at("thread", "View changes")?)?;
+    fx.shot()?;
+    fx.click_id("view-changes")?;
+    fx.wait("changes panel", |fx| {
+        fx.read(|root, _| root.side_panel() == Some(app::SidePanel::Changes))
+    })?;
     let steps = recording["steps"].as_array().context("steps")?;
-    let header = steps
-        .iter()
-        .find(|s| s["target"]["text"] == "File actions")
-        .context("file actions")?;
-    let trigger = center(&header["target"]["bbox"])?;
-    fx.click(trigger)?;
-    fx.shot()?
-        .save(screenshots.path().join("s027-header-menu.png"))?;
     let copy = steps
         .iter()
         .find(|s| s["target"]["text"] == "Copy path")
         .context("copy path")?;
-    fx.click(center(&copy["target"]["bbox"])?)?;
+    fx.shot()?;
+    fx.click_id("diff-file-actions-0")?;
+    fx.shot()?
+        .save(screenshots.path().join("s027-header-menu.png"))?;
+    choose(&mut fx, "Copy path")?;
     ensure!(
         clipboard(&mut fx).as_deref() == copy["expect"]["clipboard"].as_str(),
         "header path copy"
     );
     ensure!(menu(&fx).is_empty(), "copy must close the menu");
-    fx.click(trigger)?;
-    fx.keys("down down down enter")?;
+    fx.shot()?;
+    fx.click_id("diff-file-actions-0")?;
+    choose(&mut fx, "Collapse file")?;
     ensure!(
         !fx.read(|root, cx| root.diff_panel().unwrap().read(cx).files[0].open),
         "the third enabled item collapses the file"
     );
-    fx.click(trigger)?;
+    fx.shot()?;
+    fx.click_id("diff-file-actions-0")?;
     choose(&mut fx, "Expand file")?;
     ensure!(
         fx.read(|root, cx| root.diff_panel().unwrap().read(cx).files[0].open),
         "expand file"
     );
-    open_context(&mut fx, (800., 229.))?;
+    let escape = line_bounds(&mut fx, "diff-line-R-2")?;
+    open_context(&mut fx, line_center(escape))?;
     fx.keys("escape")?;
     ensure!(menu(&fx).is_empty(), "Escape must close the menu");
     let drag = steps.iter().find(|s| s["type"] == "drag").context("drag")?;
-    fx.drag(point(&drag["portFrom"])?, point(&drag["portTo"])?, 10)?;
+    let first = line_bounds(&mut fx, "diff-line-R-5")?;
+    let last = line_bounds(&mut fx, "diff-line-R-6")?;
+    let from = (first.0 + 60., line_center_y(first));
+    let to = (last.2 - 8., line_center_y(last));
+    fx.drag(from, to, 10)?;
     let selected = fx.read(|root, cx| root.diff_panel().unwrap().read(cx).selected_text());
     ensure!(
         selected == drag["expect"]["selection"].as_str().context("selection")?,
@@ -125,18 +139,19 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
     );
     fx.shot()?
         .save(screenshots.path().join("s027-selection.png"))?;
-    fx.drag(point(&drag["portTo"])?, point(&drag["portFrom"])?, 10)?;
+    fx.drag(to, from, 10)?;
     fx.keys("cmd-c")?;
     let reverse = clipboard(&mut fx);
     ensure!(
         reverse == copied,
         "reverse selection must copy the same text"
     );
-    let context = steps
+    steps
         .iter()
         .find(|s| s["type"] == "context-menu")
         .context("context menu")?;
-    open_context(&mut fx, point(&context["portAt"])?)?;
+    let context_line = line_bounds(&mut fx, "diff-line-R-5")?;
+    open_context(&mut fx, line_center(context_line))?;
     fx.shot()?
         .save(screenshots.path().join("s027-context-menu.png"))?;
     choose(&mut fx, "Copy selection")?;
@@ -149,7 +164,8 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
         .as_array()
         .context("context actions")?
     {
-        open_context(&mut fx, point(&action["portAt"])?)?;
+        let line = line_bounds(&mut fx, "diff-line-R-5")?;
+        open_context(&mut fx, line_center(line))?;
         let label = match action["id"].as_str().context("action id")? {
             "copy-path" => "Copy path",
             "copy-relative-path" => "Copy relative path",
@@ -170,23 +186,22 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
         }
     }
     let whitespace = &recording["whitespaceSelection"];
-    fx.drag(
-        point(&whitespace["portFrom"])?,
-        point(&whitespace["portTo"])?,
-        10,
-    )?;
+    let context_line = line_bounds(&mut fx, "diff-line-R-2")?;
+    let whitespace_from = (context_line.0 + 60., line_center_y(context_line));
+    let whitespace_to = (context_line.2 - 8., line_center_y(context_line));
+    fx.drag(whitespace_from, whitespace_to, 10)?;
     fx.keys("cmd-c")?;
     ensure!(
         clipboard(&mut fx).as_deref() == whitespace["keyboardClipboard"].as_str(),
         "keyboard copy preserves whitespace"
     );
-    open_context(&mut fx, (800., 164.))?;
+    open_context(&mut fx, (800., line_center_y(context_line)))?;
     choose(&mut fx, "Copy selection")?;
     ensure!(
         clipboard(&mut fx).as_deref() == whitespace["menuClipboard"].as_str(),
         "native menu copy trims whitespace"
     );
-    open_context(&mut fx, (800., 229.))?;
+    open_context(&mut fx, (800., line_center_y(first)))?;
     fx.click((640., 22.))?;
     ensure!(menu(&fx).is_empty(), "outside click must close the menu");
     let thread = common::recorded_thread(common::SUBTRACT)?;
@@ -207,7 +222,8 @@ fn diff_selection_and_context_actions_replay() -> Result<()> {
         }, cx);
     });
     fx.cx.run_until_parked();
-    fx.drag((714., 143.), (1270., 174.), 10)?;
+    let long = line_bounds(&mut fx, "diff-line-R-1")?;
+    fx.drag((long.0 + 60., long.1 + 5.), (long.2 - 8., long.3 - 5.), 10)?;
     fx.keys("cmd-c")?;
     fx.shot()?
         .save(screenshots.path().join("s027-wrapped-selection.png"))?;

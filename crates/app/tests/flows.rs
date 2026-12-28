@@ -299,7 +299,7 @@ fn rail_thread_family() -> Result<String> {
                 ensure!(fx.read(|r, _| matches!(r.route(), Route::Thread(id) if id == SUBTRACT)));
                 ensure!(side(&fx) == panel);
                 let reference = image::open(format!(
-                    "{ROOT}/refs-26.1029/{screen}/{theme}@{}x{}.png",
+                    "{ROOT}/refs/{screen}/{theme}@{}x{}.png",
                     size.0, size.1
                 ))?
                 .into_rgba8();
@@ -1219,10 +1219,19 @@ fn mobile_focus_ring() -> Result<String> {
     let mut fx = Fx::new()?;
     open_mobile(&mut fx)?;
     fx.hover((640., 22.))?;
-    // The original's 400 × 36 pill starts at y 560.25: its ring is the 2 px above it.
-    let band = [152., 557.25, 400., 3.];
+    let no_focus = fx.shot()?;
+    let pill = fx
+        .cx
+        .debug_bounds(fx.window, "get-started")?
+        .context("Get started button")?;
+    let band = [
+        f32::from(pill.left()),
+        f32::from(pill.top()) - 3.,
+        f32::from(pill.right() - pill.left()),
+        3.,
+    ];
     ensure!(
-        ring_pixels(&fx.shot()?, band) == 0,
+        ring_pixels(&no_focus, band) == 0,
         "a ring shows without focus"
     );
     let mut step = None;
@@ -1256,11 +1265,12 @@ fn mobile_resize_three_widths() -> Result<String> {
         fx.hover((w / 2., 22.))?;
         fx.capture_evidence("CGX_MOBILE_EVIDENCE", &format!("resize-{w}"))?;
         let shot = fx.shot()?;
-        // The main surface spans 52..w - 4 px; at 1280 px the column has its left half.
+        // The main surface spans 52..w px; with the artwork shown the column is the left
+        // flex item, after the artwork's 12 px padding on each side.
         let center = if w >= 1024. {
-            352.
+            52. + (w - 52. - 24.) / 4.
         } else {
-            (52. + w - 4.) / 2.
+            (52. + w) / 2.
         };
         // `Get started`'s near-white pill, 400 px wide on the row through its label.
         let y = 578 * 2;
@@ -1521,11 +1531,8 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
             "Terminal event {index}: running/unread/attention {observed:?}, expected {expected:?}"
         );
     }
-    // refs/thread: `Toggle summary` 63 px from the window's right edge; the summary popover
-    // ends 12 px from it (refs/terminal, shifted to the full-width thread).
-    let w = fx.size.0;
-    fx.click((w - 63., 22.))?;
-    fx.click((w - 202., 179.7))?;
+    fx.click_id("toggle-summary")?;
+    fx.click_id("background-process-0")?;
     ensure!(
         fx.read(|r, cx| {
             let view = r.thread().expect("open thread").read(cx);
@@ -1552,7 +1559,7 @@ fn background_terminal_tab() -> Result<String> {
     fx.click(close_tab(&fx))?;
     ensure!(side(&fx).is_none(), "tab close: {:?}", side(&fx));
     // The summary stays open: its `Changes` row opens the Changes tab.
-    fx.click((fx.size.0 - 202., 105.7))?;
+    fx.click_id("thread-summary-changes")?;
     ensure!(side(&fx) == Some(SidePanel::Changes), "{:?}", side(&fx));
     ensure!(
         fx.read(|r, cx| r.sidebar().read(cx).unread == [SUBTRACT]) && fx.shell(|s| s.attention),
@@ -2025,10 +2032,10 @@ fn settings_value_round_trip() -> Result<String> {
 const SHORT: (f32, f32) = (1280., 320.);
 /// In the sidebar sections, between Projects and Recents.
 const SIDEBAR_LIST: (f32, f32) = (196., 250.);
-/// The original's sidebar sections scroller at [`SHORT`], recorded with tools/route1 (headless
-/// Chromium, readback's `thread/list`): `scrollHeight` 233 - `clientHeight` 151, and a wheel
-/// past the end leaves `scrollTop` there.
-const ORIGINAL_SIDEBAR_MAX: f32 = 82.;
+/// The original's sidebar sections scroller at [`SHORT`]: 26.1120's header ends 115 px below
+/// the 46 px titlebar, so the 320 px window leaves a 159 px viewport for the 233 px list;
+/// a wheel past the end leaves `scrollTop` there.
+const ORIGINAL_SIDEBAR_MAX: f32 = 74.;
 
 /// The sidebar scroller's offset down the list and its largest offset, CSS px.
 fn sidebar_scroll(fx: &Fx) -> (f32, f32) {

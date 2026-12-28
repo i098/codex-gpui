@@ -341,6 +341,7 @@ impl ThreadView {
                             icon("thread-chat-actions", 16., t.text_tertiary),
                             t,
                         )
+                        .debug_selector(|| "chat-actions".into())
                         .when(self.chat_actions.is_some(), |d| d.bg(t.ghost_hover))
                         .when_some(self.chat_actions_trigger.as_ref(), |d, focus| {
                             d.track_focus(focus)
@@ -409,6 +410,7 @@ impl ThreadView {
                                 t,
                             )
                         }
+                        .debug_selector(|| "toggle-summary".into())
                         .on_click(cx.listener(|view, _, _, cx| {
                             view.summary_open ^= true;
                             cx.notify();

@@ -417,6 +417,7 @@ fn preference_switch(
     focus.update(cx, |focus, _| focus.handle.tab_stop = !disabled);
     focus::ring(
         super::switch(label, checked, disabled, &cx.theme().clone())
+            .debug_selector(move || format!("settings-switch-{label}"))
             .role(gpui::Role::Switch)
             .aria_label(label)
             .aria_disabled(disabled)
@@ -472,6 +473,7 @@ fn control(
     let opacity = if enabled { 1. } else { 0.4 };
     let button = div()
         .id(id)
+        .debug_selector(move || id.into())
         .role(gpui::Role::Button)
         .aria_label(label)
         .track_focus(&handle)
@@ -520,6 +522,7 @@ fn document_control(
     focus::ring(
         div()
             .id(id)
+            .debug_selector(move || id.into())
             .role(gpui::Role::Button)
             .aria_label(label)
             .track_focus(&handle)
@@ -1175,6 +1178,7 @@ impl Personalization {
             px(0.),
             cx,
         )
+        .debug_selector(|| "instructions-entry".into())
         .on_mouse_down(gpui::MouseButton::Left, super::focus_on_pointer(focus))
         .on_click(cx.listener(|this, _, _, cx| this.load(cx)));
         let memory = self.memory_section(window, cx);
@@ -1299,6 +1303,7 @@ impl Personalization {
                     .into_any_element()
             } else {
                 div()
+                    .debug_selector(|| "instructions-editor".into())
                     .when(document, |d| d.h_full())
                     .child(editor)
                     .into_any_element()

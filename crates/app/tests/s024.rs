@@ -2,7 +2,7 @@
 
 mod common;
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use common::{Fx, exchange, proxy_child, recorded_thread, script};
 use gpui::EntityInputHandler as _;
 use serde_json::{Value, json};
@@ -102,7 +102,27 @@ fn recorded_escape_permissions_and_tab_order() -> Result<()> {
     for (index, step) in rec["steps"].as_array().unwrap().iter().enumerate() {
         match step["type"].as_str().unwrap() {
             "click" if step["waitThread"].is_string() => open_thread(&mut fx, &rec)?,
-            "click" => fx.click(center(&step["target"]["bbox"]))?,
+            "click" => {
+                let target = &step["target"];
+                let text = target["text"].as_str();
+                if target["selector"] == "[aria-label=\"Change permissions\"]" {
+                    fx.shot()?;
+                    fx.click_id("permissions")?;
+                } else if target["selector"].is_null()
+                    && matches!(
+                        text,
+                        Some("Approve for me" | "Ask for approval" | "Full access")
+                    )
+                {
+                    fx.shot()?;
+                    fx.click_id(&format!("permission-option-{}", text.unwrap()))?;
+                } else if text == Some("Confirm") {
+                    fx.shot()?;
+                    fx.click_id("dialog-button-1")?;
+                } else {
+                    fx.click(center(&target["bbox"]))?;
+                }
+            }
             "type" => fx.type_text(step["text"].as_str().unwrap())?,
             "key" => fx.keys(step["portKey"].as_str().unwrap())?,
             "bridge" => {
@@ -147,19 +167,33 @@ fn recorded_escape_permissions_and_tab_order() -> Result<()> {
             .find(|tab| tab["afterStep"] == index && index != 0)
         {
             let active = &tab["active"];
-            let bounds = &active["bbox"];
-            let x = bounds["x"].as_f64().unwrap();
-            let y = bounds["y"].as_f64().unwrap() + bounds["h"].as_f64().unwrap() / 2.;
+            let selector = match active["aria"].as_str() {
+                Some("Add files and more") => "add-files",
+                Some("Change permissions") => "permissions",
+                Some("Dictate") => "dictate",
+                Some("Start new voice chat") => "send",
+                None if active["text"]
+                    .as_str()
+                    .is_some_and(|text| text.contains("GPT-6")) =>
+                {
+                    "model-picker"
+                }
+                other => bail!("unexpected active Tab target {other:?}"),
+            };
+            let bounds = fx
+                .cx
+                .debug_bounds(fx.window, selector)?
+                .with_context(|| format!("no {selector} element"))?;
+            let scale = frame.width() as f32 / 1280.;
+            let x = f32::from(bounds.left()) * scale;
+            let y = f32::from(bounds.center().y) * scale;
             let color = if active["computed"]["boxShadow"] == "none" {
                 [255, 255, 255]
             } else {
                 [58, 131, 247]
             };
             ensure!(
-                (1..=4).any(
-                    |offset| frame.get_pixel((x * 2.) as u32 - offset, (y * 2.) as u32).0[..3]
-                        == color
-                ),
+                (1..=4).any(|offset| frame.get_pixel(x as u32 - offset, y as u32).0[..3] == color),
                 "Tab step {index}: missing ring on {}",
                 active["aria"]
             );
