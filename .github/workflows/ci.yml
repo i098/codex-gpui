@@ -61,6 +61,10 @@ jobs:
         run: |
           python3 tools/shapes/check_skia_version.py
           python3 -m unittest tools/test_skia_version.py tools/test_cve_watch.py
+      - name: Check parity ref versions and icon crops
+        run: |
+          python3 tools/check_ref_versions.py
+          python3 tools/test_ref_versions.py
       - uses: ./.github/actions/setup-rust
         with:
           apt-packages: xvfb
