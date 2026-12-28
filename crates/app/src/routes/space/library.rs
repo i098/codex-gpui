@@ -127,8 +127,7 @@ pub(super) fn on_action(
                             } else {
                                 page.open_library(cx);
                             }
-                        })
-                        .ok();
+                        });
                     }
                 })
                 .ok();
@@ -284,8 +283,7 @@ pub(super) fn on_action(
                             if reload {
                                 page.reload_library(cx);
                             }
-                        })
-                        .ok();
+                        });
                     }
                 })
                 .ok();
@@ -509,7 +507,6 @@ fn list(host: &dyn host::Host, library: &Library) -> Result<Vec<Node>> {
         favorite_status(host, &mut nodes).ok();
         return Ok(nodes.drain(..).collect());
     }
-    let folder = library.folder();
     let mut nodes: Vec<Node> = paged(|cursor| nodes_page(host, library, cursor))?
         .iter()
         .filter_map(|item| node(item, None))
