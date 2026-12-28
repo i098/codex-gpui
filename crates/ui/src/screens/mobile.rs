@@ -1030,6 +1030,13 @@ impl Render for MobileSetupPage {
     }
 }
 
+pub fn build_continuation(_window: &mut Window, cx: &mut App) -> AnyView {
+    let (shell, page) = shell(cx);
+    shell.update(cx, |shell, _| shell.can_go_back = true);
+    page.update(cx, |page, cx| page.set_step(SetupStep::AllowHost, cx));
+    shell.into()
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1041,11 +1048,4 @@ mod tests {
             [(163., 1035.), (0., 1656.)]
         );
     }
-}
-
-pub fn build_continuation(_window: &mut Window, cx: &mut App) -> AnyView {
-    let (shell, page) = shell(cx);
-    shell.update(cx, |shell, _| shell.can_go_back = true);
-    page.update(cx, |page, cx| page.set_step(SetupStep::AllowHost, cx));
-    shell.into()
 }
