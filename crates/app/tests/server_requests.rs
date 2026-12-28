@@ -241,7 +241,7 @@ fn native_forms_send_typed_answers_and_cancel_without_accepting() -> Result<()> 
     ] {
         fx.keys(keys)?;
     }
-    fx.click((1143., 724.))?;
+    fx.click_id("request-number-increase")?;
     fx.keys("down down up")?;
     fx.focus_composer()?;
     fx.keys("cmd-enter")?;

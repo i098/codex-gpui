@@ -43,13 +43,8 @@ impl Root {
     }
 
     pub(crate) fn restore_failed_send(&mut self, submission: &Submission, cx: &mut Context<Self>) {
-        self.thread_composer.update(cx, |composer, cx| {
-            composer.restore_text(&submission.text, cx);
-            composer.drop_files(&submission.attachments, cx);
-            for file in &submission.context_files {
-                composer.add_context_file(file.clone(), cx);
-            }
-        });
+        self.thread_composer
+            .update(cx, |composer, cx| composer.restore_failed(submission, cx));
         self.toast(Toast::danger("Error submitting message"), cx);
     }
 }

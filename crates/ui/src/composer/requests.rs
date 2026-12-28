@@ -797,6 +797,13 @@ impl Composer {
                     |(index, delta, label)| {
                         div()
                             .id(("request-number-step", index))
+                            .debug_selector(move || {
+                                if index == 0 {
+                                    "request-number-increase".into()
+                                } else {
+                                    "request-number-decrease".into()
+                                }
+                            })
                             .h(px(7.5))
                             .role(gpui::Role::Button)
                             .aria_label(label)

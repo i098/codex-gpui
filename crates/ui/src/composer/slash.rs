@@ -371,6 +371,33 @@ fn matches_query(text: &str, query: &str) -> bool {
             .any(|part| part.eq_ignore_ascii_case(query.as_bytes()))
 }
 
+fn starts_with_query(text: &str, query: &str) -> bool {
+    text.as_bytes()
+        .get(..query.len())
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(query.as_bytes()))
+}
+
+fn command_rank(command: &Command, query: &str) -> Option<u8> {
+    let title = starts_with_query(command.title, query);
+    let id = starts_with_query(command.id, query);
+    match (title, id) {
+        (true, _) => Some(0),
+        (_, true) => Some(1),
+        _ if matches_query(command.title, query) || matches_query(command.id, query) => Some(2),
+        _ => None,
+    }
+}
+
+fn skill_rank(title: &str, name: &str, query: &str) -> Option<u8> {
+    if starts_with_query(title, query) || starts_with_query(name, query) {
+        Some(3)
+    } else if matches_query(title, query) || matches_query(name, query) {
+        Some(4)
+    } else {
+        None
+    }
+}
+
 /// One submenu row. `action` runs when it is picked.
 pub(super) struct SubItem {
     title: String,
@@ -514,6 +541,7 @@ impl Composer {
             self.refresh_mention(&query, cx);
         } else {
             let query = self.content[range.start + 1..range.end].to_lowercase();
+            let mut matches = Vec::new();
             for (index, command) in COMMANDS.iter().enumerate() {
                 let available = match command.id {
                     // `Tkt`: the ChatGPT composer registers only its own commands; of them,
@@ -538,17 +566,21 @@ impl Composer {
                 };
                 if available
                     && (!command.requires_empty || empty)
-                    && (matches_query(command.title, &query) || matches_query(command.id, &query))
+                    && let Some(rank) = command_rank(command, &query)
                 {
-                    self.slash.matches.push(index);
+                    matches.push((rank, index));
                 }
             }
             // `Tkt` registers no Codex skills.
             for (index, skill) in self.slash.skills.iter().enumerate().filter(|_| !self.chat) {
-                if matches_query(&skill.title, &query) || matches_query(&skill.name, &query) {
-                    self.slash.matches.push(COMMANDS.len() + index);
+                if let Some(rank) = skill_rank(&skill.title, &skill.name, &query) {
+                    matches.push((rank, COMMANDS.len() + index));
                 }
             }
+            matches.sort_by_key(|(rank, index)| (*rank, *index));
+            self.slash
+                .matches
+                .extend(matches.into_iter().map(|(_, index)| index));
         }
         self.slash.open = true;
         self.slash.selected = 0;

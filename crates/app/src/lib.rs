@@ -6031,8 +6031,7 @@ impl Root {
                                 *slot = message.place;
                             }
                             composer.update(cx, |c, cx| {
-                                c.restore_text(&message.settings.text, cx);
-                                c.drop_files(&message.settings.attachments, cx);
+                                c.restore_failed(&message.settings, cx);
                             });
                         }
                         this.toast(Toast::danger("Error submitting message"), cx);
