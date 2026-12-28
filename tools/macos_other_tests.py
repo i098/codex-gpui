@@ -242,6 +242,10 @@ EXCLUDED_OTHER_TESTS = {
         "#1805",
         "hosted VM hangs waiting for the fork dialog to open",
     ),
+    "queue_options::a_side_chat_that_fails_to_open_puts_the_message_back_in_place": (
+        "#1805",
+        "hosted VM hangs opening a side chat after a failed follow-up",
+    ),
     "queue_options::edit_moves_the_exact_draft_back_and_queues_it_in_place": (
         "#1805",
         "hosted VM hangs moving a queued draft back",
