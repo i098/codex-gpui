@@ -874,6 +874,11 @@ mod tests {
             };
             tracked |= (advance(&tracked_font) - untracked).abs() > 1e-4;
             let drawing = platform.device_font(&params);
+            println!(
+                "size {size}: untracked {untracked} tracked {} drawing {}",
+                advance(&tracked_font),
+                advance(&drawing)
+            );
             assert!(
                 (advance(&drawing) - untracked).abs() < 1e-4,
                 "size {size}: {} != {untracked}",
