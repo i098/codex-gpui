@@ -438,7 +438,7 @@ fn invitation(value: &Value, folder: bool) -> Option<Invitation> {
 /// The rows [`Library`] describes, every page of them.
 fn list(host: &dyn host::Host, library: &Library) -> Result<Vec<Node>> {
     if library.trash {
-        let mut nodes: Vec<Node> = paged(|cursor| {
+        let nodes: Vec<Node> = paged(|cursor| {
             let body = browse_body(library, cursor);
             get(host, "POST", "/files/library".into(), Some(body))
         })?
