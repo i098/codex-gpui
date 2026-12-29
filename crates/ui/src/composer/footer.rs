@@ -616,14 +616,9 @@ impl Composer {
                             this.trigger_key(Menu::Effort, event, window, cx)
                         }))
                         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                        .on_click(cx.listener(
-                            |this, event: &gpui::ClickEvent, window, cx| {
-                                this.toggle_menu(Menu::Effort, window, cx);
-                                if !event.is_keyboard() {
-                                    this.slider_focus.read(cx).set_ring(false);
-                                }
-                            },
-                        ))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.toggle_menu(Menu::Effort, window, cx)
+                        }))
                     });
                 // The original passes the menu's open state to its tooltip, which stays closed.
                 if loading || open {
