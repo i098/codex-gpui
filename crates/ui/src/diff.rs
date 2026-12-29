@@ -4878,6 +4878,8 @@ mod tests {
                 .unwrap()
                 .unwrap();
             assert!((f32::from(tab.left()) - left).abs() < 0.1, "{tab:?}");
+            let row = app.debug_bounds(window.into(), "worked-row").unwrap().unwrap();
+            assert_eq!(row.left(), px(367.5), "{row:?}");
         }
     }
 

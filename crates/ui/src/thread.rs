@@ -3264,7 +3264,7 @@ impl ThreadView {
         {
             return activity(items, hooks, running, self, window, t, cx);
         }
-        let mut column = div().flex().flex_col().gap(px(16.));
+        let mut column = div().flex().flex_col().gap(px(32.));
         let mut start = 0;
         for (index, item) in items.iter().enumerate() {
             if let ThreadItem::AgentMessage { id, text, .. } = item {
@@ -5964,6 +5964,33 @@ mod tests {
         app.simulate_mouse_move(hit, None, Default::default());
         app.simulate_click(hit, Default::default());
         assert_eq!(pressed.get(), 1);
+    }
+
+    #[gpui::test]
+    fn terminal_26_1120_leaves_32_pixels_between_turns(cx: &mut gpui::TestAppContext) {
+        use crate::screens::terminal::{FOLLOW_UP_AT, running_command_replay};
+
+        cx.update(|cx| cx.set_global(Theme::dark()));
+        let read: bridge::types::ThreadReadResponse =
+            crate::fixture::response("readback.jsonl", "thread/read", 1);
+        let composer = cx.new(|_| gpui::EmptyView).into();
+        let window = cx.add_window(|_, cx| {
+            let mut view =
+                ThreadView::new(read.thread, crate::screens::thread::CAPTURE_CLOCK, composer);
+            for event in running_command_replay(FOLLOW_UP_AT) {
+                view.apply(&event, cx);
+            }
+            view
+        });
+        draw_frames(cx, window, 2);
+        window
+            .read_with(cx, |view, _| {
+                let layout = view.laid_out.borrow();
+                let (top, height) = layout.turns[&view.turns[0].id];
+                let (next, _) = layout.turns[&view.turns[1].id];
+                assert_eq!(next - top - height, px(32.));
+            })
+            .unwrap();
     }
 
     #[gpui::test]
