@@ -144,6 +144,18 @@ const FLOWS: &[(&str, Flow)] = &[
     ("settings_language_menu", settings_language_menu),
     ("parity_sidebar", || {
         parity_flow("sidebar", |fx| {
+            use ui::screens::sidebar::{CommandMenu, CommandMenuEvent};
+
+            let _space_failure = fx.cx.update(|cx| {
+                cx.observe_new::<CommandMenu>(|_, _, cx| {
+                    cx.subscribe_self(|menu, event, cx| {
+                        if let CommandMenuEvent::Search(request) = event {
+                            menu.set_space_search_failed(request, true, cx);
+                        }
+                    })
+                    .detach();
+                })
+            });
             open_recorded_sidebar_search(fx)?;
             // refs/sidebar shows the failed cloud search: wait out its retries (1, 2, 4 s).
             for seconds in [1, 2, 4] {

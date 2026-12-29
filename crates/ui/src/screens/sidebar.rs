@@ -4841,7 +4841,7 @@ impl Render for CommandMenu {
                 .items_center()
                 .when(selected, |d| {
                     d.child(shapes::decoration(shapes::Decoration {
-                        radius: Corners::all(px(15.)),
+                        radius: Corners::all(px(11.)),
                         fill: Some(t.ghost_hover),
                         ..Default::default()
                     }))
@@ -4942,7 +4942,7 @@ impl Render for CommandMenu {
                         .children(tabs),
                 ),
             );
-        let radius = Corners::all(px(20.));
+        let radius = Corners::all(px(16.));
         div()
             .absolute()
             .inset_0()
@@ -5019,7 +5019,11 @@ impl Render for CommandMenu {
                                 ..Default::default()
                             }))
                             // `overflow: hidden` clips to the padding box, inside the border.
-                            .child(crate::rounded_clip(px(19.), shapes::Corner::Round, content)),
+                            .child(crate::rounded_clip(
+                                radius.top_left - px(1.),
+                                shapes::Corner::Round,
+                                content,
+                            )),
                     ),
             )
     }
@@ -5195,7 +5199,7 @@ fn menu_row(
                             .flex()
                             .items_center()
                             .child(shapes::decoration(shapes::Decoration {
-                                radius: Corners::all(px(10.)),
+                                radius: Corners::all(px(8.)),
                                 fill: Some(layered(t.text_alpha_10, &[0.8, row_opacity])),
                                 ..Default::default()
                             }))
@@ -5228,7 +5232,7 @@ fn menu_row(
         .when(selected, |d| {
             d.saved_layer()
                 .child(shapes::decoration(shapes::Decoration {
-                    radius: Corners::all(px(12.5)),
+                    radius: Corners::all(px(10.)),
                     fill: Some(t.ghost_hover),
                     ..Default::default()
                 }))
@@ -5551,6 +5555,47 @@ mod tests {
                 assert!(labels.iter().any(|candidate| candidate == label), "{label}");
             }
         });
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[gpui::test]
+    fn home_and_search_paint_match_26_1120(cx: &mut gpui::TestAppContext) {
+        for theme in [Theme::dark(), Theme::light()] {
+            let window = cx.open_window(size(px(1280.), px(832.)), |window, cx| {
+                cx.set_global(theme.clone());
+                Overlaid {
+                    base: crate::screens::home::build(window, cx),
+                    top: cx.new(|cx| CommandMenu::new("math", cx)).into(),
+                }
+            });
+            let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
+            visual.run_until_parked();
+            visual.update(|window, _| {
+                let quads = window.painted_quads();
+                let scale = window.scale_factor();
+                for (name, height, radius) in [
+                    ("Home", 36., 8.),
+                    ("search result", 53., 10.),
+                    ("All tab", 32., 11.),
+                ] {
+                    assert!(
+                        quads.iter().any(|q| {
+                            q.bounds.size.height == px(height).scale(scale)
+                                && q.corner_radii == Corners::all(px(radius).scale(scale))
+                                && q.background.as_solid() == Some(theme.ghost_hover)
+                        }),
+                        "{name}"
+                    );
+                }
+                assert!(
+                    quads.iter().any(|q| {
+                        q.bounds.size == size(px(768.), px(504.)).scale(scale)
+                            && q.corner_radii == Corners::all(px(16.).scale(scale))
+                    }),
+                    "search dialog"
+                );
+            });
+        }
     }
 
     #[gpui::test]
