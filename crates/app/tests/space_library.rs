@@ -331,10 +331,7 @@ impl Host for Backend {
                         }
                         node(file)
                     } else if let Some(file_id) = rest.strip_suffix("/move") {
-                        let file = files
-                            .iter_mut()
-                            .find(|f| f.id == file_id)
-                            .context("file")?;
+                        let file = files.iter_mut().find(|f| f.id == file_id).context("file")?;
                         file.parent = body["directory_id"].as_str().map(str::to_owned);
                         node(file)
                     } else if let Some(file_id) = rest.strip_suffix("/restore") {
@@ -566,7 +563,10 @@ fn library_permanent_delete_confirms_and_reports_refusal() -> Result<()> {
             p.confirm_delete(vec![trashed.clone()], true, window, cx)
         })
     })?;
-    fx.capture_evidence("CGX_LIBRARY_EVIDENCE", "after-library-permanent-delete-confirm")?;
+    fx.capture_evidence(
+        "CGX_LIBRARY_EVIDENCE",
+        "after-library-permanent-delete-confirm",
+    )?;
     confirm_dialog(&mut fx, &page)?;
     fx.wait("refused delete keeps file in Trash", |fx| {
         backend
@@ -577,7 +577,14 @@ fn library_permanent_delete_confirms_and_reports_refusal() -> Result<()> {
             .any(|l| l.contains("soft_delete=false"))
             && names(fx) == rows(&[("walking-notes.txt", false)])
     })?;
-    ensure!(backend.files.lock().unwrap().iter().any(|f| f.id == "notes"));
+    ensure!(
+        backend
+            .files
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|f| f.id == "notes")
+    );
 
     *backend.refuse_permanent_delete.lock().unwrap() = false;
     fx.cx.update_window(fx.window, |_, window, cx| {
@@ -586,10 +593,15 @@ fn library_permanent_delete_confirms_and_reports_refusal() -> Result<()> {
         })
     })?;
     confirm_dialog(&mut fx, &page)?;
-    fx.wait("permanent delete removes file", |fx| {
-        names(fx) == rows(&[])
-    })?;
-    ensure!(!backend.files.lock().unwrap().iter().any(|f| f.id == "notes"));
+    fx.wait("permanent delete removes file", |fx| names(fx) == rows(&[]))?;
+    ensure!(
+        !backend
+            .files
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|f| f.id == "notes")
+    );
     Ok(())
 }
 
@@ -697,12 +709,9 @@ fn library_renames_and_moves_file() -> Result<()> {
         names(fx) == rows(&[("field-notes.txt", false), ("walking-route.svg", true)])
     })?;
     let bodies = backend.bodies.lock().unwrap();
-    ensure!(
-        bodies
-            .iter()
-            .any(|(u, b)| u == "PATCH /files/library/files/notes"
-                && b["file_name"] == "field-notes.txt")
-    );
+    ensure!(bodies.iter().any(
+        |(u, b)| u == "PATCH /files/library/files/notes" && b["file_name"] == "field-notes.txt"
+    ));
     ensure!(
         bodies
             .iter()
@@ -826,10 +835,7 @@ fn library_sharing_dialog_lists_invites_and_copies_link() -> Result<()> {
         "unexpected clipboard URL: {copied:?}"
     );
     let log = backend.log.lock().unwrap();
-    ensure!(
-        log.iter()
-            .any(|l| l == "POST /sharing/recipients/resolve")
-    );
+    ensure!(log.iter().any(|l| l == "POST /sharing/recipients/resolve"));
     ensure!(
         log.iter()
             .any(|l| l == "POST /files/library/files/notes/shares")
