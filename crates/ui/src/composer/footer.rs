@@ -300,7 +300,7 @@ impl Composer {
             .when(open, |d| {
                 d.child(self.anchored_menu(
                     self.chatgpt_models_menu(t, cx),
-                    Some(EFFORT_MENU_SLOT),
+                    menus::MenuAnchor::Center(EFFORT_MENU_SLOT),
                     cx,
                 ))
             })
@@ -612,11 +612,12 @@ impl Composer {
                         d.on_key_down(cx.listener(|this, event, window, cx| {
                             this.trigger_key(Menu::Effort, event, window, cx)
                         }))
-                        // As Radix's trigger, a press keeps focus where it is (the slider then
-                        // inherits the editor's `:focus-visible` on open).
                         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.toggle_menu(Menu::Effort, window, cx)
+                        .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                            this.toggle_menu(Menu::Effort, window, cx);
+                            if !event.is_keyboard() {
+                                this.slider_focus.read(cx).set_ring(false);
+                            }
                         }))
                     });
                 // The original passes the menu's open state to its tooltip, which stays closed.
@@ -637,7 +638,7 @@ impl Composer {
             .when(open, |d| {
                 d.child(self.anchored_menu(
                     self.picker_menu(t, window, cx),
-                    Some(EFFORT_MENU_SLOT),
+                    menus::MenuAnchor::Right(EFFORT_MENU_SLOT),
                     cx,
                 ))
             });
@@ -761,7 +762,11 @@ impl Composer {
                             }
                         })
                         .when(self.menu == Some(Menu::Permissions), |d| {
-                            d.child(self.anchored_menu(self.permissions_menu(t, cx), None, cx))
+                            d.child(self.anchored_menu(
+                                self.permissions_menu(t, cx),
+                                menus::MenuAnchor::Left,
+                                cx,
+                            ))
                         }),
                 )
             })

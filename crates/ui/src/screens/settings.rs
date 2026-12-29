@@ -899,6 +899,14 @@ impl SettingsNav {
         cx.stop_propagation();
     }
 
+    fn search_decoration(t: &Theme) -> shapes::Decoration {
+        shapes::Decoration {
+            radius: Corners::all(px(9999.)),
+            border: Some((px(1.), t.border_strong)),
+            ..Default::default()
+        }
+    }
+
     fn search(
         &mut self,
         query: &str,
@@ -920,17 +928,13 @@ impl SettingsNav {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .on_click(cx.listener(|this, _, window, cx| this.focus.focus(window, cx)))
-            .h(px(36.))
+            .h(px(32.))
             .flex()
             .items_center()
             .gap(px(8.))
             .px(px(12.))
             .relative()
-            .child(shapes::decoration(shapes::Decoration {
-                radius: Corners::all(px(9999.)),
-                fill: Some(t.list_hover),
-                ..Default::default()
-            }))
+            .child(shapes::decoration(Self::search_decoration(t)))
             .child(icon("search", 16., t.text_secondary))
             .child(
                 div()
@@ -1161,7 +1165,7 @@ impl Render for SettingsNav {
                     .pb(px(8.))
                     .child(
                         div()
-                            .h(px(52.))
+                            .h(px(46.))
                             .ml(px(8.))
                             .pr(px(4.))
                             .flex()
@@ -2665,5 +2669,10 @@ mod tests {
         assert_eq!(f32::from(search.size.height), ref_search[3], "search h");
         assert_eq!(f32::from(general.origin.y), ref_general[1], "general y");
         assert_eq!(f32::from(general.size.height), ref_general[3], "general h");
+        for t in [theme::Theme::dark(), theme::Theme::light()] {
+            let deco = super::SettingsNav::search_decoration(&t);
+            assert!(deco.fill.is_none());
+            assert_eq!(deco.border, Some((px(1.), t.border_strong)));
+        }
     }
 }

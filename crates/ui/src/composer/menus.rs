@@ -966,13 +966,19 @@ impl Composer {
                     })),
             )
     }
+}
 
-    /// Popover anchored above a footer button. `width`: the box the original centers on the
-    /// button (`None`: left-aligned).
+pub(super) enum MenuAnchor {
+    Left,
+    Center(f32),
+    Right(f32),
+}
+
+impl Composer {
     pub(super) fn anchored_menu(
         &self,
         menu: Div,
-        center_width: Option<f32>,
+        anchor: MenuAnchor,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         // `occlude`: a click in the menu must not reach the editor under it, whose mouse
@@ -991,12 +997,10 @@ impl Composer {
             }))
             .child(menu);
         // 26.1029 opens the effort menu 4 px above its trigger, the permissions menu 8 px.
-        let gap = if center_width.is_some() { 32. } else { 36. };
+        let gap = if matches!(anchor, MenuAnchor::Left) { 36. } else { 32. };
         let slot = div().absolute().bottom(px(gap)).flex();
-        // The original's popper places the menu with `transform: translate()` rounded to device
-        // px (floating-ui `roundByDPR`), so its origin keeps no fraction of the anchor's.
-        deferred(match center_width {
-            Some(w) => slot.left_0().right_0().justify_center().child(
+        let wrap = |slot: Div, w: f32| {
+            slot.child(
                 div()
                     .flex_none()
                     .w(px(w))
@@ -1004,8 +1008,12 @@ impl Composer {
                     .pb(px(1.))
                     .snap_origin()
                     .child(menu),
-            ),
-            None => slot.left_0().child(menu.snap_origin()),
+            )
+        };
+        deferred(match anchor {
+            MenuAnchor::Center(w) => wrap(slot.left_0().right_0().justify_center(), w),
+            MenuAnchor::Right(w) => wrap(slot.right_0().justify_end(), w),
+            MenuAnchor::Left => slot.left_0().child(menu.snap_origin()),
         })
         .with_priority(1)
         .into_any_element()
