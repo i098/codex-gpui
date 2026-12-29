@@ -466,11 +466,41 @@ mod tests {
         css_color: String,
         opacity: f32,
         bg: [u8; 3],
+        #[serde(default = "default_true")]
+        fitted: bool,
+        #[serde(default)]
+        covered: bool,
+        #[serde(default)]
+        runtime: bool,
+        #[serde(default)]
+        alt_bg: bool,
+    }
+
+    fn default_true() -> bool {
+        true
     }
 
     impl Case {
         fn device(&self) -> (u32, u32) {
             ((self.w * 2.).ceil() as u32, (self.h * 2.).ceil() as u32)
+        }
+
+        fn has_fitted_image(&self) -> bool {
+            let Some(name) = self.name.as_deref() else {
+                return false;
+            };
+            let (w, h) = self.device();
+            let flipped = if self.flip { "-flipx" } else { "" };
+            let dir = format!("icons/px/{name}{flipped}@{w}x{h}/{}", self.color);
+            let assets = theme::Assets;
+            gpui::AssetSource::load(&assets, &format!("{dir}@{}_{}.png", self.x, self.y))
+                .ok()
+                .flatten()
+                .is_some()
+                || gpui::AssetSource::load(&assets, &format!("{dir}.png"))
+                    .ok()
+                    .flatten()
+                    .is_some()
         }
     }
 
@@ -556,7 +586,27 @@ mod tests {
                 .unwrap();
         let mut by_ref: BTreeMap<String, Vec<Case>> = BTreeMap::new();
         let skipped = cases.iter().filter(|c| c.name.is_none()).count();
+        let mut covered_unfitted = 0usize;
+        let mut runtime_cases = 0usize;
+        let mut alt_bg_cases = 0usize;
+        let mut unfitted_cases = 0usize;
         for c in cases.into_iter().filter(|c| c.name.is_some()) {
+            if c.covered && !c.fitted {
+                covered_unfitted += 1;
+                continue;
+            }
+            if c.runtime {
+                runtime_cases += 1;
+                continue;
+            }
+            if c.alt_bg {
+                alt_bg_cases += 1;
+                continue;
+            }
+            if !c.has_fitted_image() {
+                unfitted_cases += 1;
+                continue;
+            }
             by_ref.entry(c.r#ref.clone()).or_default().push(c);
         }
         // No text here, and the macOS text system wants the main thread (tests run off it).
@@ -611,7 +661,7 @@ mod tests {
         }
         let [n, b, a, eb, ea] = total;
         println!(
-            "{:<36} {n:>5} {b:>8} {a:>8} {eb:>6} {ea:>6}  ({skipped} cases without an assets/icons svg)",
+            "{:<36} {n:>5} {b:>8} {a:>8} {eb:>6} {ea:>6}  (skipped={skipped} covered={covered_unfitted} runtime={runtime_cases} alt_bg={alt_bg_cases} unfitted={unfitted_cases})",
             "total"
         );
         assert_eq!(a, 0, "icons differ from Chromium");

@@ -96,6 +96,23 @@ NAMES = {
     # Mobile setup features (26.1029)
     "cad0be165a": "mobile-notifications",
     "7fd15be3f3": "mobile-start",
+    # 26.1120 desktop captures
+    "e955aff562": "thread-rate",
+    "4e03edc2bb": "thread-share",
+    "4cb25aa0fa": "settings-mini-pets",
+    "538a856fd8": "thread-terminal",
+    "2e658bb2ab": "settings-import",
+    "bdfa605c80": "settings-storage",
+    "8f55498830": "settings-git",
+    "fff391bdcb": "settings-data-controls",
+    "7e1821694f": "customize-skills",
+    "c9d56302bc": "sidebar-cmd-plugins",
+    "746cac2ce8": "diff-rich-preview",
+    "ca412ed19e": "diff-hide-imports",
+    "9914eb50bb": "diff-find-search",
+    "b3d29f8ab0": "diff-find-close",
+    "786c7b072f": "code-copy",
+    "ea9e99ac24": "code-block",
 }
 
 DROP = re.compile(r'\s(?:class|role|focusable|aria-[\w-]+|data-[\w-]+)="[^"]*"')
@@ -116,13 +133,18 @@ def clean(svg: str) -> str:
     return svg.strip() + "\n"
 
 
+def is_plugin_logo(node: dict) -> bool:
+    classes = node.get("cls", "").split()
+    return "rounded-2xs" in classes and "icon-leading" in classes
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     written = {}
     for spec in sorted(ROOT.glob("refs/*/*.spec.json")):
         for node in json.loads(spec.read_text())["nodes"]:
             svg = node.get("svg")
-            if not svg:
+            if not svg or is_plugin_logo(node):
                 continue
             k = key(svg)
             name = NAMES.get(k, f"unnamed-{k}")

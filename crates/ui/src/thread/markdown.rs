@@ -1593,7 +1593,7 @@ impl RenderOnce for CodeBlock {
             .child(if copied {
                 code_symbol(t.text, true).into_any_element()
             } else {
-                icon("thread-copy", 16., t.text).into_any_element()
+                icon("code-copy", 16., t.text).into_any_element()
             });
         let wrap_state = state.clone();
         let wrap_label = if wrap {
@@ -1667,7 +1667,7 @@ impl RenderOnce for CodeBlock {
                     .when(light == 1, |d| d.bg(rgb(0xf3f3f3)))
                     .items_center()
                     .gap(px(8.))
-                    .child(code_symbol(t.text, false))
+                    .child(icon("code-block", 20., t.text))
                     .child(text(label, 13., 18.5714, 500., t.text).flex_1())
                     .child(
                         div()
