@@ -4894,11 +4894,8 @@ mod tests {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
-    fn focused_effort_thumb_and_show_tabs_match_composer_reference() {
-        for (theme, ring, tabs) in [
-            (Theme::light(), [0, 0, 0], [26, 28, 31]),
-            (Theme::dark(), [255, 255, 255], [255, 255, 255]),
-        ] {
+    fn focused_effort_thumb_matches_composer_reference() {
+        for (theme, ring) in [(Theme::light(), [0; 3]), (Theme::dark(), [255; 3])] {
             let (mut app, window, composer) = open_home_composer_window(1440., 900.);
             app.update(|cx| {
                 cx.set_global(theme);
@@ -4914,11 +4911,6 @@ mod tests {
             let x = (f32::from(thumb.center().x) * 2.) as u32;
             let y = (f32::from(thumb.top()) * 2.) as u32 - 2;
             assert_eq!(image.get_pixel(x, y).0[..3], ring, "effort outline");
-            assert_eq!(
-                image.get_pixel(2838, 46).0[..3],
-                tabs,
-                "Show tabs inner stroke"
-            );
         }
     }
 

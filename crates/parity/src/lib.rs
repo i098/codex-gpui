@@ -662,6 +662,39 @@ fn main_panel_edge_matches_home_reference() -> Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn settings_text_matches_reference() -> Result<()> {
+    std::panic::set_hook(Box::new(|info| {
+        eprintln!("{info}");
+        std::process::exit(101);
+    }));
+
+    let refs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../refs/settings");
+    for theme in ["dark", "light"] {
+        let case = Case {
+            screen: "settings",
+            theme,
+            build: ui::screens::settings::build,
+        };
+        for (w, h) in [(1280, 832), (1440, 900)] {
+            let port = render(&case, Arc::new(theme::Assets), w, h)?;
+            let reference = image::open(refs.join(format!("{theme}@{w}x{h}.png")))?.into_rgba8();
+            let spec: Spec = serde_json::from_slice(&fs::read(
+                refs.join(format!("{theme}@{w}x{h}.spec.json")),
+            )?)?;
+            let mask = text_mask(&spec, w * 2, h * 2);
+            let (counts, _, _) = compare(&reference, &port, &mask);
+            assert!(
+                counts.text_diff_ratio <= MAX_TEXT_DIFF_RATIO,
+                "{theme} {w}x{h}: {:.2}% of text pixels differ",
+                counts.text_diff_ratio * 100.
+            );
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
