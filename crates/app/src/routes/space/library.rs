@@ -479,11 +479,12 @@ fn list(host: &dyn host::Host, library: &Library) -> Result<Vec<Node>> {
             .collect());
     }
     if !library.search.trim().is_empty() {
-        let nodes = search(host, library)?;
-        return Ok(nodes
+        let mut nodes: Vec<Node> = search(host, library)?
             .into_iter()
             .filter(|node| node_matches(node, library))
-            .collect());
+            .collect();
+        favorite_status(host, &mut nodes).ok();
+        return Ok(nodes);
     }
     if library.path.is_empty() && library.tab == Tab::Suggested {
         let mut nodes: Vec<Node> = paged(|cursor| {
