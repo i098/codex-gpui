@@ -87,13 +87,8 @@ fn fixture(line: &mut Value) {
             "nextCursor": null
         });
     }
-    if line["dir"] == "recv"
-        && line["msg"]["result"]["thread"]["id"] == SUBTRACT
-        && let Some(items) = line
-            .pointer_mut("/msg/result/thread/turns/0/items")
-            .and_then(Value::as_array_mut)
-    {
-        items.push(json!({
+    let call_notes = || {
+        json!({
             "type": "mcpToolCall",
             "id": "call-notes",
             "server": "codex_apps",
@@ -107,7 +102,23 @@ fn fixture(line: &mut Value) {
                 "connectorId": "connector_notes",
                 "title": "Notes"
             }
-        }));
+        })
+    };
+    if line["dir"] == "recv"
+        && line["msg"]["result"]["thread"]["id"] == SUBTRACT
+        && let Some(items) = line
+            .pointer_mut("/msg/result/thread/turns/0/items")
+            .and_then(Value::as_array_mut)
+    {
+        items.push(call_notes());
+    }
+    if line["dir"] == "recv"
+        && line["msg"]["id"] == 34
+        && let Some(items) = line
+            .pointer_mut("/msg/result/data/0/items")
+            .and_then(Value::as_array_mut)
+    {
+        items.push(call_notes());
     }
 }
 
@@ -238,7 +249,7 @@ fn explore_connected_apps_open_and_reuse_mcp_side_tabs() -> Result<()> {
 
     #[cfg(target_os = "macos")]
     {
-        fx.click(fx.at("home", "Add a subtract")?)?;
+        fx.keys("cmd-2")?;
         fx.wait_thread(SUBTRACT)?;
         fx.advance(Duration::ZERO)?;
         fx.wait("inline Notes widget resource read", |fx| {
@@ -263,14 +274,15 @@ fn explore_connected_apps_open_and_reuse_mcp_side_tabs() -> Result<()> {
         let Some(SidePanel::McpApp(linear_key)) = fx.read(|root, _| root.side_panel()) else {
             anyhow::bail!("Linear side tab missing");
         };
+        fx.wait("Linear resource read", |fx| {
+            resource_reads(fx).is_ok_and(|reads| reads.len() == 2)
+        })?;
+        fx.advance(Duration::ZERO)?;
         if let Some(directory) = std::env::var_os("CGX_EXPLORE_MCP_EVIDENCE") {
             std::fs::create_dir_all(&directory)?;
             fx.shot()?
                 .save(Path::new(&directory).join("linear-side-tab.png"))?;
         }
-        fx.wait("Linear resource read", |fx| {
-            resource_reads(fx).is_ok_and(|reads| reads.len() == 2)
-        })?;
         let reads = resource_reads(&mut fx)?;
         ensure!(
             reads[1]["params"]

@@ -1708,6 +1708,7 @@ impl Shell {
             .enumerate()
             .map(|(index, destination)| {
                 let id = SharedString::from(format!("explore-mcp-{index}"));
+                let debug_id = id.clone();
                 let focus = focus::handle(id.clone(), 0, window, cx);
                 let target = destination.clone();
                 let icon_color = t.info_solid;
@@ -1717,6 +1718,7 @@ impl Shell {
                 focus::ring(
                     div()
                         .id(id)
+                        .debug_selector(move || debug_id.to_string())
                         .px(px(8.))
                         .py(px(6.))
                         .rounded(px(12.))
