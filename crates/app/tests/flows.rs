@@ -141,7 +141,13 @@ const FLOWS: &[(&str, Flow)] = &[
         })
     }),
     ("background_terminal_tab", background_terminal_tab),
-    ("parity_terminal", || parity_flow("terminal", open_terminal)),
+    ("parity_terminal", || {
+        parity_flow("terminal", |fx| {
+            open_terminal(fx)?;
+            fx.click_id("toggle-summary")?;
+            Ok(())
+        })
+    }),
     ("appearance_theme_control", appearance_theme_control),
     ("settings_select_menu", settings_select_menu),
     ("settings_language_menu", settings_language_menu),
