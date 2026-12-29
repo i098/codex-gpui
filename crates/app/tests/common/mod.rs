@@ -1322,8 +1322,40 @@ impl SidebarSearchHost {
     }
 }
 
+fn statsig_bootstrap() -> Value {
+    static POLICY: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
+        let recording: Value =
+            serde_json::from_str(include_str!("../../../../refs/interactions/host.json"))
+                .expect("host recording");
+        let response = recording["exchanges"]
+            .as_array()
+            .expect("host exchanges")
+            .iter()
+            .find(|entry| entry["request"]["request"]["url"] == "/wham/statsig/bootstrap")
+            .expect("recorded feature gates");
+        let body = app::host::json_body(&response["response"]).expect("recorded bootstrap body");
+        let payload: Value = serde_json::from_str(
+            body["statsigPayload"]
+                .as_str()
+                .expect("recorded Statsig payload"),
+        )
+        .expect("Statsig JSON");
+        let gates: serde_json::Map<_, _> = ["4039078146", "3278809559", "2373428540"]
+            .into_iter()
+            .filter_map(|id| Some((id.to_owned(), payload["feature_gates"].get(id)?.clone())))
+            .collect();
+        let body = json!({"statsigPayload": json!({"feature_gates": gates}).to_string()});
+        json!({"status": 200, "body": body.to_string()})
+    });
+    POLICY.clone()
+}
+
 impl app::host::Host for SidebarSearchHost {
     fn fetch(&self, request: &app::host::Request) -> Result<Value> {
+        if matches!(request, app::host::Request::Http(http) if http["url"] == "/wham/statsig/bootstrap")
+        {
+            return Ok(statsig_bootstrap());
+        }
         ensure!(
             matches!(request, app::host::Request::Http(http) if http["url"] == "/global/search"),
             "unrecorded sidebar host request: {request:?}"
@@ -1405,35 +1437,7 @@ impl app::host::Host for ActivityFixtureHost {
         }
         if matches!(request, app::host::Request::Http(http) if http["url"] == "/wham/statsig/bootstrap")
         {
-            static POLICY: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
-                let recording: Value =
-                    serde_json::from_str(include_str!("../../../../refs/interactions/host.json"))
-                        .expect("host recording");
-                let response = recording["exchanges"]
-                    .as_array()
-                    .expect("host exchanges")
-                    .iter()
-                    .find(|entry| entry["request"]["request"]["url"] == "/wham/statsig/bootstrap")
-                    .expect("recorded feature gates");
-                let body =
-                    app::host::json_body(&response["response"]).expect("recorded bootstrap body");
-                let payload: Value = serde_json::from_str(
-                    body["statsigPayload"]
-                        .as_str()
-                        .expect("recorded Statsig payload"),
-                )
-                .expect("Statsig JSON");
-                // Activity and the Import settings entry; every recorded settings capture shows Import.
-                let gates: serde_json::Map<_, _> = ["4039078146", "3278809559", "2373428540"]
-                    .into_iter()
-                    .filter_map(|id| {
-                        Some((id.to_owned(), payload["feature_gates"].get(id)?.clone()))
-                    })
-                    .collect();
-                let body = json!({"statsigPayload": json!({"feature_gates": gates}).to_string()});
-                json!({"status": 200, "body": body.to_string()})
-            });
-            return Ok(POLICY.clone());
+            return Ok(statsig_bootstrap());
         }
         self.0.fetch(request)
     }

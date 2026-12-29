@@ -5206,6 +5206,9 @@ impl Root {
                 self.search_cloud_threads(request.clone(), window, cx);
                 return true;
             }
+            CommandMenuEvent::RetrySpaceSearch(_) => {
+                return true;
+            }
             _ => {}
         }
         if let CommandMenuEvent::SearchFiles(query) = event {
@@ -5218,6 +5221,7 @@ impl Root {
             CommandMenuEvent::Dismiss
             | CommandMenuEvent::Search(_)
             | CommandMenuEvent::RetryCloudSearch(_)
+            | CommandMenuEvent::RetrySpaceSearch(_)
             | CommandMenuEvent::SearchFiles(_) => {}
             CommandMenuEvent::OpenUrl(url) => cx.open_url(url),
             CommandMenuEvent::OpenFile(path) => {
