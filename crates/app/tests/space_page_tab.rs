@@ -1,6 +1,6 @@
 use crate::common;
 
-use anyhow::{Context as _, Result, bail, ensure};
+use anyhow::{Context as _, Result, anyhow, bail, ensure};
 use app::host::{Host, Identity, Request};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use common::Fx;
@@ -87,7 +87,8 @@ impl Rooms {
                     .headers_mut()
                     .insert("sec-websocket-protocol", protocol);
                 Ok(response)
-            })?;
+            })
+            .map_err(|error| anyhow!("{error}"))?;
         let hello: Value = serde_json::from_str(socket.read()?.to_text()?)?;
         ensure!(hello["type"] == "sync_step_1", "{hello}");
         let (sender, frames) = mpsc::channel();
