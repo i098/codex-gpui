@@ -47,9 +47,6 @@ pub(super) fn actions(root: Div, cx: &mut Context<Root>) -> Div {
     .on_action(cx.listener(|this, _: &automations::NewTask, window, cx| {
         this.open_dialog(DialogKind::ScheduleTask, window, cx)
     }))
-    .on_action(cx.listener(|this, _: &automations::ManageTeams, window, cx| {
-        this.open_settings_section("Teams", window, cx);
-    }))
     .on_action(cx.listener(|this, _: &automations::RetryAutomations, _, cx| {
         this.automations = None;
         if let Some(sidebar) = &this.scheduled {

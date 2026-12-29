@@ -14,7 +14,11 @@ STUB_PORT=${STUB_PORT:-4750}
 D=$R/app
 "$D/stop.sh"
 rm -rf "$R/prof" "$D/mock.log" "$D/stub.log"
-mkdir -p "$R/prof/home" "$R/prof/codex-home" "$R/prof/userdata"
+mkdir -p "$R/prof/home/Library/Preferences" "$R/prof/codex-home" "$R/prof/userdata"
+defaults write "$R/prof/home/Library/Preferences/com.openai.codex.plist" SUEnableAutomaticChecks -bool false
+defaults write "$R/prof/home/Library/Preferences/com.openai.codex.plist" SUAutomaticallyUpdate -bool false
+defaults write "$R/prof/home/Library/Preferences/com.openai.codex.plist" SUScheduledCheckInterval -int 0
+defaults write "$R/prof/home/Library/Preferences/com.openai.codex.plist" SUFeedURL -string "http://127.0.0.1:1/disabled-appcast.xml"
 [ -f "$R/cert.pem" ] || openssl req -x509 -newkey rsa:2048 -nodes -keyout "$R/key.pem" -out "$R/cert.pem" -days 30 -subj /CN=127.0.0.1 2>/dev/null
 # The fixture threads ran in /tmp/cgx-mac/proj: a git repository whose working tree holds the subtract change.
 P=/tmp/cgx-mac/proj
@@ -34,7 +38,7 @@ sudo -n launchctl asuser "$(id -u)" sudo -n -u "$USER" env -i PATH=/usr/bin:/bin
   /opt/homebrew/bin/node "$D/mock/backend-stub.mjs" "$STUB_PORT" >"$D/stub.out" 2>&1 </dev/null &
 sleep 1
 sudo -n launchctl asuser "$(id -u)" sudo -n -u "$USER" env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin USER="$USER" LOGNAME="$USER" TZ=America/Los_Angeles TMPDIR=/tmp \
-  HOME="$R/prof/home" CODEX_HOME="$R/prof/codex-home" CODEX_ELECTRON_USER_DATA_PATH="$R/prof/userdata" CODEX_ELECTRON_START_IN_BACKGROUND=1 \
+  HOME="$R/prof/home" CFFIXED_USER_HOME="$R/prof/home" CODEX_HOME="$R/prof/codex-home" CODEX_ELECTRON_USER_DATA_PATH="$R/prof/userdata" CODEX_ELECTRON_START_IN_BACKGROUND=1 \
   CODEX_CLI_PATH="$D/codex" APP="$APP" STUB_PORT="$STUB_PORT" R1_THEME="$THEME" \
   "$APP/Contents/MacOS/ChatGPT" --remote-debugging-port="$PORT" --remote-debugging-address=127.0.0.1 \
   --user-data-dir="$R/prof/userdata" --force-device-scale-factor=2 --num-raster-threads=1 --disable-checker-imaging --disable-partial-raster \

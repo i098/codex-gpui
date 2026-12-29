@@ -34,6 +34,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // (menu items carry their shortcut on a second line).
 const byText = (t, sel = "button,a,[role=button],[role=menuitem],[role=menuitemradio],[role=option],[role=tab],[role=link]") =>
   `[...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => e.offsetParent !== null && ((e.getAttribute("aria-label") || "").trim() === ${JSON.stringify(t)} || e.innerText?.trim().split("\\n")[0].trim() === ${JSON.stringify(t)}))`;
+const visibleMenu = (text = "") =>
+  `[...document.querySelectorAll("[role=menu]")].some((m) => m.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && m.getBoundingClientRect().width > 0 && (${JSON.stringify(text)} === "" || m.innerText.includes(${JSON.stringify(text)})))`;
+async function focusMenuItem(d, labels) {
+  const wanted = JSON.stringify(labels);
+  const matches = `(() => {
+    const el = document.activeElement;
+    const text = ((el?.getAttribute?.("aria-label") || "") + "\\n" + (el?.innerText || "")).trim();
+    return ${wanted}.some((label) => text === label || text.startsWith(label + "\\n"));
+  })()`;
+  for (let i = 0; i < 6; i++) {
+    if (await d.evaluate(matches)) return;
+    await d.key("ArrowDown", "ArrowDown", 40);
+    await d.sleep(100);
+  }
+  throw new Error(`could not focus menu item: ${labels.join(", ")}`);
+}
 // The Files tree rows are 28 px tall: with the folder open under `All files` (files state), its files follow it.
 const TREE_ROW = { "notes.txt": 1, "other.txt": 2, "README.md": 3 };
 const TREE_FOLDER_Y = 315;
@@ -171,12 +187,12 @@ const STATES = {
     await d.evaluate(`document.execCommand("selectAll"), document.execCommand("delete")`);
     await d.type("Refactor src/math.py");
     await d.click(`[...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && b.innerText.trim().startsWith("GPT-6 Astra"))`, "model picker");
-    await d.waitFor(`document.querySelector("[role=menu]")`, "model menu");
+    await d.waitFor(visibleMenu(), "model menu");
   },
   // The sidebar's `Switch mode` dropdown (ChatGPT / Codex).
   "mode-menu": async (d) => {
     await d.click(`[...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && (b.getAttribute("aria-label") || "").startsWith("Switch mode"))`, "mode switch");
-    await d.waitFor(`document.querySelector("[role=menu]")`, "mode menu");
+    await d.waitFor(visibleMenu(), "mode menu");
   },
   diff: async (d) => {
     await STATES.thread(d);
@@ -202,7 +218,7 @@ const STATES = {
   },
   "profile-menu": async (d) => {
     await d.click(byText("Open profile menu"));
-    await d.waitFor(`[...document.querySelectorAll("[role=menu]")].some((m) => m.innerText.includes("Log out"))`, "profile menu");
+    await d.waitFor(visibleMenu("Log out"), "profile menu");
   },
   "chat-options": async (d) => {
     // The button shows (and takes its width) only while its section title is hovered.
@@ -210,21 +226,20 @@ const STATES = {
     await d.sleep(300);
     await d.click(byText("Chat sidebar options"));
     // 26.1029 says `Sort chats by`, 26.1120 `Sort by`; both end with `New section`.
-    await d.waitFor(`document.querySelector("[role=menu]")?.innerText.includes("New section")`, "chat options menu");
+    await d.waitFor(visibleMenu("New section"), "chat options menu");
   },
   // By keys: the pointer then rests on the titlebar without closing the submenu.
   "chat-options-organize": async (d) => {
     await STATES["chat-options"](d);
-    await d.key("ArrowDown", "ArrowDown", 40);
+    await focusMenuItem(d, ["Organize sidebar"]);
     await d.key("ArrowRight", "ArrowRight", 39);
-    await d.waitFor(`[...document.querySelectorAll("[role=menu]")].some((m) => m.innerText.includes("In one list"))`, "organize submenu");
+    await d.waitFor(visibleMenu("In one list"), "organize submenu");
   },
   "chat-options-sort": async (d) => {
     await STATES["chat-options"](d);
-    await d.key("ArrowDown", "ArrowDown", 40);
-    await d.key("ArrowDown", "ArrowDown", 40);
+    await focusMenuItem(d, ["Sort by", "Sort chats by"]);
     await d.key("ArrowRight", "ArrowRight", 39);
-    await d.waitFor(`[...document.querySelectorAll("[role=menu]")].some((m) => m.innerText.includes("Manual order"))`, "sort submenu");
+    await d.waitFor(visibleMenu("Manual order"), "sort submenu");
   },
   automations: async (d) => {
     await d.click(byText("Scheduled"));
@@ -252,7 +267,7 @@ const STATES = {
     // `Open options` comes once the default app for the file resolves, slowly on a loaded host.
     await d.waitFor(byText("Open options"), "Open options", 120000);
     await d.click(byText("Open options"));
-    await d.waitFor(`document.querySelector("[role=menu]")`, "Open menu");
+    await d.waitFor(visibleMenu(), "Open menu");
   },
   // `notes.txt` pinned by a click in its text, then `other.txt`, which `README.md` replaces.
   "files-tabs": async (d) => {
