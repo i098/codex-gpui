@@ -130,21 +130,6 @@ impl Host for Backend {
     }
 }
 
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|b| b.is_some())
-}
-
 fn posts(backend: &Backend) -> Vec<(String, Value)> {
     backend
         .log
@@ -183,30 +168,30 @@ fn invite_resend_and_cancel() -> Result<()> {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
     // The first load fails, as the original shows without a reachable backend.
-    fx.wait("load error", |fx| visible(fx, "parental-controls-retry"))?;
+    fx.wait("load error", |fx| fx.visible_id("parental-controls-retry"))?;
     shot(&mut fx, "error")?;
-    click(&mut fx, "parental-controls-retry")?;
+    fx.click_id("parental-controls-retry")?;
     fx.wait("Add family member", |fx| {
-        visible(fx, "parental-controls-add")
+        fx.visible_id("parental-controls-add")
     })?;
     shot(&mut fx, "empty")?;
 
-    click(&mut fx, "parental-controls-add")?;
-    fx.wait("form", |fx| visible(fx, "parental-controls-identifier"))?;
+    fx.click_id("parental-controls-add")?;
+    fx.wait("form", |fx| fx.visible_id("parental-controls-identifier"))?;
     // Send stays inert until a role and an identifier are chosen.
-    click(&mut fx, "parental-controls-send")?;
+    fx.click_id("parental-controls-send")?;
     ensure!(posts(&backend).is_empty(), "sent an empty form");
-    click(&mut fx, "parental-controls-role-teen")?;
-    click(&mut fx, "parental-controls-identifier")?;
+    fx.click_id("parental-controls-role-teen")?;
+    fx.click_id("parental-controls-identifier")?;
     fx.type_text("not-an-email")?;
-    click(&mut fx, "parental-controls-send")?;
+    fx.click_id("parental-controls-send")?;
     ensure!(posts(&backend).is_empty(), "sent an invalid email");
     fx.keys(&["backspace"; 12].join(" "))?;
     fx.type_text("kid@example.com")?;
     shot(&mut fx, "form")?;
-    click(&mut fx, "parental-controls-send")?;
+    fx.click_id("parental-controls-send")?;
     fx.wait("invited member", |fx| {
-        visible(fx, "parental-controls-member-1")
+        fx.visible_id("parental-controls-member-1")
     })?;
     ensure!(
         posts(&backend)
@@ -223,10 +208,10 @@ fn invite_resend_and_cancel() -> Result<()> {
     shot(&mut fx, "members")?;
 
     // Accepted members sort first, so the invite is the second row.
-    click(&mut fx, "parental-controls-member-1")?;
-    fx.wait("detail", |fx| visible(fx, "parental-controls-resend"))?;
+    fx.click_id("parental-controls-member-1")?;
+    fx.wait("detail", |fx| fx.visible_id("parental-controls-resend"))?;
     shot(&mut fx, "invited")?;
-    click(&mut fx, "parental-controls-resend")?;
+    fx.click_id("parental-controls-resend")?;
     fx.keys("tab enter")?;
     fx.wait("resend", |_| posts(&backend).len() == 3)?;
     ensure!(
@@ -238,10 +223,10 @@ fn invite_resend_and_cancel() -> Result<()> {
     );
 
     fx.wait("resent", |fx| {
-        visible(fx, "parental-controls-cancel-invite")
+        fx.visible_id("parental-controls-cancel-invite")
     })?;
-    click(&mut fx, "parental-controls-cancel-invite")?;
-    fx.wait("cancelled", |fx| visible(fx, "parental-controls-add"))?;
+    fx.click_id("parental-controls-cancel-invite")?;
+    fx.wait("cancelled", |fx| fx.visible_id("parental-controls-add"))?;
     ensure!(
         posts(&backend).last()
             == Some(&(
@@ -249,7 +234,7 @@ fn invite_resend_and_cancel() -> Result<()> {
                 json!({"email": "kid@example.com"})
             ))
     );
-    ensure!(!visible(&mut fx, "parental-controls-member-1"));
+    ensure!(!fx.visible_id("parental-controls-member-1"));
     shot(&mut fx, "cancelled")?;
     Ok(())
 }
@@ -272,14 +257,14 @@ fn revoked_invite_is_dismissed() -> Result<()> {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
     fx.wait("pending invite", |fx| {
-        visible(fx, "parental-controls-open-invite")
+        fx.visible_id("parental-controls-open-invite")
     })?;
     shot(&mut fx, "pending-invite")?;
-    click(&mut fx, "parental-controls-open-invite")?;
+    fx.click_id("parental-controls-open-invite")?;
     // Enter accepts: Accept, not Decline, holds the focus.
     fx.keys("enter")?;
     fx.wait("invite card gone", |fx| {
-        !visible(fx, "parental-controls-open-invite") && visible(fx, "parental-controls-add")
+        !fx.visible_id("parental-controls-open-invite") && fx.visible_id("parental-controls-add")
     })?;
     ensure!(
         posts(&backend)
@@ -318,40 +303,40 @@ fn teen_schedule_editor_and_age_verification() -> Result<()> {
     fx.cx.update_window(fx.window, |_, window, cx| {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
-    fx.wait("members", |fx| visible(fx, "parental-controls-member-1"))?;
-    click(&mut fx, "parental-controls-member-1")?;
+    fx.wait("members", |fx| fx.visible_id("parental-controls-member-1"))?;
+    fx.click_id("parental-controls-member-1")?;
     fx.wait("time limits and age verification", |fx| {
-        visible(fx, "parental-controls-quiet-card")
-            && visible(fx, "parental-controls-study-card")
-            && visible(fx, "parental-controls-age-card")
-            && visible(fx, "parental-controls-age-status")
+        fx.visible_id("parental-controls-quiet-card")
+            && fx.visible_id("parental-controls-study-card")
+            && fx.visible_id("parental-controls-age-card")
+            && fx.visible_id("parental-controls-age-status")
     })?;
     shot(&mut fx, "teen-detail")?;
 
-    click(&mut fx, "parental-controls-quiet-edit")?;
+    fx.click_id("parental-controls-quiet-edit")?;
     fx.wait("quiet editor open", |fx| {
-        visible(fx, "parental-controls-quiet-editor")
+        fx.visible_id("parental-controls-quiet-editor")
     })?;
-    click(&mut fx, "parental-controls-quiet-day-5")?;
-    click(&mut fx, "parental-controls-quiet-start-inc")?;
+    fx.click_id("parental-controls-quiet-day-5")?;
+    fx.click_id("parental-controls-quiet-start-inc")?;
     shot(&mut fx, "teen-quiet-editor")?;
-    click(&mut fx, "parental-controls-quiet-save")?;
+    fx.click_id("parental-controls-quiet-save")?;
     fx.wait("schedule saved", |_| puts(&backend).len() == 1)?;
     let (url, body) = &puts(&backend)[0];
     ensure!(url == "/amphora/fam-1/members/user-teen/time_limits");
     ensure!(body["quiet_hours"]["days"][5] == json!(true));
     ensure!(body["quiet_hours"]["start_minute"] == json!(21 * 60 + 30));
     fx.wait("quiet editor closed", |fx| {
-        !visible(fx, "parental-controls-quiet-editor")
+        !fx.visible_id("parental-controls-quiet-editor")
     })?;
 
-    click(&mut fx, "parental-controls-study-edit")?;
+    fx.click_id("parental-controls-study-edit")?;
     fx.wait("study editor open", |fx| {
-        visible(fx, "parental-controls-study-editor")
+        fx.visible_id("parental-controls-study-editor")
     })?;
-    click(&mut fx, "parental-controls-study-cancel")?;
+    fx.click_id("parental-controls-study-cancel")?;
     fx.wait("study editor closed", |fx| {
-        !visible(fx, "parental-controls-study-editor")
+        !fx.visible_id("parental-controls-study-editor")
     })?;
     ensure!(puts(&backend).len() == 1);
     Ok(())

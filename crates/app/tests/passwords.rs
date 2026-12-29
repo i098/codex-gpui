@@ -108,21 +108,6 @@ impl Host for Backend {
     }
 }
 
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|b| b.is_some())
-}
-
 fn calls(backend: &Backend, method: &str, url: &str) -> Vec<Value> {
     let log = backend.log.lock().unwrap();
     log.iter()
@@ -148,13 +133,13 @@ fn connect_1password_and_manage_saved_passwords() -> Result<()> {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
     fx.wait("first page", |fx| {
-        visible(fx, "password-row-0") && visible(fx, "password-manager-set-up")
+        fx.visible_id("password-row-0") && fx.visible_id("password-manager-set-up")
     })?;
-    ensure!(!visible(&mut fx, "password-manager-disconnect"));
+    ensure!(!fx.visible_id("password-manager-disconnect"));
     shot(&mut fx, "main")?;
 
     // Set up: the enrollment carries the account user, then the page polls until connected.
-    click(&mut fx, "password-manager-set-up")?;
+    fx.click_id("password-manager-set-up")?;
     fx.keys("tab enter")?;
     fx.wait("enrolled", |_| {
         !calls(&backend, "POST", "/password-managers/1password/enrollment").is_empty()
@@ -164,31 +149,32 @@ fn connect_1password_and_manage_saved_passwords() -> Result<()> {
             == [json!({"expected_account_user_id": "user-1"})]
     );
     fx.wait("connecting", |fx| {
-        visible(fx, "password-manager-disconnect")
+        fx.visible_id("password-manager-disconnect")
     })?;
     fx.advance(std::time::Duration::from_millis(3200))?;
     fx.wait("connected", |fx| {
-        backend.manager.lock().unwrap().0 == "connected" && !visible(fx, "password-manager-set-up")
+        backend.manager.lock().unwrap().0 == "connected"
+            && !fx.visible_id("password-manager-set-up")
     })?;
     ensure!(calls(&backend, "GET", "/password-managers/1password").len() >= 3);
     shot(&mut fx, "connected")?;
 
     // Paging, then search over the loaded passwords.
-    click(&mut fx, "passwords-load-more")?;
+    fx.click_id("passwords-load-more")?;
     fx.wait("second page", |fx| {
-        visible(fx, "password-row-1") && !visible(fx, "passwords-load-more")
+        fx.visible_id("password-row-1") && !fx.visible_id("passwords-load-more")
     })?;
-    click(&mut fx, "passwords-search")?;
+    fx.click_id("passwords-search")?;
     fx.type_text("globex")?;
     fx.wait("filtered", |fx| {
-        visible(fx, "password-row-0") && !visible(fx, "password-row-1")
+        fx.visible_id("password-row-0") && !fx.visible_id("password-row-1")
     })?;
     shot(&mut fx, "search")?;
     fx.keys(&["backspace"; 6].join(" "))?;
-    fx.wait("unfiltered", |fx| visible(fx, "password-row-1"))?;
+    fx.wait("unfiltered", |fx| fx.visible_id("password-row-1"))?;
 
     // Details ▸ Delete password ▸ Delete.
-    click(&mut fx, "password-row-0")?;
+    fx.click_id("password-row-0")?;
     fx.advance(std::time::Duration::from_millis(50))?;
     shot(&mut fx, "details")?;
     fx.keys("tab enter")?;
@@ -196,25 +182,25 @@ fn connect_1password_and_manage_saved_passwords() -> Result<()> {
     fx.keys("tab enter")?;
     fx.wait("deleted p1", |fx| {
         !calls(&backend, "DELETE", "/saved-credentials/p1").is_empty()
-            && !visible(fx, "password-row-0")
-            && visible(fx, "passwords-load-more")
+            && !fx.visible_id("password-row-0")
+            && fx.visible_id("passwords-load-more")
     })?;
-    click(&mut fx, "passwords-load-more")?;
-    fx.wait("p2 again", |fx| visible(fx, "password-row-0"))?;
+    fx.click_id("passwords-load-more")?;
+    fx.wait("p2 again", |fx| fx.visible_id("password-row-0"))?;
 
     // The row's Remove button goes straight to the confirmation.
-    click(&mut fx, "password-remove-0")?;
+    fx.click_id("password-remove-0")?;
     fx.keys("tab enter")?;
     fx.wait("deleted p2", |fx| {
         !calls(&backend, "DELETE", "/saved-credentials/p2").is_empty()
-            && !visible(fx, "password-row-0")
+            && !fx.visible_id("password-row-0")
     })?;
     shot(&mut fx, "empty")?;
 
-    click(&mut fx, "password-manager-disconnect")?;
+    fx.click_id("password-manager-disconnect")?;
     fx.wait("disconnected", |fx| {
         !calls(&backend, "DELETE", "/password-managers/1password").is_empty()
-            && visible(fx, "password-manager-set-up")
+            && fx.visible_id("password-manager-set-up")
     })?;
     Ok(())
 }

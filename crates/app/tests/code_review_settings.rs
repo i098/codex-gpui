@@ -119,21 +119,6 @@ impl Host for Backend {
     }
 }
 
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|b| b.is_some())
-}
-
 fn shot(fx: &mut Fx, name: &str) -> Result<()> {
     fx.capture_evidence("CGX_CODE_REVIEW_EVIDENCE", name)
 }
@@ -149,11 +134,11 @@ fn personal_and_repository_review_settings() -> Result<()> {
     fx.cx.update_window(fx.window, |_, window, cx| {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
-    fx.wait("repository list", |fx| visible(fx, "code-review-repo-0"))
+    fx.wait("repository list", |fx| fx.visible_id("code-review-repo-0"))
         .with_context(|| format!("requests: {:?}", backend.log.lock().unwrap()))?;
     shot(&mut fx, "page")?;
 
-    click(&mut fx, "code-review-auto")?;
+    fx.click_id("code-review-auto")?;
     fx.wait("personal auto review saved", |_| {
         backend.prefs.lock().unwrap()["code_review_preference"] == "always"
     })?;
@@ -165,13 +150,13 @@ fn personal_and_repository_review_settings() -> Result<()> {
             ))
     );
 
-    click(&mut fx, "code-review-repo-0")?;
+    fx.click_id("code-review-repo-0")?;
     fx.wait("repository detail", |fx| {
-        visible(fx, "code-review-repo-auto")
+        fx.visible_id("code-review-repo-auto")
     })?;
     shot(&mut fx, "repository")?;
 
-    click(&mut fx, "code-review-repo-auto")?;
+    fx.click_id("code-review-repo-auto")?;
     fx.wait("repository auto review off", |_| {
         backend.repo.lock().unwrap()["global_review_preference"] == "never_review"
     })?;
@@ -190,8 +175,8 @@ fn personal_and_repository_review_settings() -> Result<()> {
     fx.advance(std::time::Duration::from_millis(300))?;
     shot(&mut fx, "repository-off")?;
 
-    click(&mut fx, "code-review-back")?;
-    fx.wait("back to the list", |fx| visible(fx, "code-review-repo-0"))?;
+    fx.click_id("code-review-back")?;
+    fx.wait("back to the list", |fx| fx.visible_id("code-review-repo-0"))?;
     let searches = backend
         .log
         .lock()

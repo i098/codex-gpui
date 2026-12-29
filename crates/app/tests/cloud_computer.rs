@@ -95,21 +95,6 @@ impl Host for Backend {
     }
 }
 
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|b| b.is_some())
-}
-
 fn shot(fx: &mut Fx, name: &str) -> Result<()> {
     fx.capture_evidence("CGX_CLOUD_COMPUTER_EVIDENCE", name)
 }
@@ -126,31 +111,31 @@ fn manage_cloud_browser_cookies_and_passkeys() -> Result<()> {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
     fx.wait("passkeys", |fx| {
-        visible(fx, "cloud-cookies-link") && visible(fx, "cloud-passkey-delete-0")
+        fx.visible_id("cloud-cookies-link") && fx.visible_id("cloud-passkey-delete-0")
     })?;
     shot(&mut fx, "main")?;
 
     // Passkey: Delete passkey ▸ Delete; the id is one encoded path segment.
-    click(&mut fx, "cloud-passkey-delete-0")?;
+    fx.click_id("cloud-passkey-delete-0")?;
     fx.keys("tab enter")?;
     fx.wait("passkey deleted", |fx| {
         backend.called("DELETE", "/flora/browser/passkeys/pk%2F1")
-            && !visible(fx, "cloud-passkey-delete-0")
+            && !fx.visible_id("cloud-passkey-delete-0")
     })?;
 
     // Cookies: two sites; example.com lists its hosts under the toggle.
-    click(&mut fx, "cloud-cookies-link")?;
+    fx.click_id("cloud-cookies-link")?;
     fx.wait("sites", |fx| {
-        visible(fx, "cloud-site-delete-1") && visible(fx, "cloud-site-hosts-0")
+        fx.visible_id("cloud-site-delete-1") && fx.visible_id("cloud-site-hosts-0")
     })?;
-    ensure!(!visible(&mut fx, "cloud-site-hosts-1"));
-    click(&mut fx, "cloud-site-hosts-0")?;
-    fx.wait("hosts", |fx| visible(fx, "cloud-host-delete-0-1"))?;
+    ensure!(!fx.visible_id("cloud-site-hosts-1"));
+    fx.click_id("cloud-site-hosts-0")?;
+    fx.wait("hosts", |fx| fx.visible_id("cloud-host-delete-0-1"))?;
     shot(&mut fx, "cookies")?;
 
     // A failed delete keeps the dialog open; the retry deletes only that host.
     *backend.fail_next_delete.lock().unwrap() = true;
-    click(&mut fx, "cloud-host-delete-0-1")?;
+    fx.click_id("cloud-host-delete-0-1")?;
     fx.keys("tab enter")?;
     let one_host = "/flora/browser/cookies/www.example.com?include_subdomains=false";
     fx.wait("failed", |_| backend.called("DELETE", one_host))?;
@@ -158,27 +143,27 @@ fn manage_cloud_browser_cookies_and_passkeys() -> Result<()> {
     shot(&mut fx, "delete-failed")?;
     fx.keys("enter")?;
     fx.wait("host deleted", |fx| {
-        backend.hosts.lock().unwrap().len() == 2 && !visible(fx, "cloud-site-hosts-0")
+        backend.hosts.lock().unwrap().len() == 2 && !fx.visible_id("cloud-site-hosts-0")
     })?;
 
     // The site row deletes the domain with its subdomains.
-    click(&mut fx, "cloud-site-delete-1")?;
+    fx.click_id("cloud-site-delete-1")?;
     fx.keys("tab enter")?;
     fx.wait("site deleted", |fx| {
         backend.called(
             "DELETE",
             "/flora/browser/cookies/acme.org?include_subdomains=true",
-        ) && !visible(fx, "cloud-site-delete-1")
+        ) && !fx.visible_id("cloud-site-delete-1")
     })?;
 
-    click(&mut fx, "cloud-cookies-clear-all")?;
+    fx.click_id("cloud-cookies-clear-all")?;
     fx.keys("tab enter")?;
     fx.wait("cleared", |fx| {
-        backend.called("DELETE", "/agent/browser_context") && !visible(fx, "cloud-site-delete-0")
+        backend.called("DELETE", "/agent/browser_context") && !fx.visible_id("cloud-site-delete-0")
     })?;
     shot(&mut fx, "empty")?;
 
-    click(&mut fx, "cloud-cookies-back")?;
-    fx.wait("main again", |fx| visible(fx, "cloud-cookies-link"))?;
+    fx.click_id("cloud-cookies-back")?;
+    fx.wait("main again", |fx| fx.visible_id("cloud-cookies-link"))?;
     Ok(())
 }

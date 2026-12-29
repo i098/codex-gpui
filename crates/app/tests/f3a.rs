@@ -29,7 +29,7 @@ use std::{fs, path::Path, thread};
 use ui::toast::Toast;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-const CWD: &str = "/tmp/cgx-mac/proj";
+use common::CWD;
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 type Pt = (f32, f32);

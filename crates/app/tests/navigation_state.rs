@@ -112,20 +112,13 @@ fn stored_pins_and_seen_state_drive_the_marker_across_accounts() -> Result<()> {
         }),
     });
     let mut script = common::script(None, catalog)?;
-    let account = script
-        .iter()
-        .find(|line| line["msg"]["result"]["account"].is_object())
-        .context("recorded account")?["msg"]["result"]
-        .clone();
     let mcp = script
         .iter()
         .find(|line| line["msg"]["result"]["data"][0]["name"] == "notes")
         .context("recorded MCP catalog")?["msg"]["result"]
         .clone();
-    for _ in 0..8 {
-        script.extend(common::exchange("account/read", account.clone()));
-        script.extend(common::exchange("mcpServerStatus/list", mcp.clone()));
-    }
+    common::extend_default_account_reads(&mut script, 8);
+    common::extend_exchange(&mut script, "mcpServerStatus/list", mcp, 8);
     let mut fx = Fx::scripted(script)?;
     fx.root
         .update(&mut fx.cx, |root, cx| root.set_host(host.clone(), cx));

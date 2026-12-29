@@ -61,7 +61,7 @@ fn capture_live_terminal() -> Result<()> {
                 "local-projects": {"terminal-sources": {
                     "id":"terminal-sources", "name":"Terminal sources",
                     "createdAt":1792083600000_i64, "updatedAt":1792083600000_i64,
-                    "rootPaths":["/private/tmp/cgx-mac/proj","/var/tmp"]
+                    "rootPaths":[common::CANONICAL_CWD,"/var/tmp"]
                 }},
                 "thread-project-assignments": {SUBTRACT: {"projectKind":"local","projectId":"terminal-sources"}},
                 "electron-persisted-atom-state": {"sidebar-project-expanded-v1-codex:terminal-sources": false}
@@ -127,8 +127,8 @@ fn capture_live_terminal() -> Result<()> {
         wait_prompt(&mut fx)?;
         panel.update(&mut fx.cx, |panel, cx| {
             panel.set_workspace(
-                "/private/tmp/cgx-mac/proj".into(),
-                vec!["/private/tmp/cgx-mac/proj".into()],
+                common::CANONICAL_CWD.into(),
+                vec![common::CANONICAL_CWD.into()],
                 cx,
             )
         });

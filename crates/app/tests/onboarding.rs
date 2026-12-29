@@ -21,21 +21,6 @@ fn shot(fx: &mut Fx, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn click(fx: &mut Fx, id: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, id)?
-        .with_context(|| format!("{id} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((center.x.into(), center.y.into()))
-}
-
-fn visible(fx: &mut Fx, id: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, id)
-        .is_ok_and(|bounds| bounds.is_some())
-}
-
 struct OnboardingHost {
     context: Value,
     statsig: Option<Value>,
@@ -119,25 +104,25 @@ fn onboarding_keeps_failed_saves_and_cancelled_skips_on_the_page() -> Result<()>
     });
     let mut fx = open_setup("/welcome", host.clone())?;
     shot(&mut fx, "onboarding-role")?;
-    click(&mut fx, "onboarding-continue")?;
-    if visible(&mut fx, "onboarding-not-now") {
-        click(&mut fx, "onboarding-not-now")?;
+    fx.click_id("onboarding-continue")?;
+    if fx.visible_id("onboarding-not-now") {
+        fx.click_id("onboarding-not-now")?;
     }
     fx.wait("the first starter task or capabilities", |fx| {
-        visible(fx, "onboarding-task-0") || visible(fx, "onboarding-capabilities-continue")
+        fx.visible_id("onboarding-task-0") || fx.visible_id("onboarding-capabilities-continue")
     })?;
-    if visible(&mut fx, "onboarding-task-0") {
-        click(&mut fx, "onboarding-task-0")?;
+    if fx.visible_id("onboarding-task-0") {
+        fx.click_id("onboarding-task-0")?;
     }
     fx.wait("capabilities", |fx| {
-        visible(fx, "onboarding-capabilities-continue")
+        fx.visible_id("onboarding-capabilities-continue")
     })?;
     shot(&mut fx, "onboarding-capabilities")?;
-    ensure!(visible(&mut fx, "onboarding-computer-use"));
-    click(&mut fx, "onboarding-computer-history")?;
+    ensure!(fx.visible_id("onboarding-computer-use"));
+    fx.click_id("onboarding-computer-history")?;
     ensure!(fx.read(|root, cx| root.onboarding().unwrap().read(cx).confirming_skip()));
     fx.keys("escape")?;
-    click(&mut fx, "onboarding-capabilities-continue")?;
+    fx.click_id("onboarding-capabilities-continue")?;
     fx.wait("onboarding save error", |fx| {
         fx.read(|root, cx| {
             root.onboarding()
@@ -149,7 +134,7 @@ fn onboarding_keeps_failed_saves_and_cancelled_skips_on_the_page() -> Result<()>
     shot(&mut fx, "onboarding-save-error")?;
     drop(fx);
     let mut fx = open_setup("/onboarding", host.clone())?;
-    click(&mut fx, "onboarding-skip")?;
+    fx.click_id("onboarding-skip")?;
     ensure!(fx.read(|root, cx| root.onboarding().unwrap().read(cx).confirming_skip()));
     shot(&mut fx, "onboarding-skip-dialog")?;
     fx.keys("escape")?;
@@ -222,13 +207,13 @@ fn role_plugins_install_before_setup_finishes_and_manage_opens_the_category() ->
             root.open_deep_link(&Link::Onboarding, window, cx);
         });
     })?;
-    fx.wait("role step", |fx| visible(fx, "onboarding-continue"))?;
-    click(&mut fx, "onboarding-continue")?;
-    if visible(&mut fx, "onboarding-not-now") {
-        click(&mut fx, "onboarding-not-now")?;
+    fx.wait("role step", |fx| fx.visible_id("onboarding-continue"))?;
+    fx.click_id("onboarding-continue")?;
+    if fx.visible_id("onboarding-not-now") {
+        fx.click_id("onboarding-not-now")?;
     }
     fx.wait("starter tasks or capabilities", |fx| {
-        visible(fx, "onboarding-tasks-skip") || visible(fx, "onboarding-capabilities-continue")
+        fx.visible_id("onboarding-tasks-skip") || fx.visible_id("onboarding-capabilities-continue")
     })?;
     fx.wait("install request before setup finishes", |fx| {
         fx.sent().is_ok_and(|sent| {
@@ -242,12 +227,12 @@ fn role_plugins_install_before_setup_finishes_and_manage_opens_the_category() ->
             .iter()
             .any(|title| title == "Plugins installed")
     }));
-    let finish = if visible(&mut fx, "onboarding-tasks-skip") {
+    let finish = if fx.visible_id("onboarding-tasks-skip") {
         "onboarding-tasks-skip"
     } else {
         "onboarding-capabilities-continue"
     };
-    click(&mut fx, finish)?;
+    fx.click_id(finish)?;
     fx.wait("installed toast", |fx| {
         fx.read(|root, cx| {
             root.toasts(cx)
@@ -332,16 +317,7 @@ fn account_completion_is_checked_after_a_previous_local_completion() -> Result<(
         serde_json::from_str(include_str!("../../../refs/interactions/s034b.json"))?;
     let login = &recording["result"]["login"]["loginStart"];
     let mut lines = script(None, |_| {})?;
-    let account: Value = ui::fixture::response("readback.jsonl", "account/read", 0);
-    for line in &mut lines {
-        if line["dir"] == "send" && line["msg"]["method"] == "account/read" {
-            // Match both reads identically so startup consumes the signed-out response first.
-            line["msg"]["params"] = json!({});
-        }
-        if line["dir"] == "recv" && line["msg"]["result"].get("requiresOpenaiAuth").is_some() {
-            line["msg"]["result"] = json!({"account":null,"requiresOpenaiAuth":true});
-        }
-    }
+    common::set_initial_account_signed_out(&mut lines);
     lines.extend(exchange(
         "configRequirements/read",
         json!({"requirements":{"allowedLoginMethods":["api","chatgpt"]}}),
@@ -351,9 +327,7 @@ fn account_completion_is_checked_after_a_previous_local_completion() -> Result<(
         json!({"type":"chatgpt","loginId":login["loginId"],"authUrl":login["authUrl"]}),
     ));
     // Startup's usage and hotkey readers consume recorded reads before the sign-in reader.
-    for _ in 0..3 {
-        lines.extend(exchange("account/read", account.clone()));
-    }
+    common::extend_default_account_reads(&mut lines, 3);
     let mut settings = common::recorded_host_settings()?;
     settings.write("electron:onboarding-projectless-completed", json!(true))?;
     let mut fx = Fx::captured_with_host_settings("dark", (1280., 832.), lines, settings)?;
