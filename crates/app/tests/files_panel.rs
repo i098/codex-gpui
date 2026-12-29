@@ -100,13 +100,11 @@ fn files_tab_matches_the_original() -> Result<()> {
     fx.capture_evidence("CGX_FILES_SHOTS", "files-tabs")?;
     notes.push(fx.parity("files-tabs"));
 
-    // `Find in file…` for `the`, then the next match.
     let mut fx = thread()?;
     open(&mut fx, "notes.txt")?;
     fx.click((900., 300.))?;
     fx.keys("cmd-f")?;
     fx.type_text("the")?;
-    fx.keys("enter")?;
     fx.capture_evidence("CGX_FILES_SHOTS", "files-find")?;
     notes.push(fx.parity("files-find"));
     let failed = notes.iter().any(Result::is_err);

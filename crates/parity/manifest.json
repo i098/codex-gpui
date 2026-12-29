@@ -184,6 +184,10 @@
         "1280x832"
       ],
       "source_prefixes": [
+        "refs/files-find/",
+        "crates/ui/src/screens/diff.rs",
+        "crates/ui/src/diff.rs",
+        "crates/ui/src/diff/",
         "crates/ui/src/screens/sidebar.rs",
         "crates/ui/src/screens/sidebar/",
         "crates/ui/src/browser.rs",

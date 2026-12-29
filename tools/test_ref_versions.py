@@ -92,6 +92,16 @@ class RefVersionsGateTest(unittest.TestCase):
         self.assertEqual(summary["refs_dir"], "refs")
         self.assertEqual(summary["screens"], 29)
 
+    def test_files_find_shows_first_selected_match(self):
+        capture = REPO_ROOT / "refs/files-find/dark@1280x832"
+        controls = gate.load_json(capture.with_suffix(".controls.json"))
+        buttons = {c["label"] for c in controls if c["tag"] == "button"}
+        self.assertLessEqual({"notes.txt", "Add to chat", "Edit"}, buttons)
+        self.assertNotIn("Update available", buttons)
+        self.assertIn("Find in file", [c["label"] for c in controls if c["tag"] == "input"])
+        spec = gate.load_json(capture.with_suffix(".spec.json"))
+        self.assertLessEqual({"the", "1 / 5 results"}, {t["text"] for t in spec["texts"]})
+
     def test_rejects_patch_crop_asset_and_loader(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)

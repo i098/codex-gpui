@@ -1156,7 +1156,8 @@ impl DiffPanel {
                 shown: self.matches,
                 total: self.match_total,
                 scope: (!self.standalone).then(|| find_scope_buttons(query, true, cx.theme())),
-                top: px(-36.),
+                file: false,
+                opacity: 1.,
             },
             |this: &mut Self, cx| this.close_find(cx),
             |this: &mut Self, previous, cx| {
@@ -3018,6 +3019,7 @@ pub struct FileView {
     find_total: usize,
     find_active: usize,
     find_options: find::FindOptions,
+    find_overlays: find::FindOverlays,
     line_count: u32,
     syntax: Vec<Vec<syntax::Mark>>,
     blame: Vec<BlameLine>,
@@ -3068,6 +3070,7 @@ impl FileView {
             find_total: 0,
             find_active: 0,
             find_options: find::FindOptions::default(),
+            find_overlays: Default::default(),
             line_count: 0,
             syntax: Vec::new(),
             blame: Vec::new(),
@@ -3301,7 +3304,7 @@ impl FileView {
             .map_or(0, |text| controls::lines(text).count() as u32);
         if self.line_count == 0 {
             self.go_to_line = None;
-            self.find = None;
+            self.close_find(cx);
         }
         if let (Ok(_), Some(line)) = (&contents, self.line) {
             let top = line.saturating_sub(3) as f32 * FILE_LINE_HEIGHT;
@@ -3324,7 +3327,7 @@ impl FileView {
         let crumbs = self.crumbs.iter().enumerate().flat_map(|(i, crumb)| {
             let color = if i == last { t.text } else { t.text_secondary };
             (i > 0)
-                .then(|| icon("thread-chevron-right", 14., t.text_tertiary).into_any_element())
+                .then(|| text("/", 13., 130. / 7., 430., t.text_tertiary).into_any_element())
                 .into_iter()
                 .chain(std::iter::once(
                     text(
@@ -3538,6 +3541,7 @@ impl FileView {
         &self,
         t: &Theme,
         blame: Option<String>,
+        anchor: &mut Option<find::MatchAnchor>,
         cx: &Context<Self>,
     ) -> gpui::AnyElement {
         if let Some(edit) = &self.edit {
@@ -3619,6 +3623,7 @@ impl FileView {
                 .into_any_element(),
             Some(Ok(contents)) => {
                 let lines: Vec<_> = controls::lines(contents).collect();
+                let selected = self.find_matches.get(self.find_active);
                 let gutter = px(CH * (lines.len().to_string().len().max(1) + 3) as f32 + 2.);
                 let foreground = rgb(if t.appearance == Appearance::Dark {
                     0xfcfcfc
@@ -3634,6 +3639,9 @@ impl FileView {
                 div()
                     .id("file-lines")
                     .debug_selector(|| "file-lines".into())
+                    .when(self.find.is_some(), |d| {
+                        d.border_t_1().border_color(t.border)
+                    })
                     .flex_1()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
@@ -3647,7 +3655,8 @@ impl FileView {
                     .pr(px(16.))
                     .children(lines.into_iter().enumerate().map(|(i, line)| {
                         let number = i as u32 + 1;
-                        let active = Some(number) == self.line;
+                        let found = selected.is_some_and(|(line, _)| *line == i);
+                        let active = selected.is_none() && Some(number) == self.line;
                         let bg = if active { cited } else { t.surface };
                         let text: SharedString = line.to_owned().into();
                         let content = StyledText::new(text).with_highlights(combine_highlights(
@@ -3658,6 +3667,9 @@ impl FileView {
                                 .map(|(range, token)| (range.clone(), token.style(t))),
                             self.find_highlights(i),
                         ));
+                        if let Some((_, range)) = selected.filter(|(line, _)| *line == i) {
+                            *anchor = Some((content.layout().clone(), range.clone()));
+                        }
                         div()
                             .id(i)
                             .h(px(FILE_LINE_HEIGHT))
@@ -3668,6 +3680,9 @@ impl FileView {
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                                    if view.find.is_some() {
+                                        view.close_find(cx);
+                                    }
                                     view.line = Some(number);
                                     if event.click_count == 2 && view.editable {
                                         view.edit_at(number, window, cx);
@@ -3686,6 +3701,7 @@ impl FileView {
                                     .items_center()
                                     .pr(px(CH + 2.))
                                     .text_color(line_number)
+                                    .when(found, |d| d.text_color(t.info_solid))
                                     .child(number.to_string()),
                             )
                             .child(
@@ -3717,12 +3733,13 @@ impl Render for FileView {
         let focus = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
         let blame = self.active_blame(cx);
         self.request_media(window, cx);
+        let mut anchor = None;
         let body = if self.path.is_empty() {
             browser_empty(&t)
         } else {
             match self.media_view(window, cx) {
                 Some(media) => media,
-                None => self.file_content(&t, blame, cx),
+                None => self.file_content(&t, blame, &mut anchor, cx),
             }
         };
         div()
@@ -3761,7 +3778,7 @@ impl Render for FileView {
                 }
                 this.line_key(event, window, cx);
                 if this.go_to_line.is_some() {
-                    this.find = None;
+                    this.close_find(cx);
                     this.show_source = true;
                 }
             }))
@@ -3821,7 +3838,7 @@ impl Render for FileView {
                     .child(self.header(&t, panel_clamped(window, cx), window, cx)),
             )
             .when(self.go_to_line.is_some(), |d| d.child(self.line_bar(cx)))
-            .when(self.find.is_some(), |d| d.child(self.file_find_bar(cx)))
+            .children(self.find_overlays(anchor, window, cx))
             .children(self.open_menu.as_ref().map(|menu| {
                 menu.overlay(
                     "file-open-menu",
@@ -3836,8 +3853,6 @@ impl Render for FileView {
     }
 }
 
-/// The `Open file` tab's body (`review.fileSource.browser.heading`), as `refs/files-find`
-/// lays it out: a 32 px secondary icon, 12 px above the title, 8 px above the subtitle.
 fn browser_empty(t: &Theme) -> gpui::AnyElement {
     div()
         .id("file-browser-empty")

@@ -10,6 +10,12 @@ use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, 
 use std::{fs, path::Path, time::Duration};
 use ui::screens::diff::panel::{CloseSideTab, OpenFile};
 
+const SAVE: &str = if cfg!(target_os = "macos") {
+    "cmd-s"
+} else {
+    "ctrl-s"
+};
+
 #[test]
 fn proxy() {
     proxy_child();
@@ -93,11 +99,7 @@ fn files_tab_saves_edits_and_asks_before_discarding() -> Result<()> {
     fx.type_text("X")?;
     ensure!(unsaved(&fx), "typing did not edit the file");
     fx.capture_evidence("CGX_FILE_EDITOR_SHOTS", "2-editing")?;
-    fx.keys(if cfg!(target_os = "macos") {
-        "cmd-s"
-    } else {
-        "ctrl-s"
-    })?;
+    fx.keys(SAVE)?;
     fx.wait("saved", |fx| {
         fs::read_to_string(&path).is_ok_and(|text| text == "one\nXtwo\n") && !unsaved(fx)
     })?;
@@ -132,5 +134,73 @@ fn files_tab_saves_edits_and_asks_before_discarding() -> Result<()> {
         "discard kept the tab"
     );
     ensure!(fs::read_to_string(&path)? == "agent\n");
+    Ok(())
+}
+
+#[test]
+fn find_actions_use_the_current_match_without_sending_or_editing_other_text() -> Result<()> {
+    let dir = Path::new(CWD).join("cgx-file-find");
+    fs::create_dir_all(&dir)?;
+    let path = dir.join("notes.txt");
+    let original = "the first\r\ncafé THE then\r\n";
+    fs::write(&path, original)?;
+    let mut fx = Fx::open("dark", (1280., 832.), script(None, unprivate)?)?;
+    fx.click(fx.at("home", "Add a subtract")?)?;
+    fx.wait_thread(SUBTRACT)?;
+    fx.focus_composer()?;
+    fx.type_text("draft")?;
+    fx.action(Box::new(OpenFile {
+        path: "cgx-file-find/notes.txt".into(),
+        line: None,
+    }))?;
+    fx.wait("file contents", |fx| {
+        fx.read(|r, cx| {
+            r.file_view()
+                .is_some_and(|f| matches!(f.read(cx).contents, Some(Ok(_))))
+        })
+    })?;
+    let search = |fx: &mut Fx| -> Result<()> {
+        fx.click_id("file-lines")?;
+        fx.action(Box::new(app::FindInThread))?;
+        fx.type_text("the")?;
+        fx.advance(Duration::from_millis(200))
+    };
+    search(&mut fx)?;
+    let first = fx
+        .cx
+        .debug_bounds(fx.window, "file-selection-add")?
+        .context("no first match")?;
+    fx.keys("enter")?;
+    let next = fx
+        .cx
+        .debug_bounds(fx.window, "file-selection-add")?
+        .context("no second match")?;
+    ensure!(next.top() > first.top(), "toolbar did not follow the match");
+    fx.click_id("file-selection-add")?;
+    ensure!(fx.composer_focused()?);
+    assert_eq!(fx.composer_text()?, "draft THE");
+    assert_eq!(fs::read_to_string(&path)?, original);
+    fx.advance(Duration::from_millis(200))?;
+    ensure!(
+        fx.cx
+            .debug_bounds(fx.window, "file-selection-add")?
+            .is_none()
+    );
+    search(&mut fx)?;
+    fx.type_text("x")?;
+    fx.advance(Duration::from_millis(200))?;
+    ensure!(
+        fx.cx
+            .debug_bounds(fx.window, "file-selection-edit")?
+            .is_none()
+    );
+    fx.keys("backspace shift-enter")?;
+    fx.advance(Duration::from_millis(200))?;
+    fx.click_id("file-selection-edit")?;
+    fx.type_text("X")?;
+    ensure!(unsaved(&fx));
+    fx.keys(SAVE)?;
+    fx.wait("save selected replacement", |fx| !unsaved(fx))?;
+    assert_eq!(fs::read_to_string(path)?, "the first\r\ncafé THE Xn\r\n");
     Ok(())
 }

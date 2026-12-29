@@ -702,7 +702,7 @@ mod tests {
                 .iter()
                 .map(|s| s.name.as_str())
                 .collect::<Vec<_>>(),
-            vec!["diff", "diff-menu"]
+            vec!["diff", "diff-menu", "files-find"]
         );
 
         let affected_all = m.changed_screens_from_paths(&changed);
