@@ -38,6 +38,14 @@ pub struct DecorationRun {
     pub strikethrough: Option<StrikethroughStyle>,
 }
 
+impl DecorationRun {
+    fn shares_inline_item_with(&self, next: &Self) -> bool {
+        self.color == next.color
+            && self.underline == next.underline
+            && self.strikethrough == next.strikethrough
+    }
+}
+
 /// A line of text that has been shaped and decorated.
 #[derive(Clone, Default, Debug, Deref, DerefMut)]
 pub struct ShapedLine {
@@ -584,6 +592,13 @@ fn paint_line(
         // blob's origin to every glyph offset: summing deltas instead drifts by f32 rounding
         // at large x and flips glyphs that sit on a 1/4 device px subpixel tie.
         let (mut row_x, mut row_start) = (glyph_origin.x, px(0.));
+        let unit = window.scale_factor() * 64.;
+        let first_position = layout
+            .runs
+            .iter()
+            .find_map(|run| run.glyphs.first())
+            .map_or(px(0.), |glyph| glyph.position.x);
+        let mut previous_run: Option<&DecorationRun> = None;
         let mut max_glyph_size = size(px(0.), px(0.));
         let mut first_glyph_x = origin.x;
         for (run_ix, run) in layout.runs.iter().enumerate() {
@@ -667,6 +682,16 @@ fn paint_line(
 
                     if let Some(style_run) = style_run {
                         let style_run_start = run_end;
+                        let run_start = glyph.position.x - first_position;
+                        let starts_inline_item = previous_run
+                            .replace(style_run)
+                            .is_none_or(|previous| !previous.shares_inline_item_with(style_run));
+                        if starts_inline_item && run_start > row_start {
+                            let advance = f32::from(run_start - row_start) * unit;
+                            row_x += px(advance.ceil() / unit);
+                            row_start = run_start;
+                            glyph_origin.x = row_x + first_position;
+                        }
                         if let Some((_, underline_style, underline_range)) = &mut current_underline
                         {
                             if style_run.underline.as_ref() != Some(underline_style) {
@@ -1060,7 +1085,7 @@ mod tests {
         AppContext as _, Context, FontId, GlyphId, IntoElement, Render, ShapedGlyph, ShapedRun,
         Styled, TestAppContext, TextRun, Underline, canvas, font, hsla,
     };
-    use std::rc::Rc;
+    use std::{cell::RefCell, rc::Rc};
 
     #[test]
     fn half_leading_floors_exact_device_pixels_at_fractional_scale() {
@@ -1410,6 +1435,112 @@ mod tests {
                 assert_underline_primitives_eq(&window.next_frame.scene.underlines, &original);
             }
         });
+    }
+
+    fn underlined_run_starts(
+        text: &'static str,
+        advance: f32,
+        runs: &'static [DecorationRun],
+        cx: &mut TestAppContext,
+    ) -> Vec<f32> {
+        const MAC_TIE_BIAS: f32 = 1. / 4096.;
+        let starts = Rc::new(RefCell::new(Vec::new()));
+        let painted = starts.clone();
+        let window = cx.add_window(|_, _| {
+            UnderlineHandlerTestView(Rc::new(move |window: &mut Window, cx: &mut App| {
+                let mut line = underline_test_line(text, runs, false, window);
+                let layout = Arc::get_mut(&mut line.layout).unwrap();
+                for glyph in layout.runs.iter_mut().flat_map(|run| &mut run.glyphs) {
+                    glyph.position.x = px(glyph.index as f32 * advance + MAC_TIE_BIAS);
+                }
+                painted.borrow_mut().clear();
+                line.paint_with_underline_handler(
+                    point(px(527.), px(236.)),
+                    px(21.),
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                    |_, origin, _, _, _| {
+                        let start = f32::from(origin.x) - 527. - MAC_TIE_BIAS;
+                        painted.borrow_mut().push(start);
+                    },
+                )
+                .unwrap();
+            }))
+        });
+        cx.simulate_window_scale_factor_change(window.into(), 2.);
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        starts.take()
+    }
+
+    const PLAIN_RUN: DecorationRun = DecorationRun {
+        len: 0,
+        color: black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+
+    const fn underline(wavy: bool) -> Option<UnderlineStyle> {
+        Some(UnderlineStyle {
+            thickness: px(1.),
+            color: None,
+            wavy,
+        })
+    }
+
+    #[gpui::test]
+    fn search_title_runs_start_on_the_reference_layout_units(cx: &mut TestAppContext) {
+        const MATH_ADVANCE: f32 = 4814. * 14. / 2048.;
+        const REFERENCE_MATH_WIDTH: f32 = 4213. / 128.;
+        const RUNS: &[DecorationRun] = &[
+            DecorationRun {
+                len: 4,
+                underline: underline(true),
+                ..PLAIN_RUN
+            },
+            DecorationRun {
+                len: 3,
+                underline: underline(false),
+                ..PLAIN_RUN
+            },
+        ];
+        assert_eq!(
+            underlined_run_starts("math.py", MATH_ADVANCE / 4., RUNS, cx),
+            [0., REFERENCE_MATH_WIDTH]
+        );
+    }
+
+    #[gpui::test]
+    fn find_highlights_keep_the_reference_text_positions(cx: &mut TestAppContext) {
+        const MENLO_ADVANCE: f32 = 1233. * 12. / 2048.;
+        const RUNS: &[DecorationRun] = &[
+            DecorationRun {
+                len: 3,
+                background_color: Some(crate::white()),
+                ..PLAIN_RUN
+            },
+            DecorationRun {
+                len: 21,
+                ..PLAIN_RUN
+            },
+            DecorationRun {
+                len: 12,
+                underline: underline(false),
+                ..PLAIN_RUN
+            },
+        ];
+        assert_eq!(
+            underlined_run_starts(
+                "the third line mentions the word the",
+                MENLO_ADVANCE,
+                RUNS,
+                cx
+            ),
+            [24. * MENLO_ADVANCE]
+        );
     }
 
     #[gpui::test]
