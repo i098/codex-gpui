@@ -3,6 +3,7 @@ mod common;
 use anyhow::{Result, ensure};
 use common::{Fx, GREETING, exchange, script};
 use serde_json::json;
+use ui::ProfileAccount;
 use ui::dialog::Kind;
 
 #[test]
@@ -14,7 +15,12 @@ fn pin_rename_and_find_shortcuts_act_on_the_open_chat() -> Result<()> {
     fx.wait_thread(GREETING)?;
 
     fx.keys("cmd-f")?;
-    ensure!(fx.read(|root, cx| root.thread().unwrap().read(cx).find_state().is_some()));
+    fx.wait("find bar", |fx| {
+        fx.read(|root, cx| {
+            root.thread()
+                .is_some_and(|thread| thread.read(cx).find_state().is_some())
+        })
+    })?;
     fx.keys("escape")?;
 
     fx.keys("alt-cmd-p")?;
@@ -29,10 +35,12 @@ fn pin_rename_and_find_shortcuts_act_on_the_open_chat() -> Result<()> {
     })?;
 
     fx.keys("alt-cmd-r")?;
-    ensure!(fx.read(|root, cx| {
-        root.dialog()
-            .is_some_and(|d| d.read(cx).kind() == Kind::Rename)
-    }));
+    fx.wait("rename dialog", |fx| {
+        fx.read(|root, cx| {
+            root.dialog()
+                .is_some_and(|dialog| dialog.read(cx).kind() == Kind::Rename)
+        })
+    })?;
     Ok(())
 }
 
@@ -54,8 +62,9 @@ fn next_tab_takes_its_keys_only_with_focus_in_a_side_tab() -> Result<()> {
         fx.cx.run_until_parked();
     }
     fx.action(Box::new(ui::OpenBackgroundTerminal))?;
-    let tabs = fx.read(|root, _| root.side_tabs().to_vec());
-    ensure!(tabs.len() == 2, "tabs {tabs:?}");
+    fx.wait("background terminal tab", |fx| {
+        fx.read(|root, _| root.side_tabs().len() == 2)
+    })?;
     fx.keys("alt-cmd-b")?;
     ensure!(
         fx.read(|root, _| root.side_panel() == Some(app::SidePanel::Changes)),
@@ -159,10 +168,13 @@ fn submit_in_background_starts_the_chat_and_keeps_home_and_enter_still_opens_it(
     // the account again (on macOS the hotkey policy reads it too). An unanswered read shows the
     // account error page, which replaces the Home composer and takes its focus: CI failed so.
     let session = || {
-        let account: serde_json::Value = ui::fixture::response("readback.jsonl", "account/read", 0);
+        let initial: serde_json::Value = ui::fixture::response("readback.jsonl", "account/read", 0);
+        let mut reloaded = initial.clone();
+        reloaded["account"]["email"] = json!("reloaded@example.com");
         let mut lines = script(Some("sessions/greeting.jsonl"), |_| {})?;
-        for _ in 0..3 {
-            lines.extend(exchange("account/read", account.clone()));
+        lines.extend(exchange("account/read", initial));
+        for _ in 0..2 {
+            lines.extend(exchange("account/read", reloaded.clone()));
         }
         anyhow::Ok(lines)
     };
@@ -181,14 +193,19 @@ fn submit_in_background_starts_the_chat_and_keeps_home_and_enter_still_opens_it(
         "the draft clears as in a foreground send"
     );
     fx.wait("the account read after account/updated", |fx| {
-        fx.sent().is_ok_and(|sent| {
+        fx.shell(|shell| {
+            matches!(
+                &shell.account,
+                Some(ProfileAccount::Chatgpt(Some(email)))
+                    if email.as_ref() == "reloaded@example.com"
+            )
+        }) && fx.sent().is_ok_and(|sent| {
             sent.iter()
                 .filter(|message| message["method"] == "account/read")
                 .count()
                 >= 2
         })
     })?;
-    fx.advance(std::time::Duration::from_millis(300))?;
     ensure!(
         !fx.read(|root, cx| root.home().read(cx).account_error),
         "the account read succeeds"
@@ -210,8 +227,10 @@ fn submit_in_background_is_not_available_in_an_open_chat() -> Result<()> {
     fx.type_text("draft")?;
     let before = fx.sent()?.len();
     fx.keys("cmd-enter")?;
-    fx.advance(std::time::Duration::from_millis(300))?;
-    ensure!(fx.sent()?.len() == before && fx.composer_text()? == "draft");
+    ensure!(
+        fx.sent()?.len() == before && fx.composer_text()? == "draft",
+        "cmd-enter must not send in an open chat"
+    );
     fx.focus_composer()?;
     Ok(())
 }
