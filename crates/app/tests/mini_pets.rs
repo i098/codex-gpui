@@ -37,7 +37,9 @@ fn choose_customize_and_hide() -> Result<()> {
     })?;
     shot(&mut fx, "customize")?;
     fx.keys("escape")?;
-    fx.wait("dialog closed", |fx| !fx.visible_id("pets-customize-dialog"))?;
+    fx.wait("dialog closed", |fx| {
+        !fx.visible_id("pets-customize-dialog")
+    })?;
 
     fx.click_id("pets-tile-none")?;
     fx.wait("preview hidden", |fx| !fx.visible_id("pets-customize"))?;

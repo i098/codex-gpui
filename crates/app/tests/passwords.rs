@@ -153,7 +153,8 @@ fn connect_1password_and_manage_saved_passwords() -> Result<()> {
     })?;
     fx.advance(std::time::Duration::from_millis(3200))?;
     fx.wait("connected", |fx| {
-        backend.manager.lock().unwrap().0 == "connected" && !fx.visible_id("password-manager-set-up")
+        backend.manager.lock().unwrap().0 == "connected"
+            && !fx.visible_id("password-manager-set-up")
     })?;
     ensure!(calls(&backend, "GET", "/password-managers/1password").len() >= 3);
     shot(&mut fx, "connected")?;

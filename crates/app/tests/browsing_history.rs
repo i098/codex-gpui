@@ -110,5 +110,7 @@ fn search_filter_remove_and_clear() -> Result<()> {
     ensure!(urls(&mut fx).is_empty(), "{:?}", urls(&mut fx));
     shot(&mut fx, "cleared")?;
     fx.click_id("browsing-history-back")?;
-    fx.wait("Browser page", |fx| fx.visible_id("browsing-history-manage"))
+    fx.wait("Browser page", |fx| {
+        fx.visible_id("browsing-history-manage")
+    })
 }
