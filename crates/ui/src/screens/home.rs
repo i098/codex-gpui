@@ -352,6 +352,7 @@ impl HomeMain {
                     px(2.),
                     cx,
                 )
+                .debug_selector(|| "home-beacon-start".into())
                 .role(gpui::Role::Button)
                 .aria_label(cta)
                 .h(px(28.))
@@ -379,6 +380,7 @@ impl HomeMain {
                     px(2.),
                     cx,
                 )
+                .debug_selector(|| "home-beacon-dismiss".into())
                 .role(gpui::Role::Button)
                 .aria_label(dismiss_label)
                 .size(px(28.))
