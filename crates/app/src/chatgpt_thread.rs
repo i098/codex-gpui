@@ -37,6 +37,7 @@ impl Root {
                 ..Default::default()
             },
         );
+        self.apply_default_workspace_layout(cx);
         self.show_thread(thread(&id, &s.text), window, cx);
         self.chatgpt_turn(id, s, cx);
     }

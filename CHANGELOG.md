@@ -23,6 +23,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - Settings follows Codex 26.1120: select your name above Account to open Profile. The App, Data & Privacy and Integrations groups follow Account. General has one flat list with a subtitle, and switches are black and white (#1638).
 
 ### Fixed
+- Make Settings ▸ Full view by default open side tabs in full view in new chats.
 - Keep Summary clicks off the thread buttons below, show the project and branch in Git chats, and align Changes paths, tabs and dark thread colors with Codex 26.1120 (#1639, #1640).
 - Sync annotation multi-select, site annotation API, and blocked-site settings to standalone browser windows when opened and when Settings or account state change.
 - Onboarding and the sidebar now read saved projects when the local Codex app-server does not support `project/list`.

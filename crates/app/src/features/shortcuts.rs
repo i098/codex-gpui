@@ -833,6 +833,7 @@ impl Root {
                 }
                 // `composer.submitInBackground`: the chat starts and shows in Recents; Home stays.
                 if !s.background {
+                    this.apply_default_workspace_layout(cx);
                     this.show_thread(thread, window, cx);
                 }
             })?;
