@@ -1003,7 +1003,7 @@ impl Composer {
             32.
         };
         let slot = div().absolute().bottom(px(gap)).flex();
-        let wrap = |slot: Div, w: f32| {
+        let wrap = |slot: Div, w: f32, menu: gpui::Stateful<Div>| {
             slot.child(
                 div()
                     .flex_none()
@@ -1015,8 +1015,8 @@ impl Composer {
             )
         };
         deferred(match anchor {
-            MenuAnchor::Center(w) => wrap(slot.left_0().right_0().justify_center(), w),
-            MenuAnchor::Right(w) => wrap(slot.right_0().justify_end(), w),
+            MenuAnchor::Center(w) => wrap(slot.left_0().right_0().justify_center(), w, menu),
+            MenuAnchor::Right(w) => wrap(slot.right_0().justify_end(), w, menu),
             MenuAnchor::Left => slot.left_0().child(menu.snap_origin()),
         })
         .with_priority(1)
