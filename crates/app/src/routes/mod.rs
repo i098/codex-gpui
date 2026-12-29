@@ -239,7 +239,7 @@ impl Root {
         self.security_cloud_page = None;
         let open_space = self
             .page
-            .take()
+            .clone()
             .filter(|_| on_space && self.space_page.is_some());
         if open_space.is_none() {
             self.space_page = None;
