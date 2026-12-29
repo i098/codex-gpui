@@ -338,10 +338,22 @@ fn a_page_from_the_space_list_fills_the_window_until_the_full_view_button() -> R
     let (mut fx, _host) = open_from_list(&rooms)?;
     ensure!(layout(&fx) == WorkspaceLayout::Full);
     ensure!(!fx.visible_id("page-page_plan"));
+    let (forward, tab) = (
+        fx.require_bounds_id("forward")?,
+        fx.require_bounds_id("side-tab-0")?,
+    );
+    ensure!(
+        tab.left() >= forward.right(),
+        "the tab {tab:?} covers the Forward button {forward:?}"
+    );
 
     fx.click_id("workspace-full-view")?;
     ensure!(layout(&fx) == WorkspaceLayout::Split);
     ensure!(fx.visible_id("page-page_plan"));
+    ensure!(
+        fx.read(|root, cx| root.space_page().unwrap().read(cx).hovered.is_none()),
+        "the Page row still counts as hovered after the pointer left it"
+    );
     let page = open_page(&fx).context("the Page beside the list")?;
 
     fx.click_id("page-page_plan")?;

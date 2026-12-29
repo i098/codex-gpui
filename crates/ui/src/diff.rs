@@ -2651,7 +2651,7 @@ impl Render for SplitScreen {
         };
         // Over the leading titlebar controls the strip starts where the header would.
         let left = left.map(|left| {
-            if content_left {
+            if content_left || self.layout == WorkspaceLayout::Full {
                 left.max(header_left)
             } else {
                 left

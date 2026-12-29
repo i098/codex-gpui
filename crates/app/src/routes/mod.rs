@@ -377,13 +377,11 @@ impl Root {
         self.split =
             if let (Some(shell), Some(space)) = (self.page.clone(), self.space_page.clone()) {
                 let panel = self.side_tabs_view(None, cx);
-                Some(with_side_tabs(
-                    shell,
-                    space,
-                    panel,
-                    self.workspace_layout(),
-                    cx,
-                ))
+                let layout = self.workspace_layout();
+                if layout == WorkspaceLayout::Full {
+                    space.update(cx, |space, _| space.hovered = None);
+                }
+                Some(with_side_tabs(shell, space, panel, layout, cx))
             } else {
                 view.map(|view| {
                     let panel = self.side_tabs_view(Some(&view), cx);
