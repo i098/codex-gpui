@@ -97,13 +97,16 @@ fn streamed_glyphs_follow_original_without_restarting_older_text() -> Result<()>
     let mut older = Vec::new();
     for step in recording["steps"].as_array().unwrap() {
         let before = frame(&mut fx)?;
+        let started = fx.cx.update(|cx| cx.background_executor().now());
         append(&mut fx, step["delta"].as_str().unwrap());
         let mut frames = Vec::new();
+        let mut elapsed = Vec::new();
         let mut previous = 0;
         for sample in step["samples"].as_array().unwrap() {
             let ms = sample["ms"].as_u64().unwrap();
             fx.cx.advance_clock(Duration::from_millis(ms - previous));
             frames.push(frame(&mut fx)?);
+            elapsed.push(fx.cx.update(|cx| cx.background_executor().now()) - started);
             previous = ms;
         }
         let end = frames.last().unwrap();
@@ -112,12 +115,18 @@ fn streamed_glyphs_follow_original_without_restarting_older_text() -> Result<()>
             mask.len() > 10,
             "the streamed glyphs must paint in the transcript"
         );
-        for (sample, frame) in step["samples"].as_array().unwrap().iter().zip(&frames) {
+        for ((sample, frame), dt) in step["samples"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(&frames)
+            .zip(&elapsed)
+        {
             let actual = alpha(&before, end, frame, &mask);
             let expected = sample["alpha"].as_f64().unwrap();
             assert!(
                 (actual - expected).abs() < 0.015,
-                "at {} ms: alpha {actual} != {expected}",
+                "at {} ms (dt={dt:?}): alpha {actual} != {expected}",
                 sample["ms"]
             );
             for &p in &older {

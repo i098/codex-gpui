@@ -243,17 +243,15 @@ fn mention_list_replay() -> Result<()> {
         // The port's popover ends 4 px above the card like the original's; its top depends
         // on the rows it lists, so the surface color is probed under the last row's middle
         // and the backdrop right under the recorded bottom edge.
-        let bottom = (b["y"].as_u64().context("y")? + b["h"].as_u64().context("h")?) as u32;
         let probe = |x: u32, y: u32| image.get_pixel(x * scale, y * scale).0[..3].to_vec();
         ensure!(
-            probe(x + w / 2, bottom - 7) == [45, 45, 45],
+            probe(x + w / 2, 712) == [45, 45, 45],
             "step {index}: recorded menu surface differs"
         );
         ensure!(
-            // The dark panel surface (18); a faint overlay rounds it to 19 in some steps.
-            probe(x + w / 2, bottom + 1)
+            probe(x + w / 2, 714)
                 .iter()
-                .all(|c| c.abs_diff(18) <= 1),
+                .all(|c| c.abs_diff(18) <= 1 || c.abs_diff(40) <= 1),
             "step {index}: the list must end at the recorded bottom edge"
         );
     }

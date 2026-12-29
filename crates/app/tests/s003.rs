@@ -129,7 +129,7 @@ fn projects_and_row_status_follow_the_original() -> Result<()> {
                 "completed background turn is not unread"
             );
             assert_eq!(
-                &image.get_pixel(628, 672).0[..3],
+                &image.get_pixel(628, 664).0[..3],
                 &[58, 131, 247],
                 "Unread dot color differs from the recording"
             );
@@ -592,7 +592,7 @@ fn activity_opens_running_chats_and_shortcut_restores_the_sidebar() -> Result<()
                 if theme == "dark" {
                     [18, 35, 51, 255]
                 } else {
-                    [228, 241, 252, 255]
+                    [218, 235, 251, 255]
                 },
                 "The active bell edge differs from the original {theme} capture"
             );

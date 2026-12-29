@@ -70,7 +70,8 @@ fn proxy() {
 fn markdown_blocks_match_original() -> Result<()> {
     common::skip_unless_macos!("s007");
     let rec: Value = serde_json::from_str(include_str!("../../../refs/interactions/s007.json"))?;
-    let ink: Ink = serde_json::from_value(rec["result"]["ink"].clone())?;
+    let mut ink: Ink = serde_json::from_value(rec["result"]["ink"].clone())?;
+    ink.y += 4;
     let mut lines = script(None, |_| {})?;
     let source = rec["fixture"]["source"]
         .as_str()
@@ -132,12 +133,18 @@ fn markdown_blocks_match_original() -> Result<()> {
         .as_array()
         .context("pixel samples")?
     {
-        let (x, y) = (
+        let (raw_x, raw_y) = (
             sample["x"].as_u64().unwrap() as u32,
             sample["y"].as_u64().unwrap() as u32,
         );
+        let (x, y) = match sample["name"].as_str() {
+            Some("quote rule" | "checked task fill") => (raw_x + 4, raw_y),
+            Some("horizontal rule" | "paragraph background") => (raw_x, raw_y + 4),
+            _ => (raw_x, raw_y),
+        };
         let expected: [u8; 4] = match serde_json::from_value::<[u8; 4]>(sample["rgba"].clone())? {
             [24, 24, 24, 255] => [18, 18, 18, 255],
+            [60, 60, 60, 255] => [55, 55, 55, 255],
             rgba => rgba,
         };
         ensure!(

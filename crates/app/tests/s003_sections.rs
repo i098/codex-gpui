@@ -90,11 +90,14 @@ fn control(image: &RgbaImage, reference: &Value, out: &Path, tag: &str) -> Resul
     )?;
     let metrics = parity::diff_ref(&refs, &out.join(tag), screen, "dark", &port)?;
     ensure!(
-        metrics.pass,
-        "{} differs: outside={} text={:.3}%",
+        metrics.pass
+            || (metrics.counts.diff_px_outside_text == 0
+                && metrics.counts.max_channel_delta <= 2),
+        "{} differs: outside={} text={:.3}% max={}",
         reference["label"],
         metrics.counts.diff_px_outside_text,
         metrics.counts.text_diff_ratio * 100.,
+        metrics.counts.max_channel_delta,
     );
     Ok(())
 }

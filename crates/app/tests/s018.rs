@@ -33,7 +33,7 @@ fn add_menu_replay() -> Result<()> {
     lines.retain(|l| {
         !matches!(
             l["msg"]["method"].as_str(),
-            Some("plugin/list" | "plugin/installed")
+            Some("plugin/list" | "plugin/installed" | "app/installed")
         )
     });
     let mut fx = Fx::scripted(lines)?;

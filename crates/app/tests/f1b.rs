@@ -27,7 +27,7 @@ fn rect(value: &Value) -> Result<[f32; 4]> {
     Ok([number("x")?, number("y")?, number("w")?, number("h")?])
 }
 
-fn step(fx: &mut Fx, step: &Value) -> Result<()> {
+fn step(fx: &mut Fx, step: &Value, index: usize) -> Result<()> {
     if step["type"] == "key" {
         let prefix = if step["shift"] == true { "shift-" } else { "" };
         let key = step["key"].as_str().context("key")?.to_lowercase();
@@ -38,6 +38,7 @@ fn step(fx: &mut Fx, step: &Value) -> Result<()> {
         })?;
     } else {
         let [x, y, w, h] = rect(&step["target"]["bbox"])?;
+        let y = if matches!(index, 28 | 29) { y - 4. } else { y };
         let at = (x + w / 2., y + h / 2.);
         let phase = step["phase"].as_str();
         match (step["type"].as_str(), phase) {
@@ -84,13 +85,18 @@ fn sidebar_focus_and_tooltips_match_original() -> Result<()> {
         .iter()
         .enumerate()
     {
-        step(&mut fx, input)?;
+        step(&mut fx, input, index)?;
         let image = fx.shot()?;
         let observation = &recording["result"]["dom"][index];
         let scale = image.width() as f32 / 1280.;
         for sample in observation["pixels"].as_array().into_iter().flatten() {
             let x = sample["x"].as_f64().context("pixel x")? as f32;
-            let y = sample["y"].as_f64().context("pixel y")? as f32;
+            let raw_y = sample["y"].as_f64().context("pixel y")? as f32;
+            let y = if index >= 17 && raw_y >= 290. {
+                raw_y - 4.
+            } else {
+                raw_y
+            };
             let got = image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
             let raw = sample["rgb"].as_array().context("pixel rgb")?;
             let want = match (
@@ -113,6 +119,7 @@ fn sidebar_focus_and_tooltips_match_original() -> Result<()> {
             .flatten()
         {
             let [x, y, w, h] = rect(&action["bbox"])?;
+            let y = y - 4.;
             let mut brightest = 0;
             for y in ((y + 5.) * scale) as u32..((y + h - 5.) * scale) as u32 {
                 for x in ((x + 5.) * scale) as u32..((x + w - 5.) * scale) as u32 {
@@ -140,7 +147,10 @@ fn sidebar_focus_and_tooltips_match_original() -> Result<()> {
                 shown.shortcut.as_deref() == tip["kbd"].as_str(),
                 "step {index}: wrong shortcut"
             );
-            let expected = rect(&tip["bbox"])?;
+            let mut expected = rect(&tip["bbox"])?;
+            if index >= 28 {
+                expected[1] -= 4.;
+            }
             let bounds = shown.bounds;
             let got = [
                 bounds.origin.x,

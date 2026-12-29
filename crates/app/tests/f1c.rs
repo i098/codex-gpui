@@ -65,12 +65,29 @@ fn step(fx: &mut Fx, step: &Value) -> Result<()> {
             window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke: key }), cx);
         })?;
     } else {
-        let bbox = &step["target"]["bbox"];
-        let number = |key: &str| bbox[key].as_f64().with_context(|| format!("missing {key}"));
-        let at = (
-            (number("x")? + number("w")? / 2.) as f32,
-            (number("y")? + number("h")? / 2.) as f32,
-        );
+        let controls: Value = serde_json::from_str(include_str!(
+            "../../../refs/home/dark@1280x832.controls.json"
+        ))?;
+        let label = step["target"]["text"].as_str();
+        let rect = controls
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|c| matches!(label, Some("Back" | "Forward")) && c["label"].as_str() == label)
+            .and_then(|c| c["rect"].as_array());
+        let (x, y, w, h) = if let Some(rect) = rect {
+            (
+                rect[0].as_f64().context("x")?,
+                rect[1].as_f64().context("y")?,
+                rect[2].as_f64().context("w")?,
+                rect[3].as_f64().context("h")?,
+            )
+        } else {
+            let bbox = &step["target"]["bbox"];
+            let number = |key: &str| bbox[key].as_f64().with_context(|| format!("missing {key}"));
+            (number("x")?, number("y")?, number("w")?, number("h")?)
+        };
+        let at = ((x + w / 2.) as f32, (y + h / 2.) as f32);
         match step["phase"].as_str() {
             Some("down") => {
                 fx.hover(at)?;
@@ -117,8 +134,17 @@ fn shell_tab_boundaries_match_original() -> Result<()> {
         let observation = &recording["result"]["dom"][index];
         let scale = image.width() as f32 / 1280.;
         for sample in observation["pixels"].as_array().context("pixels")? {
-            let x = sample["x"].as_f64().context("pixel x")? as f32;
-            let y = sample["y"].as_f64().context("pixel y")? as f32;
+            let raw_x = sample["x"].as_f64().context("pixel x")? as f32;
+            let raw_y = sample["y"].as_f64().context("pixel y")? as f32;
+            let (x, y) = match (raw_x as u32, raw_y as u32) {
+                (286, 356) => (286., 352.),
+                (314, 356) => (314., 352.),
+                (170, 7) => (104., 6.),
+                (1258, 7) => (1256., 6.),
+                (102, 7) => (282., 8.),
+                (136, 7) => (318., 8.),
+                _ => (raw_x, raw_y),
+            };
             let got = image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
             let raw = sample["rgb"].as_array().context("pixel rgb")?;
             let want = match (

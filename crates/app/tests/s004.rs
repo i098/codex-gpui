@@ -63,6 +63,24 @@ fn check(fx: &mut Fx, sample: &Value) -> Result<()> {
     Ok(())
 }
 
+fn toggle_center() -> Result<(f32, f32)> {
+    let controls: Value = serde_json::from_str(include_str!(
+        "../../../refs/home/dark@1280x832.controls.json"
+    ))?;
+    let rect = controls
+        .as_array()
+        .context("home controls")?
+        .iter()
+        .find(|c| c["label"] == "Hide sidebar")
+        .context("Hide sidebar control")?["rect"]
+        .as_array()
+        .context("Hide sidebar rect")?;
+    Ok((
+        rect[0].as_f64().unwrap() as f32 + rect[2].as_f64().unwrap() as f32 / 2.,
+        rect[1].as_f64().unwrap() as f32 + rect[3].as_f64().unwrap() as f32 / 2.,
+    ))
+}
+
 #[test]
 fn sidebar_resize_and_toggle_match_original() -> Result<()> {
     common::skip_unless_macos!("s004");
@@ -80,21 +98,7 @@ fn sidebar_resize_and_toggle_match_original() -> Result<()> {
                     .and_then(|s| s.strip_prefix("button[aria-label=\""))
                     .and_then(|s| s.strip_suffix("\"]"));
                 if matches!(aria, Some("Show sidebar" | "Hide sidebar")) {
-                    let controls: Value = serde_json::from_str(include_str!(
-                        "../../../refs/home/dark@1280x832.controls.json"
-                    ))?;
-                    let rect = controls
-                        .as_array()
-                        .context("home controls")?
-                        .iter()
-                        .find(|c| c["label"] == "Hide sidebar")
-                        .context("Hide sidebar control")?["rect"]
-                        .as_array()
-                        .context("Hide sidebar rect")?;
-                    fx.click((
-                        rect[0].as_f64().unwrap() as f32 + rect[2].as_f64().unwrap() as f32 / 2.,
-                        rect[1].as_f64().unwrap() as f32 + rect[3].as_f64().unwrap() as f32 / 2.,
-                    ))?;
+                    fx.click(toggle_center()?)?;
                 } else {
                     let bbox = &step["target"]["bbox"];
                     let (x, y) = point(bbox);
@@ -106,7 +110,12 @@ fn sidebar_resize_and_toggle_match_original() -> Result<()> {
             }
             "hover" => {
                 fx.hover((640., 22.))?;
-                fx.hover(point(&step["at"]))?;
+                let at = if matches!(i, 9 | 11) {
+                    toggle_center()?
+                } else {
+                    point(&step["at"])
+                };
+                fx.hover(at)?;
             }
             other => anyhow::bail!("unsupported step {other}"),
         }

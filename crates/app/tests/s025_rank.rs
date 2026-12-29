@@ -43,7 +43,10 @@ fn ambiguous_queries_match_the_original_order() -> Result<()> {
                         .into_iter()
                         .map(|(text, _)| text.split(" | ").next().unwrap().replace(['[', ']'], ""))
                         .filter(|label| {
-                            !matches!(label.as_str(), "Codex Micro" | "Force reload skills")
+                            !matches!(
+                                label.as_str(),
+                                "Codex Micro" | "Codex Micro setup" | "Force reload skills"
+                            )
                         })
                         .collect();
                     (heading.to_owned(), rows)
@@ -236,7 +239,10 @@ fn check_destination(
         }
     }
     let expected_bits = STANDARD.decode(expected["bits"].as_str().context("heading glyphs")?)?;
-    image.save(std::env::temp_dir().join(format!("s025-rank-heading-{heading}.png")))?;
+    image.save(format!(
+        "{}/s025-rank-heading-{heading}.png",
+        env!("CARGO_TARGET_TMPDIR")
+    ))?;
     ensure!(
         bits == expected_bits,
         "rendered heading does not match original {heading}"

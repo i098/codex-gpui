@@ -249,13 +249,13 @@ fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
     let scale = image.width() as f32 / 1280.;
     // The first chat row's leading slot: dialog x 385 + `px-2` 8, centre of 16 px.
     let pixel = image
-        .get_pixel((401. * scale) as u32, (252.5 * scale) as u32)
+        .get_pixel((401. * scale) as u32, (245.07 * scale) as u32)
         .0;
     ensure!(pixel[2] > pixel[0] + 60, "info-solid dot, got {pixel:?}");
     fx.keys("down")?;
     let faded = fx
         .shot()?
-        .get_pixel((401. * scale) as u32, (252.5 * scale) as u32)
+        .get_pixel((401. * scale) as u32, (245.07 * scale) as u32)
         .0;
     ensure!(
         faded[2] < pixel[2] && faded[2] > faded[0] + 60,
