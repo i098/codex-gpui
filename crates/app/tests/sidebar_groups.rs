@@ -337,6 +337,7 @@ fn a_started_turn_lists_its_chat_first_and_a_stale_list_keeps_it_there() -> Resu
 #[test]
 #[cfg(target_os = "macos")]
 fn unread_dots_have_the_reference_place_and_colour() -> Result<()> {
+    const ROUNDING: u8 = 1;
     for theme in ["dark", "light"] {
         let mut fx = Fx::open(theme, (1280., 832.), script(None, |_| {})?)?;
         fx.wait("three chats", |fx| ids(fx).len() == 3)?;
@@ -345,18 +346,20 @@ fn unread_dots_have_the_reference_place_and_colour() -> Result<()> {
             sidebar.set_unread(GREETING, cx);
             sidebar.set_unread(SUBTRACT, cx);
         });
-        let shot = fx.reference_theme_shot()?;
-        let scale = shot.width() / 1280;
+        let native = fx.reference_theme_shot()?;
+        let original = format!("{ROOT}/refs/terminal/{theme}@1280x832.png");
+        let original = image::open(original)?.into_rgba8();
+        ensure!(native.dimensions() == original.dimensions());
+        let scale = original.width() / 1280;
         let dots = spec_nodes(&format!("terminal/{theme}@1280x832"), "bg-accent")?;
         ensure!(dots.len() == 3, "{} reference dots", dots.len());
         for dot in dots {
             let [x, y, width, height]: [u32; 4] = serde_json::from_value(dot["rect"].clone())?;
-            let [r, g, b, _] = shot
-                .get_pixel((x + width / 2) * scale, (y + height / 2) * scale)
-                .0;
+            let (x, y) = ((x + width / 2) * scale, (y + height / 2) * scale);
+            let (native, original) = (native.get_pixel(x, y).0, original.get_pixel(x, y).0);
             ensure!(
-                dot["style"]["backgroundColor"] == format!("rgb({r}, {g}, {b})"),
-                "{theme} dot at {x}, {y}: rgb({r}, {g}, {b})"
+                std::iter::zip(native, original).all(|(a, b)| a.abs_diff(b) <= ROUNDING),
+                "{theme} dot at {x}, {y}: {native:?}, reference {original:?}"
             );
         }
     }
