@@ -4815,8 +4815,8 @@ fn under_cwd(workspace_root: &str, cwd: &str, path: &str) -> String {
 fn relative(base: &str, path: &str) -> String {
     let base = crate::screens::new_tab::macos_alias(base);
     let path = crate::screens::new_tab::macos_alias(path);
-    let base: Vec<_> = base.split('/').filter(|s| !s.is_empty()).collect();
-    let path: Vec<_> = path.split('/').filter(|s| !s.is_empty()).collect();
+    let base: Vec<_> = base.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
+    let path: Vec<_> = path.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
     let common = base.iter().zip(&path).take_while(|(a, b)| a == b).count();
     let up = std::iter::repeat_n("..", base.len() - common);
     up.chain(path[common..].iter().copied())
@@ -5014,6 +5014,10 @@ mod tests {
         assert_ne!(
             relative("/tmpfoo/proj", "/private/tmpfoo/proj/a.py"),
             "a.py"
+        );
+        assert_eq!(
+            relative("/private/tmp/cgx-mac/proj", "/private/tmp/cgx-mac/proj\\src/math.py"),
+            "src/math.py"
         );
         let read: ThreadReadResponse = fixture::response("readback.jsonl", "thread/read", 1);
         let panel = DiffPanel::last_turn(
