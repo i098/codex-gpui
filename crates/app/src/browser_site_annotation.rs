@@ -500,14 +500,21 @@ mod root_tests {
         }
     }
 
-    fn pump(cx: &mut gpui::HeadlessAppContext, done: impl Fn(&gpui::HeadlessAppContext) -> bool) {
+    fn pump(
+        cx: &mut gpui::HeadlessAppContext,
+        label: &str,
+        done: impl Fn(&gpui::HeadlessAppContext) -> bool,
+    ) {
         let started = Instant::now();
         loop {
             cx.run_until_parked();
             if done(cx) {
                 return;
             }
-            assert!(started.elapsed() < Duration::from_secs(30), "timed out");
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "timed out: {label}"
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -537,6 +544,10 @@ mod root_tests {
             json!({"dir": "recv", "msg": {"id": 2, "result": {}}}),
             json!({"dir": "send", "msg": {"id": 3, "method": "account/read", "params": {}}}),
             json!({"dir": "recv", "msg": {"id": 3, "result": {"account": null, "requiresOpenaiAuth": true}}}),
+            json!({"dir": "send", "msg": {"id": 4, "method": "account/read", "params": {}}}),
+            json!({"dir": "recv", "msg": {"id": 4, "result": {"account": null, "requiresOpenaiAuth": true}}}),
+            json!({"dir": "send", "msg": {"id": 5, "method": "account/read", "params": {}}}),
+            json!({"dir": "recv", "msg": {"id": 5, "result": {"account": null, "requiresOpenaiAuth": true}}}),
         ] {
             writeln!(recording, "{line}").unwrap();
         }
@@ -750,14 +761,21 @@ mod standalone_tests {
         }
     }
 
-    fn pump(cx: &mut gpui::HeadlessAppContext, done: impl Fn(&gpui::HeadlessAppContext) -> bool) {
+    fn pump(
+        cx: &mut gpui::HeadlessAppContext,
+        label: &str,
+        done: impl Fn(&gpui::HeadlessAppContext) -> bool,
+    ) {
         let started = Instant::now();
         loop {
             cx.run_until_parked();
             if done(cx) {
                 return;
             }
-            assert!(started.elapsed() < Duration::from_secs(30), "timed out");
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "timed out: {label}"
+            );
             std::thread::sleep(Duration::from_millis(10));
         }
     }
@@ -794,6 +812,10 @@ mod standalone_tests {
             json!({"dir": "recv", "msg": {"id": 2, "result": {}}}),
             json!({"dir": "send", "msg": {"id": 3, "method": "account/read", "params": {}}}),
             json!({"dir": "recv", "msg": {"id": 3, "result": {"account": null, "requiresOpenaiAuth": true}}}),
+            json!({"dir": "send", "msg": {"id": 4, "method": "account/read", "params": {}}}),
+            json!({"dir": "recv", "msg": {"id": 4, "result": {"account": null, "requiresOpenaiAuth": true}}}),
+            json!({"dir": "send", "msg": {"id": 5, "method": "account/read", "params": {}}}),
+            json!({"dir": "recv", "msg": {"id": 5, "result": {"account": null, "requiresOpenaiAuth": true}}}),
         ] {
             writeln!(recording, "{line}").unwrap();
         }
@@ -853,13 +875,13 @@ mod standalone_tests {
     #[test]
     fn standalone_tab_syncs_on_open_navigation_settings_and_config_write() {
         let mut f = fixture(true, true);
-        f.cx.update(|cx| {
+        f.root.update(&mut f.cx, |_, cx| {
             cx.global_mut::<Settings>()
                 .write(BLOCKED, json!(["blocked.test"]))
                 .unwrap();
         });
         let tab = open_standalone(&mut f.cx, "https://blocked.test/");
-        pump(&mut f.cx, |cx| {
+        pump(&mut f.cx, "initial open sync", |cx| {
             tab.read_with(cx, |tab, _| {
                 tab.annotation_multi_select() && tab.site_annotation_blocked()
             })
@@ -868,18 +890,18 @@ mod standalone_tests {
         tab.update(&mut f.cx, |tab, cx| {
             tab.navigate("https://allowed.test/", cx)
         });
-        pump(&mut f.cx, |cx| {
+        pump(&mut f.cx, "navigation unblocks", |cx| {
             tab.read_with(cx, |tab, _| !tab.site_annotation_blocked())
         });
 
         let before = f.account.reads.load(Ordering::SeqCst);
         f.account.granted.store(false, Ordering::SeqCst);
-        f.cx.update(|cx| {
+        f.root.update(&mut f.cx, |_, cx| {
             cx.global_mut::<Settings>()
                 .write(BLOCKED, json!(["allowed.test"]))
                 .unwrap();
         });
-        pump(&mut f.cx, |cx| {
+        pump(&mut f.cx, "settings change syncs block and gates", |cx| {
             tab.read_with(cx, |tab, _| {
                 tab.site_annotation_blocked() && !tab.annotation_multi_select()
             })
@@ -891,7 +913,7 @@ mod standalone_tests {
         f.root.update(&mut f.cx, |root, cx| {
             root.write_config("config/value/write", json!({}), cx, |_| {});
         });
-        pump(&mut f.cx, |cx| {
+        pump(&mut f.cx, "config write refreshes gates", |cx| {
             tab.read_with(cx, |tab, _| tab.annotation_multi_select())
         });
         assert!(f.account.reads.load(Ordering::SeqCst) > before);
@@ -912,7 +934,7 @@ mod standalone_tests {
                 && !tab.annotation_multi_select()
                 && tab.site_annotation_api().is_none()
         }));
-        cx.update(|cx| {
+        tab.update(&mut cx, |_, cx| {
             cx.global_mut::<Settings>()
                 .write(BLOCKED, json!([]))
                 .unwrap();
@@ -938,7 +960,7 @@ mod standalone_tests {
         f.root.update(&mut f.cx, |root, cx| {
             root.set_account(Some(&signed_in()), cx)
         });
-        pump(&mut f.cx, |cx| {
+        pump(&mut f.cx, "initial sign-in enables multi-select", |cx| {
             tab.read_with(cx, |tab, _| tab.annotation_multi_select())
         });
 
@@ -959,7 +981,7 @@ mod standalone_tests {
             });
         })
         .unwrap();
-        pump(&mut f.cx, |cx| {
+        pump(&mut f.cx, "logout closes gates", |cx| {
             tab.read_with(cx, |tab, _| {
                 !tab.annotation_multi_select() && tab.site_annotation_api().is_none()
             })
@@ -980,7 +1002,7 @@ mod standalone_tests {
         f.root.update(&mut f.cx, |root, cx| {
             root.set_account(Some(&signed_in()), cx)
         });
-        pump(&mut f.cx, |cx| {
+        pump(&mut f.cx, "re-sign-in enables multi-select", |cx| {
             tab.read_with(cx, |tab, _| tab.annotation_multi_select())
         });
         release.send_blocking((false, Some(true))).unwrap();
@@ -1002,11 +1024,15 @@ mod standalone_tests {
                 cx,
             );
         });
-        pump(&mut f.cx, |cx| {
-            tab.read_with(cx, |tab, _| {
-                !tab.annotation_multi_select() && tab.site_annotation_api().is_none()
-            })
-        });
+        pump(
+            &mut f.cx,
+            "account/updated with no account closes gates",
+            |cx| {
+                tab.read_with(cx, |tab, _| {
+                    !tab.annotation_multi_select() && tab.site_annotation_api().is_none()
+                })
+            },
+        );
         f.cx.run_until_parked();
         assert_eq!(
             f.cx.update(|cx| standalone_gates(cx).read(cx).issued),
@@ -1048,7 +1074,7 @@ mod standalone_tests {
         let mut f = fixture(true, false);
         let tab = open_standalone(&mut f.cx, "https://example.test/");
         for blocked in [false, true] {
-            f.cx.update(|cx| {
+            tab.update(&mut f.cx, |_, cx| {
                 let hosts = if blocked {
                     json!(["example.test"])
                 } else {
@@ -1097,8 +1123,17 @@ mod standalone_tests {
                 root.set_account(Some(&signed_in()), cx);
             });
         });
-        pump(&mut f.cx, |cx| {
+        pump(&mut f.cx, "second root sign-in", |cx| {
             tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+        let first_reads = f.account.reads.load(Ordering::SeqCst);
+        f.root.update(&mut f.cx, |root, cx| {
+            root.set_account(Some(&signed_in()), cx);
+        });
+        pump(&mut f.cx, "first root sign-in restored", |cx| {
+            !f.root
+                .read_with(cx, |root, cx| root.annotation_gates.read(cx).signed_out)
+                && f.account.reads.load(Ordering::SeqCst) > first_reads
         });
         f.cx.update(|cx| apply_gates(&tab, false, None, cx));
 
@@ -1108,11 +1143,13 @@ mod standalone_tests {
         f.account.granted.store(false, Ordering::SeqCst);
         f.root
             .update(&mut f.cx, |root, cx| sync_standalone_tabs(root, cx));
-        pump(&mut f.cx, |_| !entered_rx.is_empty());
+        pump(&mut f.cx, "first root enters blocked fetch", |_| {
+            !entered_rx.is_empty()
+        });
 
         let second_before = second_account.reads.load(Ordering::SeqCst);
         second_root.update(&mut f.cx, |root, cx| sync_standalone_tabs(root, cx));
-        pump(&mut f.cx, |cx| {
+        pump(&mut f.cx, "second root newer read applies", |cx| {
             second_account.reads.load(Ordering::SeqCst) > second_before
                 && tab.read_with(cx, |tab, _| tab.annotation_multi_select())
         });
