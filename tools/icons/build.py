@@ -158,7 +158,7 @@ def read_uses():
         docks = [n["rect"] for n in spec["nodes"] if "--thread-composer-bottom-inset" in n.get("cls", "")]
         vw, vh = spec["viewport"][0] * 2, spec["viewport"][1] * 2
         for i, node in enumerate(spec["nodes"]):
-            if not node.get("svg"):
+            if not node.get("svg") or icons.is_plugin_logo(node):
                 continue
             svg = resolve_sprite(node["svg"])
             opacity, p, seen = 1.0, node, set()
@@ -337,15 +337,22 @@ def main():
             f = images.get(f"@{o['x']}_{o['y']}", default)
             o["fitted"] = bool(reproduces(f, o))
             unfit += not o["fitted"]
-        for name in names.get(glyph, []) if RUNTIME.isdisjoint(names.get(glyph, [])) else []:
+        alias_names = names.get(glyph, [])
+        is_runtime = not RUNTIME.isdisjoint(alias_names)
+        for name in alias_names if not is_runtime else []:
             for suffix, f in images.items():
                 save(f, OUT / f"{name}{'-flipx' * flip}@{W}x{H}" / f"{color}{suffix}.png")
                 written += 1
-        alias = (names.get(glyph) or [None])[0]
+        alias = (alias_names or [None])[0]
         cases += [dict(ref=str(o["ref"].relative_to(ROOT)), name=alias, flip=flip, w=o["w"],
                        h=o["h"], x=o["x"], y=o["y"], color=color, bg=list(o["bg"]),
                        css_color="%02x%02x%02x%02x" % (*o["rgb"], o["own"]),
-                       opacity=o["opacity"], fitted=o["fitted"])
+                       opacity=o["opacity"], fitted=o["fitted"], covered=o["covered"],
+                       runtime=is_runtime,
+                       alt_bg=bool(not o["fitted"] and not o["covered"]
+                                   and any((p["x"], p["y"]) == (o["x"], o["y"])
+                                           and p["bg"] != o["bg"] and p["fitted"]
+                                           for p in occs)))
                   for o in occs]
 
     (ROOT / "tools/icons/check.json").write_text(json.dumps(cases, indent=0) + "\n")

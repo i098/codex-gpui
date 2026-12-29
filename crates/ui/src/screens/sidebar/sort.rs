@@ -410,14 +410,20 @@ fn options_row(
                 ..Default::default()
             }))
         })
-        .children(lead.map(|name| icon(name, 16., row_color)))
+        .children(lead.map(|name| {
+            let glyph = icon(name, 16., row_color);
+            if highlighted { glyph.runtime() } else { glyph }
+        }))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .child(text(label, 13., 18.5714, 430., row_color)),
         )
-        .children(trail.map(|(name, color)| icon(name, 16., color)))
+        .children(trail.map(|(name, color)| {
+            let glyph = icon(name, 16., color);
+            if highlighted { glyph.runtime() } else { glyph }
+        }))
 }
 
 impl HomeSidebar {

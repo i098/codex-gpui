@@ -368,10 +368,7 @@ impl ThreadView {
                     .child(tooltip(
                         icon_button(
                             "share-thread",
-                            div()
-                                .relative()
-                                .size(px(16.))
-                                .child(action_icon(SHARE, t.text_tertiary)),
+                            icon("thread-share", 16., t.text_tertiary),
                             t,
                         )
                         .on_click(|_, window, cx| {
