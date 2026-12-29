@@ -27,19 +27,24 @@ class Inventory(unittest.TestCase):
     def test_lists_the_other_macos_only_tests_at_the_repo_head(self):
         files, targets, tests = mo.discover(mo.ROOT)
         self.assertEqual(len(files), len(targets))
-        self.assertEqual(len(targets), 87)
+        self.assertEqual(len(targets), 107)
         kinds = [mo.file_kind(path) for path in files]
         self.assertEqual(kinds.count("skip"), 28)
         self.assertEqual(kinds.count("crate"), 59)
+        self.assertEqual(kinds.count("fn_cfg"), 20)
         self.assertIn("browsing_history", targets)
         self.assertIn("account_availability", targets)
+        self.assertIn("s034", targets)
         self.assertNotIn("tab_menu", targets)
         self.assertNotIn("flows", targets)
-        self.assertEqual(len(tests), 298)
+        self.assertNotIn("computer_use_native", targets)
+        self.assertEqual(len(tests), 479)
         applicable = [test for test in tests if test["mac_applicable"]]
-        self.assertEqual(len(applicable), 293)
+        self.assertEqual(len(applicable), 472)
+        applicable_ids = {f"{test['target']}::{test['name']}" for test in applicable}
+        self.assertIn("s034::recorded_switch_writes_and_back_navigation", applicable_ids)
         ignored = [test for test in tests if test["ignored"]]
-        self.assertEqual(len(ignored), 5)
+        self.assertEqual(len(ignored), 7)
         account = {test["name"] for test in tests if test["target"] == "account_logout"}
         self.assertIn("signin_checks::managed_signin_restrictions_hide_methods_and_api_paste_submits_once", account)
         self.assertIn("signin_checks::bedrock_restart_requires_warning_confirmation", account)
@@ -144,6 +149,42 @@ class EndToEnd(unittest.TestCase):
         )
         cargo.chmod(cargo.stat().st_mode | stat.S_IXUSR)
         return bin_dir
+
+    def test_run_suite_discovers_per_function_macos_cfg_files(self):
+        with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
+            root = Path(tmp)
+            tests = root / "crates" / "app" / "tests"
+            tests.mkdir(parents=True)
+            (tests / "fn_cfg_demo.rs").write_text(
+                "#[test]\nfn shared() {}\n"
+                '#[test]\n#[cfg(target_os = "macos")]\nfn mac_after_test() {}\n'
+                '#[cfg(target_os = "macos")]\n#[test]\nfn mac_before_test() {}\n'
+                '#[cfg(not(target_os = "macos"))]\n#[test]\nfn non_mac_only() {}\n'
+            )
+            (tests / "non_mac_demo.rs").write_text(
+                '#[cfg(not(target_os = "macos"))]\n#[test]\nfn only_linux() {}\n'
+            )
+            (tests / "guarded_demo.rs").write_text(
+                '#[cfg(target_os = "macos")]\n#[test]\n'
+                'fn g() { if !cfg!(target_os = "macos") { return; } }\n'
+            )
+            bin_dir = self.fake_cargo(
+                tmp,
+                'case "$*" in\n'
+                '  *" fn_cfg_demo::"*) echo "test fn_cfg_demo::shared ... ok"; '
+                'echo "test fn_cfg_demo::mac_after_test ... ok"; '
+                'echo "test fn_cfg_demo::mac_before_test ... ok"; '
+                'echo "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *non_mac_demo*|*guarded_demo*) echo "UNEXPECTED TARGET"; exit 2 ;;\n'
+                'esac\n',
+            )
+            env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
+                rc = mo.run_suite(root, [], 5, None, 1, 1, require_macos=False)
+            self.assertEqual(rc, 0)
+            self.assertIn("1 fn-level", out.getvalue())
+            self.assertIn("all 1 targets passed; 3 listed tests ran", out.getvalue())
 
     def test_run_suite_skips_a_target_whose_only_tests_are_ignored(self):
         with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
