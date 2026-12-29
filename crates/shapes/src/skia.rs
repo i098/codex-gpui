@@ -1232,7 +1232,7 @@ fn raster(
     let white = Probe {
         fg: [255; 3],
         a: alpha,
-        bg: [0; 3],
+        bg: [0, 16, 166],
     };
     let translucent_layer = fixed == Some(LAYER) && !wide && alpha < 255;
     let modes: &[u8] = match fixed {
@@ -1334,8 +1334,8 @@ fn raster(
                     continue;
                 }
                 let translucent = || {
-                    let v = px[px.len() - 1][0];
-                    let fit = |c: &u8| blend(MASK, 255, alpha, 0, *c) == v;
+                    let (p, v) = (&probes[n - 1], px[n - 1]);
+                    let fit = |c: &u8| blend(MASK, p.fg[0], p.a, p.bg[0], *c) == v[0];
                     (0..=255).filter(fit).min_by_key(|c| c.abs_diff(m))
                 };
                 let blits = match (fixed, last) {
@@ -4295,34 +4295,17 @@ mod tests {
         assert_eq!(tiles, vec![([768, 0], (512, 320)), ([1278, 0], (512, 320))]);
     }
 
-    #[test]
-    fn composited_translucent_fill_matches_original_corner() -> anyhow::Result<()> {
-        use gpui::{AppContext, IntoElement, ParentElement, Render, Styled};
+    fn capture(scene: impl Fn() -> gpui::Div + 'static) -> anyhow::Result<image::RgbaImage> {
+        use gpui::{AppContext, IntoElement, Render};
 
         std::panic::set_hook(Box::new(|info| {
             eprintln!("{info}");
             std::process::exit(101);
         }));
-        struct RailItem;
-        impl Render for RailItem {
+        struct Scene<F>(F);
+        impl<F: Fn() -> gpui::Div + 'static> Render for Scene<F> {
             fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
-                let fill = Decoration {
-                    radius: gpui::Corners::all(px(8.)),
-                    fill: Some(gpui::rgba(0x1a1c1f0e).into()),
-                    ..Default::default()
-                };
-                gpui::div().size_full().bg(gpui::rgb(0xfafafa)).child(
-                    gpui::canvas(
-                        |_, _, _| {},
-                        move |bounds, (), window, cx| {
-                            shapes::paint(&fill, Some(point(px(6.), px(49.))), bounds, window, cx)
-                        },
-                    )
-                    .absolute()
-                    .left(px(8.))
-                    .top(px(51.))
-                    .size(px(36.)),
-                )
+                (self.0)()
             }
         }
         let mut cx = gpui::HeadlessAppContext::with_platform(
@@ -4330,9 +4313,34 @@ mod tests {
             Arc::new(()),
             gpui_platform::current_headless_renderer,
         );
-        let window = cx.open_window(size(px(1280.), px(832.)), |_, cx| cx.new(|_| RailItem))?;
+        let window = cx.open_window(size(px(1280.), px(832.)), |_, cx| cx.new(|_| Scene(scene)))?;
         cx.run_until_parked();
-        let image = cx.capture_screenshot(window.into())?;
+        cx.capture_screenshot(window.into())
+    }
+
+    #[test]
+    fn composited_translucent_fill_matches_original_corner() -> anyhow::Result<()> {
+        use gpui::{ParentElement, Styled};
+
+        let image = capture(|| {
+            let fill = Decoration {
+                radius: gpui::Corners::all(px(8.)),
+                fill: Some(gpui::rgba(0x1a1c1f0e).into()),
+                ..Default::default()
+            };
+            gpui::div().size_full().bg(gpui::rgb(0xfafafa)).child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |bounds, (), window, cx| {
+                        shapes::paint(&fill, Some(point(px(6.), px(49.))), bounds, window, cx)
+                    },
+                )
+                .absolute()
+                .left(px(8.))
+                .top(px(51.))
+                .size(px(36.)),
+            )
+        })?;
         for (x, y, expected) in [
             (81, 169, 237),
             (82, 169, 238),
@@ -4341,6 +4349,51 @@ mod tests {
             (84, 168, 249),
         ] {
             assert_eq!(image.get_pixel(x, y).0[0], expected, "corner ({x}, {y})");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn dialog_tab_matches_original_corner() -> anyhow::Result<()> {
+        use gpui::{ParentElement, Styled};
+
+        let fill = |radius, color| {
+            shapes::decoration(Decoration {
+                radius: gpui::Corners::all(px(radius)),
+                fill: Some(gpui::rgba(color).into()),
+                ..Default::default()
+            })
+        };
+        let image = capture(move || {
+            gpui::div().size_full().bg(gpui::rgb(0x1a1a1a)).child(
+                gpui::div()
+                    .absolute()
+                    .left(px(256.))
+                    .top(px(146.))
+                    .w(px(768.))
+                    .h(px(504.))
+                    .layer()
+                    .child(fill(16., 0x181818a6))
+                    .child(
+                        gpui::div()
+                            .absolute()
+                            .left(px(5.))
+                            .top(px(467.))
+                            .w(px(40.73))
+                            .h(px(32.))
+                            .child(fill(11., 0xffffff14)),
+                    ),
+            )
+        })?;
+        for (x, y, expected) in [
+            (529, 1190, 25),
+            (530, 1230, 30),
+            (529, 1231, 33),
+            (528, 1232, 35),
+            (527, 1233, 32),
+            (540, 1236, 42),
+        ] {
+            assert_eq!(image.get_pixel(x, y).0[0], expected, "tab ({x}, {y})");
         }
         Ok(())
     }
