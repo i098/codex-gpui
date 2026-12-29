@@ -1,0 +1,47 @@
+name: cog107-repair-parity
+on:
+  push:
+    branches: ['inf/cog107-terminal-diff-repair']
+permissions:
+  contents: read
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-rust
+        with:
+          rust-cache: true
+          rust-cache-key: macos
+      - name: Capture parity flows
+        shell: bash
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/cog107-repair"
+          shots="$CARGO_TARGET_DIR/tmp/flows-parity"
+          mkdir -p "$out"
+          rc=0
+          for flow in parity_diff parity_terminal parity_screenshot parity_home; do
+            log="$out/$flow.log"
+            cargo test --locked -p app --test flows --features test-support -- "$flow" --nocapture >"$log" 2>&1 || rc=1
+            for theme in dark light; do
+              for size in 1280x832 1440x900; do
+                grep -Fq "[${flow#parity_} $theme $size: outside=" "$log" || rc=1
+              done
+            done
+            grep -E "\[${flow#parity_} (dark|light) (1280x832|1440x900): outside=" "$log" | tee -a "$out/summary.txt"
+            test -d "$shots/${flow#parity_}" || { echo "MISSING capture ${flow#parity_}" | tee -a "$out/summary.txt"; rc=1; }
+          done
+          test "$rc" -eq 0
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: cog107-repair-parity
+          if-no-files-found: error
+          path: ${{ runner.temp }}/cog107-repair
+          retention-days: 7
