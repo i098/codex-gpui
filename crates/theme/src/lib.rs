@@ -164,6 +164,16 @@ mod tests {
         }
         // automations `.text-primary-solid` button label rgb(45, 45, 45)
         assert_eq!(bytes(dark.text_primary_solid), [45, 45, 45, 255]);
+        assert_eq!(bytes(dark.switch_track), [255, 255, 255, 26]);
+        let track = Rgba::from(dark.switch_track);
+        let layer_blend = |bg: u32| {
+            let la = (track.a * 255.).round() as u32;
+            let t = bg * (255 - la);
+            let dst = (t + ((t + 128) >> 8) + 128) >> 8;
+            [track.r, track.g, track.b].map(|c| (c * track.a * 255.).round() as u32 + dst)
+        };
+        assert_eq!(layer_blend(18), [42, 42, 42]);
+        assert_eq!(layer_blend(24), [48, 48, 48]);
 
         let light = Theme::light();
         // body color rgb(26, 28, 31)
