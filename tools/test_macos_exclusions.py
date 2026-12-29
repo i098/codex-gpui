@@ -22,7 +22,7 @@ def sample_entry(kind="other_test", entry_id="demo::case", issue="#1805", owner=
 class ManifestContract(unittest.TestCase):
     def test_live_manifest_matches_discovered_inventory_and_has_no_inline_dicts(self):
         entries = me.load_manifest(me.ROOT)
-        self.assertEqual(len(entries), 69)
+        self.assertEqual(len(entries), 57)
         _, _, guarded_tests = mg.discover(mg.ROOT)
         guarded_ids = {f"{t['target']}::{t['name']}" for t in guarded_tests if t["mac_applicable"]}
         flow_ids = set(mg.flow_names(mg.ROOT))
@@ -31,7 +31,7 @@ class ManifestContract(unittest.TestCase):
         self.assertEqual(me.validate_against_inventory(entries, guarded_ids, flow_ids, other_ids), [])
         self.assertEqual(len(mg.excluded_tests(mg.ROOT)), 1)
         self.assertEqual(len(mg.excluded_flows(mg.ROOT)), 11)
-        self.assertEqual(len(mo.excluded_other_tests(mo.ROOT)), 57)
+        self.assertEqual(len(mo.excluded_other_tests(mo.ROOT)), 45)
         self.assertFalse(hasattr(mg, "EXCLUDED_TESTS"))
         self.assertFalse(hasattr(mg, "EXCLUDED_FLOWS"))
         self.assertFalse(hasattr(mo, "EXCLUDED_OTHER_TESTS"))

@@ -192,27 +192,6 @@
     },
     {
       "kind": "other_test",
-      "id": "s003_sections::custom_section_more_less_and_collapse_follow_the_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded section adapter fails: Show more outside=3399 text=99.864%"
-    },
-    {
-      "kind": "other_test",
-      "id": "s007::markdown_blocks_match_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded markdown layout differs at 93.4%"
-    },
-    {
-      "kind": "other_test",
-      "id": "s011::selection_and_copy_match_the_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded selection pixel is 59 instead of 62"
-    },
-    {
-      "kind": "other_test",
       "id": "git_commit::native_branch_controls_preserve_drafts_and_protect_changes",
       "issue": "#1805",
       "owner": "macos-hosted-ci",
@@ -255,48 +234,6 @@
     },
     {
       "kind": "other_test",
-      "id": "f1d::skip_link_moves_focus_to_content",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded skip link step 3 is missing its tooltip"
-    },
-    {
-      "kind": "other_test",
-      "id": "ms1::recorded_button_frames",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded button frames differ"
-    },
-    {
-      "kind": "other_test",
-      "id": "s003::projects_and_row_status_follow_the_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded sidebar project row status differs"
-    },
-    {
-      "kind": "other_test",
-      "id": "s003::activity_opens_running_chats_and_shortcut_restores_the_sidebar",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded active bell edge differs from the dark capture"
-    },
-    {
-      "kind": "other_test",
-      "id": "s004::sidebar_resize_and_toggle_match_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded sidebar resize and toggle differ"
-    },
-    {
-      "kind": "other_test",
-      "id": "s008::fenced_code_copy_and_urls_match_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded fenced code copy and URLs differ"
-    },
-    {
-      "kind": "other_test",
       "id": "s018::add_menu_replay",
       "issue": "#1644",
       "owner": "replay-adapters",
@@ -325,13 +262,6 @@
     },
     {
       "kind": "other_test",
-      "id": "f1b::sidebar_focus_and_tooltips_match_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded sidebar focus and tooltip adapter fails"
-    },
-    {
-      "kind": "other_test",
       "id": "ms2::recorded_sidebar_toggle",
       "issue": "#1805",
       "owner": "macos-hosted-ci",
@@ -350,13 +280,6 @@
       "issue": "#1805",
       "owner": "macos-hosted-ci",
       "reason": "hosted VM Archive hover blend differs in channel 0"
-    },
-    {
-      "kind": "other_test",
-      "id": "s019::mention_list_replay",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded mention list heading is Apps instead of Files"
     },
     {
       "kind": "other_test",
@@ -469,13 +392,6 @@
       "issue": "#1805",
       "owner": "macos-hosted-ci",
       "reason": "hosted VM hangs retrying an edited queued message"
-    },
-    {
-      "kind": "other_test",
-      "id": "s006::message_actions_match_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded message actions adapter times out on the Mac runner"
     },
     {
       "kind": "other_test",
