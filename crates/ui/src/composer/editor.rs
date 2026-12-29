@@ -92,7 +92,7 @@ impl Composer {
         cx.notify();
     }
 
-    pub(super) fn select_to(&mut self, offset: usize, cx: &mut Context<Self>) {
+    pub(crate) fn select_to(&mut self, offset: usize, cx: &mut Context<Self>) {
         if self.selection_reversed {
             self.selected_range.start = offset;
         } else {

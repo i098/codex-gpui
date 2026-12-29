@@ -128,7 +128,8 @@ pub(super) struct FindBar<'a> {
     pub shown: usize,
     pub total: usize,
     pub scope: Option<Div>,
-    pub top: Pixels,
+    pub file: bool,
+    pub opacity: f32,
 }
 
 pub(super) fn find_bar<V: 'static>(
@@ -139,6 +140,7 @@ pub(super) fn find_bar<V: 'static>(
 ) -> impl IntoElement + use<V> {
     let t = cx.theme();
     let query = bar.query;
+    let id = |file, diff| if bar.file { file } else { diff };
     let count = format!(
         "{} / {} results",
         if bar.shown == 0 { 0 } else { bar.active + 1 },
@@ -199,7 +201,9 @@ pub(super) fn find_bar<V: 'static>(
                                 .child(icon("diff-find-search", 16., t.text))
                                 .child(
                                     div()
-                                        .id("diff-find-input")
+                                        .id(id("file-find-input", "diff-find-input"))
+                                        .min_w_0()
+                                        .overflow_hidden()
                                         .flex_1()
                                         .cursor_text()
                                         .role(gpui::Role::TextInput)
@@ -233,7 +237,7 @@ pub(super) fn find_bar<V: 'static>(
                                 .child(div().mx(px(8.)).w(px(1.)).h(px(16.)).bg(t.border))
                                 .child(
                                     button(
-                                        "diff-find-close",
+                                        id("file-find-close", "diff-find-close"),
                                         "diff-find-close",
                                         "Close find",
                                         24.,
@@ -255,7 +259,7 @@ pub(super) fn find_bar<V: 'static>(
                         .border_color(t.border)
                         .child(
                             button(
-                                "diff-find-previous",
+                                id("file-find-previous", "diff-find-previous"),
                                 "diff-find-previous",
                                 "Previous result",
                                 16.,
@@ -265,7 +269,7 @@ pub(super) fn find_bar<V: 'static>(
                         )
                         .child(
                             button(
-                                "diff-find-next",
+                                id("file-find-next", "diff-find-next"),
                                 "diff-find-next",
                                 "Next result",
                                 16.,
@@ -286,8 +290,9 @@ pub(super) fn find_bar<V: 'static>(
     deferred(
         div()
             .absolute()
-            .top(bar.top - (outset - find_shadow.offset.y))
-            .right(px(12.) - outset)
+            .top(px(if bar.file { -38. } else { -36. }) - (outset - find_shadow.offset.y))
+            .right(px(if bar.file { 16. } else { 12. }) - outset)
+            .opacity(bar.opacity)
             .w(px(340.) + outset * 2.)
             .h(px(81.) + outset * 2.)
             .pt(outset - find_shadow.offset.y)
@@ -305,10 +310,11 @@ impl FileView {
     /// `⌘F` in the file tab: opens `Find in file…` with its query selected. `false` when the
     /// tab is not focused or shows no lines.
     pub fn open_find(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
-        if !self
-            .focus
-            .as_ref()
-            .is_some_and(|focus| focus.contains_focused(window, cx))
+        if self.edit.is_some()
+            || !self
+                .focus
+                .as_ref()
+                .is_some_and(|focus| focus.contains_focused(window, cx))
             || self.line_count == 0
         {
             return false;
@@ -321,8 +327,20 @@ impl FileView {
         true
     }
 
+    pub(in crate::screens::diff) fn set_find_query(&mut self, query: &str, cx: &mut Context<Self>) {
+        self.show_source = true;
+        self.find = Some(controls::TextField {
+            text: query.into(),
+            selected: false,
+        });
+        self.find_active = 0;
+        self.search_file();
+        cx.notify();
+    }
+
     pub fn close_find(&mut self, cx: &mut Context<Self>) {
         self.find = None;
+        self.find_active = 0;
         self.find_matches.clear();
         self.find_total = 0;
         cx.notify();
@@ -414,7 +432,7 @@ impl FileView {
             .take_while(move |(_, (line, _))| *line == index)
             .map(move |(offset, (_, range))| {
                 let background: gpui::Hsla = if start + offset == self.find_active {
-                    rgb(0x1f375d).into()
+                    gpui::rgba(0x989898bf).into()
                 } else {
                     gpui::rgba(0xff963266).into()
                 };
@@ -440,23 +458,14 @@ impl FileView {
         cx.notify();
     }
 
-    pub(super) fn file_find_bar(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn file_find_options(&self, cx: &Context<Self>) -> Div {
         let t = cx.theme();
-        let query = self
-            .find
-            .as_ref()
-            .map_or(String::new(), |find| find.text.clone());
-        let count = if self.find_total == 0 {
-            "No results".to_owned()
-        } else {
-            format!("{} of {}", self.find_active + 1, self.find_total)
-        };
-        let options = self.find_options;
         let toggle = |id: &'static str,
                       label: &'static str,
                       glyph: &'static str,
-                      on: bool,
                       option: fn(&mut FindOptions) -> &mut bool| {
+            let mut options = self.find_options;
+            let on = *option(&mut options);
             div()
                 .id(id)
                 .role(gpui::Role::Button)
@@ -466,135 +475,282 @@ impl FileView {
                 } else {
                     gpui::Toggled::False
                 })
-                .h(px(20.))
-                .px(px(3.))
+                .h(px(24.))
+                .px(px(9.))
                 .flex()
                 .items_center()
-                .rounded(px(6.))
+                .rounded(px(8.))
                 .cursor_pointer()
+                .hover(|d| d.bg(t.text_alpha_10))
                 .when(on, |d| d.bg(t.text_alpha_10))
-                .child(text(
-                    glyph,
-                    12.,
-                    16.,
-                    430.,
-                    if on { t.text } else { t.text_tertiary },
-                ))
-                .on_click(cx.listener(move |this, _, _, cx| this.toggle_find_option(option, cx)))
+                .child(
+                    text(
+                        glyph,
+                        12.,
+                        16.,
+                        430.,
+                        if on { t.text } else { t.text_tertiary },
+                    )
+                    .when(glyph == "ab", |d| d.underline()),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if this.find.is_some() {
+                        this.toggle_find_option(option, cx);
+                    }
+                }))
         };
-        let arrow = |id: &'static str, label: &'static str, previous: bool| {
-            let up = icon("composer-arrow-up", 16., t.text_secondary);
-            let glyph = if previous {
-                up
-            } else {
-                up.with_transformation(gpui::Transformation::rotate(gpui::radians(
-                    std::f32::consts::PI,
-                )))
-            };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(toggle("file-find-case", "Match case", "Aa", |o| {
+                &mut o.case
+            }))
+            .child(toggle("file-find-word", "Whole word", "ab", |o| {
+                &mut o.word
+            }))
+            .child(toggle("file-find-regex", "Regular expression", ".*", |o| {
+                &mut o.regex
+            }))
+            .when(self.can_edit(), |d| {
+                d.child(
+                    div()
+                        .id("file-find-replace")
+                        .role(gpui::Role::Button)
+                        .aria_label("Replace")
+                        .w(px(34.))
+                        .h(px(24.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(8.))
+                        .aria_disabled(self.find_matches.is_empty())
+                        .when(!self.find_matches.is_empty(), |d| {
+                            d.cursor_pointer()
+                                .hover(|s| s.bg(t.text_alpha_10))
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.edit_match(window, cx)),
+                                )
+                        })
+                        .child(icon("thread-chevron-right", 16., t.text_tertiary)),
+                )
+            })
+    }
+
+    fn selected_match(&self) -> Option<(u32, Range<usize>)> {
+        let (index, range) = self.find_matches.get(self.find_active)?;
+        let contents = self.contents.as_ref()?.as_ref().ok()?;
+        let line = controls::lines(contents).nth(*index)?;
+        let start = line.as_ptr().addr() - contents.as_ptr().addr();
+        Some((*index as u32 + 1, start + range.start..start + range.end))
+    }
+
+    fn edit_match(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((line, range)) = self.selected_match() else {
+            return;
+        };
+        self.edit_at(line, window, cx);
+        if let Some(edit) = &self.edit {
+            edit.editor.update(cx, |editor, cx| {
+                editor.set_cursor(range.start, cx);
+                editor.select_to(range.end, cx);
+            });
+        }
+    }
+
+    fn add_match(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some((_, range)) = self.selected_match()
+            && let Some(Ok(contents)) = &self.contents
+        {
+            cx.emit(FileTreeRequest::AddToChat(contents[range].to_owned()));
+            self.close_find(cx);
+        }
+    }
+
+    fn match_toolbar(
+        &self,
+        anchor: MatchAnchor,
+        opacity: f32,
+        cx: &Context<Self>,
+    ) -> gpui::AnyElement {
+        let t = cx.theme();
+        let button = |id: &'static str,
+                      label: &'static str,
+                      width,
+                      action: fn(&mut Self, &mut Window, &mut Context<Self>)| {
             div()
                 .id(id)
-                .role(gpui::Role::Button)
-                .aria_label(label)
-                .size(px(24.))
+                .debug_selector(move || id.into())
+                .w(px(width))
+                .h(px(28.))
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(8.))
-                .cursor_pointer()
-                .hover(|s| s.bg(t.text_alpha_10))
-                .child(glyph)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.next_find(previous, cx);
-                }))
+                .rounded(px(9.))
+                .child(text(label, 13., 18., 430., t.text))
+                .when(!self.find_matches.is_empty(), |d| {
+                    d.role(gpui::Role::Button)
+                        .aria_label(label)
+                        .focusable()
+                        .tab_index(0)
+                        .focus_visible(crate::composer::menu::trigger_focus)
+                        .cursor_pointer()
+                        .hover(|d| d.bg(t.text_alpha_10))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            action(this, window, cx);
+                            cx.stop_propagation();
+                        }))
+                        .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                action(this, window, cx);
+                                cx.stop_propagation();
+                            }
+                        }))
+                })
         };
-        let panel = div()
-            .relative()
-            .w(px(320.))
-            .h(px(38.))
-            .pl(px(3.))
-            .pr(px(8.))
+        let mut toolbar = div()
             .flex()
-            .items_center()
-            .gap(px(6.))
-            .rounded(px(12.))
-            .border_1()
-            .border_color(rgb(0x444444))
-            .bg(rgb(0x111111))
-            .child(
-                // The original's 1 px focus outline sits outside the field's own border.
-                div().p(px(1.)).rounded(px(10.)).bg(rgb(0x69b1ff)).child(
-                    div()
-                        .id("file-find-input")
-                        .role(gpui::Role::TextInput)
-                        .aria_label("Find in file")
-                        .aria_value(query.clone())
-                        .w(px(200.))
-                        .h(px(28.))
-                        .pl(px(7.))
-                        .pr(px(4.))
-                        .flex()
-                        .items_center()
-                        .rounded(px(9.))
-                        .border_1()
-                        .border_color(rgb(0x282828))
-                        .bg(rgb(0x111111))
-                        .cursor_text()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .child(text(query, 13., 18., 430., t.text)),
-                        )
-                        .child(toggle(
-                            "file-find-case",
-                            "Match case",
-                            "Aa",
-                            options.case,
-                            |o| &mut o.case,
-                        ))
-                        .child(toggle(
-                            "file-find-word",
-                            "Match whole word",
-                            "ab",
-                            options.word,
-                            |o| &mut o.word,
-                        ))
-                        .child(toggle(
-                            "file-find-regex",
-                            "Use regular expression",
-                            ".*",
-                            options.regex,
-                            |o| &mut o.regex,
-                        )),
-                ),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .child(text(count, 13., 18., 430., t.text_tertiary)),
-            )
-            .child(arrow("file-find-previous", "Previous match", true))
-            .child(arrow("file-find-next", "Next match", false))
-            .child(
-                div()
-                    .id("file-find-close")
-                    .role(gpui::Role::Button)
-                    .aria_label("Close search")
-                    .absolute()
-                    .top(px(-10.))
-                    .right(px(-9.5))
-                    .size(px(20.))
-                    .rounded_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(rgb(0x7c7c7c))
-                    .cursor_pointer()
-                    .child(icon("diff-find-close", 12., rgb(0x191919).into()))
-                    .on_click(cx.listener(|this, _, _, cx| this.close_find(cx))),
-            );
-        deferred(div().absolute().top(px(64.)).right(px(32.)).child(panel)).with_priority(3)
+            .font_family(SANS)
+            .opacity(opacity)
+            .occlude()
+            .p(px(1.))
+            .w(px(if self.can_edit() { 124.94 } else { 86.38 }))
+            .h(px(30.))
+            .child(shapes::decoration(Decoration {
+                fill: Some(t.surface_elevated_secondary),
+                border: Some((px(1.), t.border)),
+                radius: Corners::all(px(10.)),
+                shadows: vec![shadow(black().opacity(0.1), 4., 8., -2., false)],
+                ..Default::default()
+            }))
+            .child(button(
+                "file-selection-add",
+                "Add to chat",
+                84.38,
+                Self::add_match,
+            ))
+            .when(self.can_edit(), |d| {
+                d.child(div().w(px(1.)).h(px(28.)).bg(t.border))
+                    .child(button(
+                        "file-selection-edit",
+                        "Edit",
+                        37.56,
+                        Self::edit_match,
+                    ))
+            })
+            .into_any_element();
+        let scroll = self.scroll.clone();
+        gpui::canvas(
+            move |_, window, cx| {
+                let (line, range) = anchor;
+                let first = line.position_for_index(range.start)?;
+                let last = line.position_for_index(range.end)?;
+                let viewport = scroll.bounds();
+                let bottom = first.y + line.line_height();
+                if bottom <= viewport.top()
+                    || first.y >= viewport.bottom()
+                    || first.x >= viewport.right()
+                {
+                    return None;
+                }
+                let size = toolbar.layout_as_root(viewport.size.into(), window, cx);
+                let left = viewport.left() + px(8.);
+                let x = ((first.x + last.x - size.width) / 2.)
+                    .clamp(left, (viewport.right() - size.width - px(8.)).max(left));
+                let below = bottom + px(4.);
+                let y = if below + size.height <= viewport.bottom() {
+                    below
+                } else {
+                    first.y - px(4.) - size.height
+                };
+                toolbar.prepaint_at(gpui::point(x, y), window, cx);
+                Some(toolbar)
+            },
+            |_, toolbar, window, cx| {
+                if let Some(mut toolbar) = toolbar {
+                    toolbar.paint(window, cx);
+                }
+            },
+        )
+        .absolute()
+        .size_full()
+        .into_any_element()
     }
+
+    pub(super) fn find_overlays(
+        &mut self,
+        anchor: Option<MatchAnchor>,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        let state = &mut self.find_overlays;
+        let clock = cx.background_executor().now();
+        let now = clock - *state.epoch.get_or_insert(clock);
+        let fade = |track: &mut crate::motion::HoverFade, show: bool| {
+            if crate::motion::reduced(cx) || crate::screens::home::animation_finished(window, cx) {
+                *track = crate::motion::HoverFade::settled(if show { 1. } else { 0. });
+            } else {
+                track.set_hovered(show, now);
+                if track.is_animating(now) {
+                    window.request_animation_frame();
+                }
+            }
+            track.value(now)
+        };
+        let bar = fade(&mut state.bar, self.find.is_some());
+        let toolbar = fade(&mut state.toolbar, anchor.is_some());
+        if let Some(field) = &self.find {
+            state.query.clone_from(&field.text);
+            state.active = self.find_active;
+            state.total = self.find_total;
+        }
+        if anchor.is_some() || toolbar == 0. {
+            state.anchor = anchor;
+        }
+        let mut overlays = Vec::new();
+        if bar > 0. || self.find.is_some() {
+            let state = &self.find_overlays;
+            overlays.push(
+                find_bar(
+                    FindBar {
+                        label: "Find in file",
+                        placeholder: "Find in file…",
+                        query: &state.query,
+                        active: state.active,
+                        total: state.total,
+                        shown: state.total,
+                        file: true,
+                        opacity: bar,
+                        scope: Some(self.file_find_options(cx)),
+                    },
+                    Self::close_find,
+                    |this, previous, cx| {
+                        this.next_find(previous, cx);
+                    },
+                    cx,
+                )
+                .into_any_element(),
+            );
+        }
+        if let Some(anchor) = self.find_overlays.anchor.clone() {
+            overlays.push(self.match_toolbar(anchor, toolbar, cx));
+        }
+        overlays
+    }
+}
+
+pub(super) type MatchAnchor = (gpui::TextLayout, Range<usize>);
+
+#[derive(Default)]
+pub(super) struct FindOverlays {
+    epoch: Option<std::time::Instant>,
+    bar: crate::motion::HoverFade,
+    toolbar: crate::motion::HoverFade,
+    anchor: Option<MatchAnchor>,
+    query: String,
+    active: usize,
+    total: usize,
 }
 
 /// The file search panel's toggles. The query matches as typed, case-insensitively, unless
