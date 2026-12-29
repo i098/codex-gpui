@@ -309,8 +309,17 @@ const STATES = {
       await d.waitFor(`fetch("/__r1/replay-running-command?sid=" + __R1__.sid).then(async (r) => (await r.text(), r.ok))`, "replay");
     }
     await d.waitFor(`[...document.querySelectorAll("button")].some((b) => b.getAttribute("aria-label") === "Stop all background terminals")`, "background terminal list");
-    if (await d.evaluate(`!!document.querySelector('button[aria-label="Dismiss"]') && document.body.innerText.includes("View activity")`)) {
-      await d.click(`document.querySelector('button[aria-label="Dismiss"]')`, "View activity dismiss");
+    const dismissViewActivity = `(() => {
+      const heading = [...document.querySelectorAll("*")].find((el) => el.childElementCount === 0 && el.textContent?.trim() === "View activity" && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      if (!heading) return null;
+      for (let box = heading.parentElement; box && box !== document.body && box.getBoundingClientRect().width <= 400; box = box.parentElement) {
+        const btn = [...box.querySelectorAll('button[aria-label="Dismiss"]')].find((b) => b.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && b.getBoundingClientRect().width > 0);
+        if (btn) return btn;
+      }
+      return null;
+    })()`;
+    if (await d.evaluate(`!!(${dismissViewActivity})`)) {
+      await d.click(dismissViewActivity, "View activity dismiss");
       await d.sleep(300);
     }
     // The list lives in the thread summary panel (header `Summary`); its row opens the

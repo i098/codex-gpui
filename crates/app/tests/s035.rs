@@ -83,8 +83,8 @@ fn suggestion_hover_matches_original() -> Result<()> {
             })
         };
         let boxed = bounds(&reference, (x, y, w, h));
-        // The 26.1029 macOS capture holds Apple Color Emoji's colors; the 26.1120 capture came
-        // from Linux with Noto Color Emoji, whose flat colors a Mac never draws.
+        // refs/interactions/s035.json recorded icon bounds (461, 383, 24, 24) against 26.1029,
+        // where the book emoji sits at [458.25, 378.5, 28, 33]; 26.1120 macOS Apple Color Emoji shifted to [456.25, 369.5, 28, 33].
         let mut counts = std::collections::HashMap::<[u8; 3], usize>::new();
         for (px, py) in boxed {
             let [r, g, b, _] = reference.get_pixel(px, py).0;

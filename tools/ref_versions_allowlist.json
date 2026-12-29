@@ -17,7 +17,7 @@
       "path": "crates/app/tests/s035.rs",
       "ref_dir": "refs-26.1029",
       "count": 1,
-      "reason": "The 26.1029 macOS capture holds Apple Color Emoji; the 26.1120 Linux capture holds Noto Color Emoji.",
+      "reason": "refs/interactions/s035.json recorded icon bounds against refs-26.1029 (book emoji at y=378.5); the macOS 26.1120 capture also uses Apple Color Emoji but shifted it to y=369.5.",
       "owner": "macOS emoji reference recapture"
     },
     {
