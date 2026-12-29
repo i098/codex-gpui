@@ -1,7 +1,7 @@
 //! Replays the original thread actions from refs/interactions/s006.json.
 mod common;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use common::*;
 use serde_json::{Value, json};
 
@@ -229,23 +229,23 @@ fn failed_resend_preserves_both_drafts() -> Result<()> {
 }
 
 fn edit_target(step: &Value) -> Result<(f32, f32)> {
-    let spec: Value = serde_json::from_slice(&std::fs::read(format!(
-        "{ROOT}/refs-26.1029/thread/dark@1280x832.spec.json"
-    ))?)?;
-    let rect = &spec["nodes"]
+    let spec: Value =
+        serde_json::from_str(include_str!("../../../refs/thread/dark@1280x832.spec.json"))?;
+    let group = spec["nodes"]
         .as_array()
-        .unwrap()
+        .context("thread nodes")?
         .iter()
         .find(|n| {
             n["cls"]
                 .as_str()
                 .is_some_and(|s| s.contains("group/user-message"))
         })
-        .unwrap()["rect"];
-    Ok((
-        target(step).0,
-        (rect[1].as_f64().unwrap() + rect[3].as_f64().unwrap() - 13.) as f32,
-    ))
+        .context("user message")?;
+    let [x, y, w, h]: [f32; 4] = serde_json::from_value(group["rect"].clone())?;
+    let button = &step["target"]["bbox"];
+    let width = button["w"].as_f64().context("edit width")? as f32;
+    let height = button["h"].as_f64().context("edit height")? as f32;
+    Ok((x + w - 4. - width / 2., y + h - height / 2.))
 }
 
 fn target(step: &Value) -> (f32, f32) {
