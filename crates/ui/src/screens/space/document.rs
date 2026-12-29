@@ -1,5 +1,5 @@
 use super::button;
-use crate::{composer::Composer, icon::icon, motion, text};
+use crate::{composer::Composer, motion, text};
 use gpui::{
     Animation, AnimationExt as _, App, AppContext as _, ClipboardItem, Context, Div, Entity,
     EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
@@ -16,9 +16,6 @@ pub struct OpenPage {
     pub id: String,
     pub title: String,
 }
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ClosePage;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareRequest {
@@ -242,14 +239,33 @@ pub struct Document {
 
 impl Document {
     pub fn title(&self) -> SharedString {
-        let title = match &self.content {
+        self.title_or("Untitled")
+    }
+
+    pub fn tab_title(&self) -> SharedString {
+        self.title_or("Page")
+    }
+
+    pub fn reopen(&self) -> OpenPage {
+        OpenPage {
+            id: self.id.clone(),
+            title: self.current_title().to_owned(),
+        }
+    }
+
+    fn current_title(&self) -> &str {
+        match &self.content {
             Content::Ready { title, .. } => title,
             _ => &self.title,
-        };
+        }
+    }
+
+    fn title_or(&self, empty: &'static str) -> SharedString {
+        let title = self.current_title();
         if title.trim().is_empty() {
-            "Untitled".into()
+            empty.into()
         } else {
-            title.clone().into()
+            title.to_owned().into()
         }
     }
 }
@@ -334,7 +350,6 @@ pub struct PageView {
 }
 
 impl EventEmitter<ShareRequest> for PageView {}
-impl EventEmitter<ClosePage> for PageView {}
 impl Focusable for PageView {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -357,8 +372,8 @@ impl Render for PageView {
             .track_focus(&self.focus)
             .flex()
             .flex_col()
-            .pt(px(30.))
-            .px(px(30.))
+            .pt(px(10.))
+            .px(px(16.))
             .bg(t.surface)
             .child(self.document_header(&self.document, window, cx))
             .child(
@@ -409,6 +424,7 @@ impl PageView {
             _ => "",
         };
         let follow = self.title_field.read(cx).field_text() == shown;
+        document.title = document.current_title().to_owned();
         let active_id = document.ui.active_block.clone();
         let active_old = active_id
             .as_deref()
@@ -746,23 +762,17 @@ impl PageView {
         let writable = matches!(document.content, Content::Ready { edit: Some(_), .. });
         div()
             .h(px(32.))
-            .mb(px(20.))
+            .mb(px(16.))
             .flex()
+            .flex_none()
             .items_center()
             .justify_between()
             .gap(px(12.))
             .min_w_0()
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(4.))
+                text(document.tab_title(), 13., 18., 500., t.text_secondary)
                     .min_w_0()
-                    .child(button("document-space", "Space", window, cx, |_, _, cx| {
-                        cx.emit(ClosePage)
-                    }))
-                    .child(icon("chevron-right", 16., t.text_tertiary))
-                    .child(text("Pages", 13., 18., 500., t.text_secondary)),
+                    .truncate(),
             )
             .child(
                 div()
@@ -951,7 +961,6 @@ impl PageView {
                     .flex()
                     .flex_col()
                     .gap(px(12.))
-                    .max_w(px(768.))
                     .child(title_row)
                     .when(writable, |d| d.child(self.formatting_toolbar(window, cx)))
                     .when(writable && document.ui.insert_menu.is_visible(), |d| {

@@ -36,7 +36,7 @@ fn page_titles(fx: &Fx) -> Option<Vec<String>> {
         let Pages::Ready(pages) = &page.pages else {
             return None;
         };
-        Some(pages.iter().map(|page| page.title.clone()).collect())
+        Some(pages.iter().map(|page| page.label().to_owned()).collect())
     })
 }
 

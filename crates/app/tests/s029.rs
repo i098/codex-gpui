@@ -48,6 +48,7 @@ fn port_tabs(fx: &Fx) -> Vec<(String, bool)> {
                     SidePanel::File(_) => "math.py",
                     SidePanel::Artifact(_) => unreachable!("s029 opens no artifact"),
                     SidePanel::Image => "Image view",
+                    SidePanel::Page(_) => "Page",
                     SidePanel::SideChat(_) => "Side chat",
                     SidePanel::Sources => "Sources",
                     SidePanel::Plan => "Plan",

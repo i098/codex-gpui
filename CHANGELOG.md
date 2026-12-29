@@ -18,6 +18,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - The thread header has a Share button between the chat actions and the summary button, as in Codex 26.1120. It shares the open chat, the same as Share in the chat actions menu (#1661).
 
 ### Changed
+- A Page opens in a side panel tab, as in Codex 26.1120: next to the chat from `New tab` ▸ `New page`, and full width from the Space list. The tab shows live changes, and the full view button shows the list beside it (#1721, #1723).
 - Scheduled matches Codex 26.1120: ownership filtering (`Owner`) moves into the Filter menu behind a teams gate, and the Personal/Team tabs and `Manage teams` link are removed (previously added from 26.1007 in #989).
 - `Chat sidebar options` ▸ `Organize sidebar` adds `By connection`, grouping local projects under `This computer` and configured remote connections below it (#1663).
 - Settings follows Codex 26.1120: select your name above Account to open Profile. The App, Data & Privacy and Integrations groups follow Account. General has one flat list with a subtitle, and switches are black and white (#1638).

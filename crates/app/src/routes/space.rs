@@ -2,9 +2,7 @@ use crate::chatgpt::{self, Gate};
 use crate::*;
 use gpui::Div;
 use ui::screens::space::{
-    self, Retry, Space, SpacePage, Spaces,
-    document::{ClosePage, OpenPage, PageView, ShareRequest},
-    library::Action,
+    self, Retry, Space, SpacePage, Spaces, document::ShareRequest, library::Action,
 };
 
 mod library;
@@ -29,7 +27,7 @@ pub(super) fn actions(root: Div, cx: &mut Context<Root>) -> Div {
     )
 }
 
-pub(super) fn page(root: &mut Root, cx: &mut Context<Root>) -> Entity<Shell> {
+pub(super) fn page(root: &mut Root, window: &mut Window, cx: &mut Context<Root>) -> Entity<Shell> {
     let (shell, page) = space::shell(cx);
     cx.subscribe(&page, |root, page, _: &Retry, cx| load(root, page, cx))
         .detach();
@@ -45,9 +43,8 @@ pub(super) fn page(root: &mut Root, cx: &mut Context<Root>) -> Entity<Shell> {
         library::on_action(root, page, action, cx)
     })
     .detach();
-    cx.subscribe(&page, |root, page, open: &OpenPage, cx| {
-        let view = page_view(root, open.clone(), false, cx);
-        page.update(cx, |page, cx| page.set_document(Some(view), cx));
+    cx.subscribe_in(&page, window, |root, _, open: &OpenPage, window, cx| {
+        root.open_page(open.clone(), false, window, cx)
     })
     .detach();
     load(root, page.clone(), cx);
@@ -68,12 +65,8 @@ fn page_view(
         on_share(root, view, share.page_id.clone(), share.email.clone(), cx)
     })
     .detach();
-    cx.subscribe(&view, |root, _, _: &ClosePage, cx| {
-        if let Some(page) = &root.space_page {
-            page.update(cx, |page, cx| page.set_document(None, cx));
-        }
-    })
-    .detach();
+    cx.observe(&view, |root, view, cx| root.sync_page_title(&view, cx))
+        .detach();
     realtime::open(root, view.downgrade(), id, cx);
     view
 }
@@ -139,11 +132,7 @@ fn pages(host: &dyn host::Host) -> Result<Vec<space::Page>> {
         .filter_map(|item| {
             Some(space::Page {
                 id: item["page_id"].as_str().or(item["id"].as_str())?.to_owned(),
-                title: item["title"]
-                    .as_str()
-                    .filter(|title| !title.is_empty())
-                    .unwrap_or("Untitled")
-                    .to_owned(),
+                title: item["title"].as_str().unwrap_or_default().to_owned(),
                 document_type: item["document_type"].as_str().map(str::to_owned),
             })
         })
@@ -167,7 +156,7 @@ fn create_page(host: &dyn host::Host, idempotency_key: &str) -> Result<space::Pa
         .context("POST /pages answered no metadata.page_id")?;
     Ok(space::Page {
         id: id.to_owned(),
-        title: "Untitled".to_owned(),
+        title: String::new(),
         document_type: created["metadata"]["document_type"]
             .as_str()
             .map(str::to_owned),
@@ -196,8 +185,8 @@ impl Root {
         .is_ok_and(|payload| Gate::Pages.enabled(&payload))
     }
 
-    /// `New page`: creates a private Page and opens it with the cursor in its title.
-    // shortcut: the Page opens in the Space screen, not in the side panel as in the original.
+    /// `New page`: creates a private Page and opens it in place of the `New tab` tab, with the
+    /// cursor in its title.
     pub(crate) fn new_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.creating_page, true) {
             return;
@@ -212,15 +201,14 @@ impl Root {
                 this.creating_page = false;
                 match created {
                     Ok(created) => {
-                        this.navigate(Route::Space, window, cx);
-                        if let Some(page) = this.space_page().cloned() {
-                            let open = OpenPage {
-                                id: created.id,
-                                title: created.title,
-                            };
-                            let view = page_view(this, open, true, cx);
-                            page.update(cx, |page, cx| page.set_document(Some(view), cx));
+                        let open = OpenPage {
+                            id: created.id.clone(),
+                            title: created.title.clone(),
+                        };
+                        if let Some(space) = &this.space_page {
+                            space.update(cx, |space, cx| space.page_created(created, cx));
                         }
+                        this.open_page(open, true, window, cx);
                     }
                     Err(error) => {
                         eprintln!("codex-gpui: cannot create page: {error:#}");
@@ -231,6 +219,56 @@ impl Root {
             .ok();
         })
         .detach();
+    }
+
+    pub(crate) fn open_page(
+        &mut self,
+        open: OpenPage,
+        created: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let layout = self.workspace_layout();
+        if created {
+            self.tabs.retain(|side| *side != SidePanel::NewTab);
+            self.new_tab = None;
+        }
+        let shown = self.tabs.iter().copied().find(|side| {
+            matches!(side, SidePanel::Page(key) if self
+                .page_tab(*key)
+                .is_some_and(|page| page.read(cx).document.id == open.id))
+        });
+        let side = shown.unwrap_or_else(|| {
+            let key = self.next_page;
+            self.next_page += 1;
+            let view = page_view(self, open, created, cx);
+            self.pages.push((key, view));
+            self.tabs.push(SidePanel::Page(key));
+            SidePanel::Page(key)
+        });
+        self.side = Some(side);
+        self.workspace_layout = match layout {
+            WorkspaceLayout::Chat if self.space_tabs => WorkspaceLayout::Full,
+            WorkspaceLayout::Chat => WorkspaceLayout::Split,
+            layout => layout,
+        };
+        if matches!(self.state.route, Route::Thread(_) | Route::Space) {
+            self.sync(window, cx);
+        }
+    }
+
+    fn sync_page_title(&self, view: &Entity<PageView>, cx: &mut Context<Self>) {
+        let document = &view.read(cx).document;
+        let (page, label) = (document.reopen(), document.tab_title());
+        let index = self.tabs.iter().position(
+            |side| matches!(side, SidePanel::Page(key) if self.page_tab(*key) == Some(view)),
+        );
+        if let (Some(index), Some(split)) = (index, &self.split) {
+            split.update(cx, |split, cx| split.set_tab_label(index, label, cx));
+        }
+        if let Some(space) = &self.space_page {
+            space.update(cx, |space, cx| space.rename_page(page, cx));
+        }
     }
 }
 
@@ -437,7 +475,7 @@ mod tests {
             })
         );
         assert_eq!(page.id, "p1");
-        assert_eq!(page.title, "Untitled");
+        assert_eq!(page.label(), "Untitled");
         assert_eq!(page.document_type.as_deref(), Some("page"));
         Ok(())
     }

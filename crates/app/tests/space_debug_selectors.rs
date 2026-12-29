@@ -73,9 +73,11 @@ impl Host for Backend {
     }
 }
 
-fn open_page(root: &app::Root, cx: &gpui::App) -> Option<Entity<PageView>> {
-    root.space_page()
-        .and_then(|space| space.read(cx).document.clone())
+fn open_page(root: &app::Root) -> Option<Entity<PageView>> {
+    match root.side_panel()? {
+        app::SidePanel::Page(key) => root.page_tab(key).cloned(),
+        _ => None,
+    }
 }
 
 fn require_selectors(fx: &mut Fx, selectors: &[&str]) -> Result<()> {
@@ -218,11 +220,11 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
     fx.click_id("page-doc-1")?;
     fx.wait("the closed room", |fx| {
         fx.read(|root, cx| {
-            open_page(root, cx)
+            open_page(root)
                 .is_some_and(|page| matches!(page.read(cx).document.content, Content::Failed))
         })
     })?;
-    let page = fx.read(open_page).context("open page")?;
+    let page = fx.read(|root, _| open_page(root)).context("open page")?;
     let (edit_tx, edit_rx) = async_channel::unbounded();
 
     fx.cx.update(|cx| {
@@ -267,7 +269,6 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
     require_selectors(
         &mut fx,
         &[
-            "document-space",
             "document-share",
             "document-template",
             "document-title-input",
@@ -461,8 +462,8 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
     fx.advance(ui::motion::BASIC)?;
     ensure!(fx.read(|_, cx| page.read(cx).document.ui.share_menu == Overlay::Closed));
 
-    fx.click_id("document-space")?;
-    ensure!(fx.read(|root, cx| open_page(root, cx).is_none()));
+    fx.click_id("side-tab-close-0")?;
+    ensure!(fx.read(|root, _| open_page(root).is_none()));
 
     Ok(())
 }

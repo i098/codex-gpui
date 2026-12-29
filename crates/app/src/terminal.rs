@@ -851,7 +851,7 @@ impl Root {
         if let std::collections::hash_map::Entry::Vacant(slot) = self.terminal.panels.entry(id) {
             let panel = cx.new(|cx| TerminalPanel::new(cwd, cloud, cx));
             cx.subscribe_in(&panel, window, |root, _, _: &PanelChanged, window, cx| {
-                if root.side == Some(SidePanel::Console)
+                if root.chat_side() == Some(SidePanel::Console)
                     && root
                         .terminal_panel()
                         .is_some_and(|panel| panel.read(cx).sessions.is_empty())
@@ -877,7 +877,7 @@ impl Root {
         });
         self.terminal.visible = bottom;
         if bottom {
-            if self.side == Some(SidePanel::Console) {
+            if self.chat_side() == Some(SidePanel::Console) {
                 self.close_side(SidePanel::Console, window, cx);
             }
             self.sync_terminal(cx);

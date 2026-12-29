@@ -583,6 +583,9 @@ impl Root {
             }
             Link::LibraryShare(target) => {
                 self.navigate(Route::Space, window, cx);
+                if self.workspace_layout() == WorkspaceLayout::Full {
+                    self.set_workspace_layout(WorkspaceLayout::Split, window, cx);
+                }
                 if let Some(page) = self.space_page().cloned() {
                     page.update(cx, |page, cx| page.open_share(target.clone(), cx));
                 }

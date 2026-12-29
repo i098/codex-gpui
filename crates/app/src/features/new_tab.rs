@@ -1,5 +1,6 @@
 //! PANEL-20: the side panel's `New tab` page. The strip's and the titlebar's `New tab`
-//! button open it; a pick replaces the `New tab` tab with the tab it opens.
+//! button open it; a pick replaces the `New tab` tab with the tab it opens. On the Space route
+//! it offers `New page` alone.
 
 use super::command_destinations::recent_files;
 use crate::*;
@@ -14,8 +15,12 @@ pub(super) fn actions(root: Div, cx: &mut Context<Root>) -> Div {
 }
 
 impl Root {
-    fn open_new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(thread) = &self.thread else { return };
+    fn thread_new_tab(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<NewTabPage>> {
+        let thread = self.thread.as_ref()?;
         let cwd = std::path::Path::new(thread.read(cx).cwd())
             .components()
             .as_path()
@@ -53,11 +58,25 @@ impl Root {
             }
         })
         .detach();
+        Some(page)
+    }
+
+    fn open_new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let page = if self.space_tabs {
+            Some(cx.new(|_| NewTabPage::for_space()))
+        } else {
+            self.thread_new_tab(window, cx)
+        };
+        let Some(page) = page else { return };
         cx.subscribe_in(&page, window, |this, _, pick: &NewTabPick, window, cx| {
             // `Terminal options` ▸ `Open bottom terminal` runs `toggleBottomPanel`; the page stays.
             if *pick == NewTabPick::BottomTerminal {
                 this.show_terminal(Some(true), window, cx);
                 this.sync(window, cx);
+                return;
+            }
+            if *pick == NewTabPick::Page {
+                this.new_page(window, cx);
                 return;
             }
             this.tabs.retain(|tab| *tab != SidePanel::NewTab);
@@ -69,7 +88,7 @@ impl Root {
                 NewTabPick::SideChat => {
                     window.dispatch_action(Box::new(super::shortcuts::OpenCurrentSideChat), cx)
                 }
-                NewTabPick::BottomTerminal => {}
+                NewTabPick::BottomTerminal | NewTabPick::Page => {}
                 NewTabPick::Browser => {
                     this.open_browser_tab(None, window, cx);
                 }
@@ -80,7 +99,6 @@ impl Root {
                     }),
                     cx,
                 ),
-                NewTabPick::Page => this.new_page(window, cx),
             }
             this.sync(window, cx);
         })

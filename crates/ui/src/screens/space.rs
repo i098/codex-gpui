@@ -54,6 +54,16 @@ pub enum View {
     Sites,
 }
 
+impl Page {
+    pub fn label(&self) -> &str {
+        if self.title.trim().is_empty() {
+            "Untitled"
+        } else {
+            &self.title
+        }
+    }
+}
+
 impl View {
     const TABS: [View; 6] = [
         View::Suggested,
@@ -152,7 +162,6 @@ pub struct SpacePage {
     pub query: Entity<Composer>,
     /// `Files`: the Library replaces the Spaces list while it is `Some`.
     pub library: Option<library::Library>,
-    pub document: Option<Entity<document::PageView>>,
     /// Library search field, dialog name field and sharing invite field.
     search_field: Entity<Composer>,
     library_field: Entity<Composer>,
@@ -161,6 +170,7 @@ pub struct SpacePage {
     pub preview_image: Option<(String, std::sync::Arc<gpui::Image>)>,
     confirmation: Option<Entity<Confirmation>>,
     focus: FocusHandle,
+    scroll: gpui::ScrollHandle,
 }
 
 impl EventEmitter<Retry> for SpacePage {}
@@ -204,15 +214,6 @@ impl SpacePage {
         cx.emit(CreatePage);
     }
 
-    pub fn set_document(
-        &mut self,
-        document: Option<Entity<document::PageView>>,
-        cx: &mut Context<Self>,
-    ) {
-        self.document = document;
-        cx.notify();
-    }
-
     pub fn page_created(&mut self, page: Page, cx: &mut Context<Self>) {
         self.creating = false;
         let id = page.id.clone();
@@ -232,6 +233,17 @@ impl SpacePage {
                 .ok();
             })
             .detach();
+        }
+    }
+
+    pub fn rename_page(&mut self, renamed: document::OpenPage, cx: &mut Context<Self>) {
+        if let Pages::Ready(pages) = &mut self.pages
+            && let Some(page) = pages
+                .iter_mut()
+                .find(|page| page.id == renamed.id && page.title != renamed.title)
+        {
+            page.title = renamed.title;
+            cx.notify();
         }
     }
 
@@ -331,13 +343,13 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
             fresh_page: None,
             query,
             library: None,
-            document: None,
             search_field,
             library_field,
             library_invite,
             preview_image: None,
             confirmation: None,
             focus: cx.focus_handle(),
+            scroll: gpui::ScrollHandle::new(),
         }
     });
     let shell = cx.new(|_| {
@@ -353,9 +365,6 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
 
 impl Render for SpacePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(document) = &self.document {
-            return document.clone().into_any_element();
-        }
         let t = cx.theme().clone();
         self.share_dialog(window, cx);
         let (header, body) = match self.library.clone() {
@@ -382,12 +391,12 @@ impl Render for SpacePage {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
                     .pb(px(30.))
                     .child(body),
             )
             .children(self.library_dialog_overlay(window, cx))
             .children(self.confirmation.clone())
-            .into_any_element()
     }
 }
 
@@ -552,7 +561,7 @@ impl SpacePage {
                             .id(group.clone())
                             .debug_selector(move || selector.clone())
                             .role(gpui::Role::Button)
-                            .aria_label(page.title.clone())
+                            .aria_label(page.label().to_owned())
                             .cursor_pointer()
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 cx.emit(document::OpenPage {
@@ -574,7 +583,7 @@ impl SpacePage {
                                 page_icon_color(page.document_type.as_deref()),
                             ))
                             .child(div().min_w_0().truncate().child(text(
-                                page.title.clone(),
+                                page.label().to_owned(),
                                 14.,
                                 21.,
                                 theme::Theme::FONT_WEIGHT_UI.0,

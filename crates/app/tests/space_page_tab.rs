@@ -1,9 +1,10 @@
 use crate::common;
 
 use anyhow::{Context as _, Result, anyhow, bail, ensure};
+use app::SidePanel;
 use app::host::{Host, Identity, Request};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
-use common::Fx;
+use common::{Fx, SUBTRACT};
 use gpui::Entity;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -12,7 +13,11 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 use tungstenite::Message;
 use tungstenite::handshake::server::{Request as Handshake, Response};
-use ui::screens::space::document::{Content, PageView};
+use ui::screens::space::{
+    Pages,
+    document::{Content, PageView},
+};
+use ui::workspace::WorkspaceLayout;
 use yrs::{
     Array as _, Doc, Map as _, MapPrelim, ReadTxn as _, StateVector, Text as _, TextPrelim,
     Transact as _, TransactionMut, WriteTxn as _,
@@ -214,7 +219,10 @@ impl Host for PagesHost {
 }
 
 fn open_page(fx: &Fx) -> Option<Entity<PageView>> {
-    fx.read(|root, cx| root.space_page()?.read(cx).document.clone())
+    fx.read(|root, _| match root.side_panel()? {
+        SidePanel::Page(key) => root.page_tab(key).cloned(),
+        _ => None,
+    })
 }
 
 fn shown(fx: &Fx) -> Option<(String, Vec<String>, bool)> {
@@ -233,9 +241,29 @@ fn shown(fx: &Fx) -> Option<(String, Vec<String>, bool)> {
     })
 }
 
-#[test]
-fn a_read_only_page_follows_committed_updates_until_it_closes() -> Result<()> {
-    let rooms = Rooms::with_page("page_plan", "Launch plan", &[("b1", "Goals for the week")]);
+fn tab_names(fx: &Fx) -> Vec<String> {
+    fx.read(|root, cx| {
+        root.split().map_or_else(Vec::new, |split| {
+            let tabs = split.read(cx).tabs();
+            tabs.iter().map(|tab| tab.label.to_string()).collect()
+        })
+    })
+}
+
+fn listed(fx: &Fx) -> Vec<String> {
+    fx.read(
+        |root, cx| match &root.space_page().unwrap().read(cx).pages {
+            Pages::Ready(pages) => pages.iter().map(|page| page.label().to_owned()).collect(),
+            _ => Vec::new(),
+        },
+    )
+}
+
+fn layout(fx: &Fx) -> WorkspaceLayout {
+    fx.read(|root, _| root.workspace_layout())
+}
+
+fn open_from_list(rooms: &Arc<Rooms>) -> Result<(Fx, Arc<PagesHost>)> {
     let host = PagesHost::serving(rooms.clone())?;
     let mut fx = Fx::new()?;
     fx.root
@@ -244,22 +272,25 @@ fn a_read_only_page_follows_committed_updates_until_it_closes() -> Result<()> {
     fx.wait("the Pages list", |fx| fx.visible_id("page-page_plan"))?;
     fx.click_id("page-page_plan")?;
     fx.wait("the Page", |fx| shown(fx).is_some())?;
+    Ok((fx, host))
+}
+
+#[test]
+fn a_read_only_page_tab_follows_committed_updates_until_it_closes() -> Result<()> {
+    let rooms = Rooms::with_page("page_plan", "", &[("b1", "Goals for the week")]);
+    let (mut fx, host) = open_from_list(&rooms)?;
     ensure!(
-        shown(&fx)
-            == Some((
-                "Launch plan".into(),
-                vec!["Goals for the week".into()],
-                false
-            )),
+        shown(&fx) == Some((String::new(), vec!["Goals for the week".into()], false)),
         "{:?}",
         shown(&fx)
     );
     ensure!(*host.scopes.lock().unwrap() == ["write", "read"]);
     ensure!(!fx.visible_id("page-formatting-toolbar"));
+    ensure!(tab_names(&fx) == ["Page"], "{:?}", tab_names(&fx));
 
     rooms.commit("page_plan", |txn| {
         let title = txn.get_or_insert_text("title");
-        title.insert(txn, 11, " v2");
+        title.insert(txn, 0, "Launch plan v2");
         add_block(txn, "b2", "- Send the invites");
     })?;
     fx.wait("the committed update", |fx| {
@@ -270,12 +301,59 @@ fn a_read_only_page_follows_committed_updates_until_it_closes() -> Result<()> {
                 false,
             ))
     })?;
+    ensure!(tab_names(&fx) == ["Launch plan v2"], "{:?}", tab_names(&fx));
+    ensure!(listed(&fx) == ["Launch plan v2"], "{:?}", listed(&fx));
     ensure!(!rooms.left("page_plan"));
 
-    fx.click_id("document-space")?;
+    fx.keys("cmd-w")?;
     ensure!(open_page(&fx).is_none());
     fx.wait("the room to close", |fx| {
         fx.advance(Duration::from_secs(1)).is_ok() && rooms.left("page_plan")
     })?;
+    ensure!(fx.visible_id("page-page_plan"));
+
+    fx.keys("cmd-shift-t")?;
+    fx.wait("the reopened Page", |fx| {
+        shown(fx).is_some_and(|(title, ..)| title == "Launch plan v2")
+    })?;
+    Ok(())
+}
+
+#[test]
+fn a_page_from_the_space_list_fills_the_window_until_the_full_view_button() -> Result<()> {
+    let rooms = Rooms::with_page("page_plan", "Launch plan", &[("b1", "Goals for the week")]);
+    let (mut fx, _host) = open_from_list(&rooms)?;
+    ensure!(layout(&fx) == WorkspaceLayout::Full);
+    ensure!(!fx.visible_id("page-page_plan"));
+
+    fx.click_id("workspace-full-view")?;
+    ensure!(layout(&fx) == WorkspaceLayout::Split);
+    ensure!(fx.visible_id("page-page_plan"));
+    let page = open_page(&fx).context("the Page beside the list")?;
+
+    fx.click_id("page-page_plan")?;
+    ensure!(open_page(&fx) == Some(page));
+    ensure!(tab_names(&fx) == ["Launch plan"], "{:?}", tab_names(&fx));
+    ensure!(layout(&fx) == WorkspaceLayout::Split);
+
+    fx.click_id("workspace-full-view")?;
+    ensure!(layout(&fx) == WorkspaceLayout::Full);
+    ensure!(!fx.visible_id("page-page_plan"));
+    Ok(())
+}
+
+#[test]
+fn space_and_a_chat_keep_their_own_tabs() -> Result<()> {
+    let rooms = Rooms::with_page("page_plan", "Launch plan", &[("b1", "Goals for the week")]);
+    let (mut fx, _host) = open_from_list(&rooms)?;
+    fx.keys("cmd-2")?;
+    fx.wait_thread(SUBTRACT)?;
+    ensure!(fx.read(|root, _| root.side_tabs().is_empty()));
+    fx.action(Box::new(ui::OpenChangesPanel))?;
+    ensure!(fx.read(|root, _| root.side_tabs() == [SidePanel::Changes]));
+
+    fx.action(Box::new(ui::OpenSpace))?;
+    ensure!(tab_names(&fx) == ["Launch plan"], "{:?}", tab_names(&fx));
+    ensure!(!rooms.left("page_plan"));
     Ok(())
 }
