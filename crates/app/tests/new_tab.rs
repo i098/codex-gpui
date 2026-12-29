@@ -275,7 +275,8 @@ fn new_page_is_shown_when_gate_is_on_and_posts_exact_body() -> Result<()> {
     );
     let opened = fx.read(|r, cx| {
         r.space_page()
-            .and_then(|page| page.read(cx).document.as_ref().map(|doc| doc.id.clone()))
+            .and_then(|space| space.read(cx).document.as_ref())
+            .map(|page| page.read(cx).document.id.clone())
     });
     ensure!(opened.as_deref() == Some("new-page-1"), "opened {opened:?}");
     Ok(())

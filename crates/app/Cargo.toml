@@ -91,6 +91,7 @@ gpui_platform = { workspace = true, features = ["test-support"] }
 parking_lot = "0.13"
 parity = { path = "../parity" }
 textsys = { path = "../textsys" }
+tungstenite = { path = "../../vendor/tungstenite", default-features = false, features = ["handshake"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

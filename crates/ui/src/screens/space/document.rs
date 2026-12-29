@@ -1,17 +1,24 @@
-use super::{SpacePage, button};
-use crate::{icon::icon, motion, text};
+use super::button;
+use crate::{composer::Composer, icon::icon, motion, text};
 use gpui::{
-    Animation, AnimationExt as _, App, ClipboardItem, Context, Div, InteractiveElement,
-    IntoElement, KeyDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder as _, px,
+    Animation, AnimationExt as _, App, AppContext as _, ClipboardItem, Context, Div, Entity,
+    EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 use theme::{ActiveTheme as _, Theme};
 
 #[path = "visualizations.rs"]
 pub mod visualizations;
 
-#[derive(Clone, Debug)]
-pub struct OpenPage(pub String);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenPage {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClosePage;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShareRequest {
@@ -214,6 +221,16 @@ pub struct EditorUi {
     pub copied: bool,
 }
 
+impl EditorUi {
+    fn overlay(&mut self, kind: OverlayKind) -> &mut Overlay {
+        match kind {
+            OverlayKind::Insert => &mut self.insert_menu,
+            OverlayKind::Template => &mut self.template_menu,
+            OverlayKind::Share => &mut self.share_menu,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Document {
     pub id: String,
@@ -224,7 +241,7 @@ pub struct Document {
 }
 
 impl Document {
-    fn title(&self) -> SharedString {
+    pub fn title(&self) -> SharedString {
         let title = match &self.content {
             Content::Ready { title, .. } => title,
             _ => &self.title,
@@ -307,40 +324,86 @@ fn animated_panel(
         .into_any_element()
 }
 
-impl SpacePage {
-    pub(super) fn open_document(&mut self, id: String, title: String, cx: &mut Context<Self>) {
-        if self.document.as_ref().is_some_and(|d| d.id == id) {
-            return;
+pub struct PageView {
+    pub document: Document,
+    title_field: Entity<Composer>,
+    body_field: Entity<Composer>,
+    invite_field: Entity<Composer>,
+    focus_title: bool,
+    focus: FocusHandle,
+}
+
+impl EventEmitter<ShareRequest> for PageView {}
+impl EventEmitter<ClosePage> for PageView {}
+impl Focusable for PageView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl Render for PageView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = cx.theme().clone();
+        if self.focus_title && matches!(self.document.content, Content::Ready { edit: Some(_), .. })
+        {
+            self.focus_title = false;
+            self.title_field.focus_handle(cx).focus(window, cx);
         }
-        self.focus_title = false;
-        self.document = Some(Document {
-            id: id.clone(),
-            title,
-            content: Content::Loading,
-            ui: EditorUi::default(),
-            visualizations: visualizations::State::default(),
-        });
-        self.title_field
-            .update(cx, |field, cx| field.set_text("", cx));
-        self.body_field
-            .update(cx, |field, cx| field.set_text("", cx));
-        self.invite_field
-            .update(cx, |field, cx| field.set_text("", cx));
-        cx.emit(OpenPage(id));
-        cx.notify();
+        div()
+            .id("page-view")
+            .debug_selector(|| "page-view".into())
+            .relative()
+            .size_full()
+            .track_focus(&self.focus)
+            .flex()
+            .flex_col()
+            .pt(px(30.))
+            .px(px(30.))
+            .bg(t.surface)
+            .child(self.document_header(&self.document, window, cx))
+            .child(
+                div()
+                    .id("page-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .pb(px(30.))
+                    .child(self.document_body(&self.document, window, cx)),
+            )
+    }
+}
+
+impl PageView {
+    pub fn new(id: String, title: String, focus_title: bool, cx: &mut Context<Self>) -> Self {
+        let title_field =
+            cx.new(|cx| Composer::embedded_field("Untitled", "", px(24.), px(28.8), cx));
+        cx.observe(&title_field, |page, _, cx| page.title_edited(cx))
+            .detach();
+        let body_field =
+            cx.new(|cx| Composer::embedded_field("Type / for blocks", "", px(14.), px(22.), cx));
+        cx.observe(&body_field, |page, _, cx| page.block_edited(cx))
+            .detach();
+        let invite_field =
+            cx.new(|cx| Composer::embedded_field("Invite by email", "", px(13.), px(18.), cx));
+        cx.observe(&invite_field, |_, _, cx| cx.notify()).detach();
+        Self {
+            document: Document {
+                id,
+                title,
+                content: Content::Loading,
+                ui: EditorUi::default(),
+                visualizations: visualizations::State::default(),
+            },
+            title_field,
+            body_field,
+            invite_field,
+            focus_title,
+            focus: cx.focus_handle(),
+        }
     }
 
-    /// Opens a Page the app just created; the cursor goes to its title once the room grants
-    /// `write` and the field renders (`focusTitle`).
-    pub fn open_new_document(&mut self, id: String, cx: &mut Context<Self>) {
-        self.open_document(id, "Untitled".to_owned(), cx);
-        self.focus_title = true;
-    }
-
-    pub fn set_document(&mut self, id: &str, content: Content, cx: &mut Context<Self>) {
-        let Some(document) = self.document.as_mut().filter(|d| d.id == id) else {
-            return;
-        };
+    pub fn set_content(&mut self, content: Content, cx: &mut Context<Self>) {
+        let document = &mut self.document;
         let shown = match &document.content {
             Content::Ready { title, .. } => title.as_str(),
             _ => "",
@@ -380,15 +443,8 @@ impl SpacePage {
         cx.notify();
     }
 
-    pub fn set_share_result(
-        &mut self,
-        id: &str,
-        result: Result<String, String>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(document) = self.document.as_mut().filter(|d| d.id == id) else {
-            return;
-        };
+    pub fn set_share_result(&mut self, result: Result<String, String>, cx: &mut Context<Self>) {
+        let document = &mut self.document;
         match result {
             Ok(email) => {
                 let exists = document
@@ -415,9 +471,9 @@ impl SpacePage {
         cx.notify();
     }
 
-    pub(super) fn title_edited(&mut self, cx: &mut Context<Self>) {
+    fn title_edited(&mut self, cx: &mut Context<Self>) {
         let text = self.title_field.read(cx).field_text().to_owned();
-        let Some(Document {
+        let Document {
             content:
                 Content::Ready {
                     title,
@@ -425,7 +481,7 @@ impl SpacePage {
                     ..
                 },
             ..
-        }) = self.document.as_mut()
+        } = &mut self.document
         else {
             return;
         };
@@ -435,12 +491,10 @@ impl SpacePage {
         }
     }
 
-    pub(super) fn block_edited(&mut self, cx: &mut Context<Self>) {
+    fn block_edited(&mut self, cx: &mut Context<Self>) {
         let text = self.body_field.read(cx).field_text().to_owned();
         let mut open_insert = false;
-        let Some(document) = self.document.as_mut() else {
-            return;
-        };
+        let document = &mut self.document;
         let Some(active_id) = document.ui.active_block.clone() else {
             return;
         };
@@ -476,9 +530,7 @@ impl SpacePage {
     }
 
     fn activate_block(&mut self, id: String, cx: &mut Context<Self>) {
-        let Some(document) = self.document.as_mut() else {
-            return;
-        };
+        let document = &mut self.document;
         let markdown = match &document.content {
             Content::Ready {
                 blocks,
@@ -499,12 +551,12 @@ impl SpacePage {
     }
 
     fn send_edit(&mut self, edit: Edit, cx: &mut Context<Self>) {
-        let Some(Document {
+        let Document {
             content: Content::Ready {
                 edit: Some(sender), ..
             },
             ..
-        }) = self.document.as_ref()
+        } = &self.document
         else {
             return;
         };
@@ -513,9 +565,7 @@ impl SpacePage {
     }
 
     fn update_block(&mut self, id: String, markdown: String, cx: &mut Context<Self>) {
-        let Some(document) = self.document.as_mut() else {
-            return;
-        };
+        let document = &mut self.document;
         let Content::Ready {
             blocks,
             edit: Some(edit),
@@ -542,9 +592,7 @@ impl SpacePage {
     }
 
     fn apply_toolbar_format(&mut self, format: Format, cx: &mut Context<Self>) {
-        let Some(document) = self.document.as_ref() else {
-            return;
-        };
+        let document = &self.document;
         let Content::Ready {
             blocks,
             edit: Some(_),
@@ -572,17 +620,12 @@ impl SpacePage {
     }
 
     fn insert_block_kind(&mut self, kind: BlockKind, cx: &mut Context<Self>) {
-        let after = self.document.as_ref().and_then(|d| {
-            d.ui.active_block.clone().or_else(|| match &d.content {
-                Content::Ready { blocks, .. } => blocks.last().map(|b| b.id.clone()),
-                _ => None,
-            })
+        let active = self.document.ui.active_block.clone();
+        let after = active.clone().or_else(|| match &self.document.content {
+            Content::Ready { blocks, .. } => blocks.last().map(|b| b.id.clone()),
+            _ => None,
         });
-        let clear_slash = self
-            .document
-            .as_ref()
-            .and_then(|d| d.ui.active_block.clone())
-            .filter(|_| self.body_field.read(cx).field_text() == "/");
+        let clear_slash = active.filter(|_| self.body_field.read(cx).field_text() == "/");
         if let Some(id) = clear_slash {
             self.update_block(id, kind.markdown().to_owned(), cx);
         } else {
@@ -609,9 +652,7 @@ impl SpacePage {
 
     fn submit_invite(&mut self, cx: &mut Context<Self>) {
         let email = self.invite_field.read(cx).field_text().trim().to_owned();
-        let Some(document) = self.document.as_mut() else {
-            return;
-        };
+        let document = &mut self.document;
         if !email.contains('@') || email.contains(char::is_whitespace) {
             document.ui.share_status = Some("Enter a valid email address".to_owned());
             document.ui.share_error = true;
@@ -626,25 +667,20 @@ impl SpacePage {
     }
 
     fn copy_share_link(&mut self, cx: &mut Context<Self>) {
-        let Some(document) = self.document.as_mut() else {
-            return;
-        };
+        let document = &mut self.document;
         let url = format!("https://chatgpt.com/space/{}", document.id);
         cx.write_to_clipboard(ClipboardItem::new_string(url));
         document.ui.copied = true;
         document.ui.share_status = Some("Link copied".to_owned());
         document.ui.share_error = false;
-        let id = document.id.clone();
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_secs(2))
                 .await;
             this.update(cx, |page, cx| {
-                if let Some(doc) = page.document.as_mut().filter(|d| d.id == id) {
-                    doc.ui.copied = false;
-                    cx.notify();
-                }
+                page.document.ui.copied = false;
+                cx.notify();
             })
             .ok();
         })
@@ -652,14 +688,7 @@ impl SpacePage {
     }
 
     fn toggle_overlay(&mut self, kind: OverlayKind, cx: &mut Context<Self>) {
-        let open = match self.document.as_ref() {
-            Some(d) => match kind {
-                OverlayKind::Insert => d.ui.insert_menu.is_open(),
-                OverlayKind::Template => d.ui.template_menu.is_open(),
-                OverlayKind::Share => d.ui.share_menu.is_open(),
-            },
-            None => false,
-        };
+        let open = self.document.ui.overlay(kind).is_open();
         if !open {
             for other in [
                 OverlayKind::Insert,
@@ -675,14 +704,8 @@ impl SpacePage {
     }
 
     fn set_overlay(&mut self, kind: OverlayKind, open: bool, cx: &mut Context<Self>) {
-        let Some(document) = self.document.as_mut() else {
-            return;
-        };
-        let slot = match kind {
-            OverlayKind::Insert => &mut document.ui.insert_menu,
-            OverlayKind::Template => &mut document.ui.template_menu,
-            OverlayKind::Share => &mut document.ui.share_menu,
-        };
+        let document = &mut self.document;
+        let slot = document.ui.overlay(kind);
         let next_gen = slot.generation().wrapping_add(1);
         if open {
             *slot = Overlay::Open(next_gen);
@@ -698,19 +721,11 @@ impl SpacePage {
             return;
         }
         *slot = Overlay::Closing(next_gen);
-        let id = document.id.clone();
         cx.notify();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(motion::BASIC).await;
             this.update(cx, |page, cx| {
-                let Some(doc) = page.document.as_mut().filter(|d| d.id == id) else {
-                    return;
-                };
-                let slot = match kind {
-                    OverlayKind::Insert => &mut doc.ui.insert_menu,
-                    OverlayKind::Template => &mut doc.ui.template_menu,
-                    OverlayKind::Share => &mut doc.ui.share_menu,
-                };
+                let slot = page.document.ui.overlay(kind);
                 if *slot == Overlay::Closing(next_gen) {
                     *slot = Overlay::Closed;
                     cx.notify();
@@ -721,12 +736,7 @@ impl SpacePage {
         .detach();
     }
 
-    pub fn close_document(&mut self, cx: &mut Context<Self>) {
-        self.document = None;
-        cx.notify();
-    }
-
-    pub(super) fn document_header(
+    fn document_header(
         &self,
         document: &Document,
         window: &mut Window,
@@ -748,13 +758,9 @@ impl SpacePage {
                     .items_center()
                     .gap(px(4.))
                     .min_w_0()
-                    .child(button(
-                        "document-space",
-                        "Space",
-                        window,
-                        cx,
-                        |page, _, cx| page.close_document(cx),
-                    ))
+                    .child(button("document-space", "Space", window, cx, |_, _, cx| {
+                        cx.emit(ClosePage)
+                    }))
                     .child(icon("chevron-right", 16., t.text_tertiary))
                     .child(text("Pages", 13., 18., 500., t.text_secondary)),
             )
@@ -797,7 +803,7 @@ impl SpacePage {
             )
     }
 
-    pub(super) fn document_body(
+    fn document_body(
         &self,
         document: &Document,
         window: &mut Window,

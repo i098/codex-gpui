@@ -1,7 +1,11 @@
 use crate::chatgpt::{self, Gate};
 use crate::*;
 use gpui::Div;
-use ui::screens::space::{self, Retry, Space, SpacePage, Spaces, library::Action};
+use ui::screens::space::{
+    self, Retry, Space, SpacePage, Spaces,
+    document::{ClosePage, OpenPage, PageView, ShareRequest},
+    library::Action,
+};
 
 mod library;
 mod realtime;
@@ -31,21 +35,37 @@ pub(super) fn page(root: &mut Root, cx: &mut Context<Root>) -> Entity<Shell> {
         library::on_action(root, page, action, cx)
     })
     .detach();
-    cx.subscribe(&page, |root, page, open: &space::document::OpenPage, cx| {
-        realtime::open(root, page, open.0.clone(), cx)
+    cx.subscribe(&page, |root, page, open: &OpenPage, cx| {
+        let view = page_view(root, open.clone(), false, cx);
+        page.update(cx, |page, cx| page.set_document(Some(view), cx));
     })
-    .detach();
-    cx.subscribe(
-        &page,
-        |root, page, share: &space::document::ShareRequest, cx| {
-            on_share(root, page, share.page_id.clone(), share.email.clone(), cx)
-        },
-    )
     .detach();
     load(root, page.clone(), cx);
     load_pages(root, page.clone(), cx);
     root.space_page = Some(page);
     shell
+}
+
+fn page_view(
+    root: &Root,
+    open: OpenPage,
+    focus_title: bool,
+    cx: &mut Context<Root>,
+) -> Entity<PageView> {
+    let id = open.id.clone();
+    let view = cx.new(|cx| PageView::new(open.id, open.title, focus_title, cx));
+    cx.subscribe(&view, |root, view, share: &ShareRequest, cx| {
+        on_share(root, view, share.page_id.clone(), share.email.clone(), cx)
+    })
+    .detach();
+    cx.subscribe(&view, |root, _, _: &ClosePage, cx| {
+        if let Some(page) = &root.space_page {
+            page.update(cx, |page, cx| page.set_document(None, cx));
+        }
+    })
+    .detach();
+    realtime::open(root, view.downgrade(), id, cx);
+    view
 }
 
 fn load(root: &Root, page: Entity<SpacePage>, cx: &mut Context<Root>) {
@@ -178,7 +198,12 @@ impl Root {
                     Ok(created) => {
                         this.navigate(Route::Space, window, cx);
                         if let Some(page) = this.space_page().cloned() {
-                            page.update(cx, |page, cx| page.open_new_document(created.id, cx));
+                            let open = OpenPage {
+                                id: created.id,
+                                title: created.title,
+                            };
+                            let view = page_view(this, open, true, cx);
+                            page.update(cx, |page, cx| page.set_document(Some(view), cx));
                         }
                     }
                     Err(error) => {
@@ -215,17 +240,17 @@ fn create(root: &Root, page: Entity<SpacePage>, cx: &mut Context<Root>) {
 /// `GET /spaces/v2?limit=100`, following `next_cursor`, newest `updated_at` first.
 fn on_share(
     root: &Root,
-    page: Entity<SpacePage>,
+    view: Entity<PageView>,
     page_id: String,
     email: String,
     cx: &mut Context<Root>,
 ) {
     let host = root.host.clone();
-    let page = page.downgrade();
+    let view = view.downgrade();
     cx.spawn(async move |_, cx| {
         let result = cx
             .background_spawn({
-                let (page_id, email) = (page_id.clone(), email.clone());
+                let email = email.clone();
                 async move { share_page(&*host, &page_id, &email) }
             })
             .await;
@@ -236,7 +261,7 @@ fn on_share(
                 Err("Could not send invite".to_owned())
             }
         };
-        page.update(cx, |page, cx| page.set_share_result(&page_id, outcome, cx))
+        view.update(cx, |view, cx| view.set_share_result(outcome, cx))
             .ok();
     })
     .detach();
