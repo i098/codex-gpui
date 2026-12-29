@@ -5556,7 +5556,7 @@ mod tests {
         };
         let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let recorded = events.clone();
-        let (menu, _) = cx.update(|cx| {
+        let (menu, _sub) = cx.update(|cx| {
             let menu = cx.new(|cx| CommandMenu::with_threads(&[], &[], false, "", cx));
             let sub = cx.subscribe(&menu, move |_, event, _| {
                 if let CommandMenuEvent::RetrySpaceSearch(req) = event {
