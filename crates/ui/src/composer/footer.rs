@@ -492,8 +492,7 @@ impl Composer {
         let model_label = model.map_or("Loading model…".into(), |m| m.label.clone());
         // The original keeps the open trigger at least as wide as it was at open and as its
         // `Select effort` placeholder (`minimumContentWidth`), so picking an effort or a model
-        // does not move the trigger or the menu centered on it. Widths are in LayoutUnits: the
-        // model's text ceiled, as layout measures text, and the effort's box truncated.
+        // does not move the trigger or the menu centered on it.
         let closed_width = window.use_keyed_state("model-trigger-width", cx, |_, _| px(0.));
         let placeholder = "Select effort";
         let unit = window.scale_factor() * 64.;
