@@ -2157,6 +2157,7 @@ impl SplitScreen {
             let focus = crate::focus::handle(("side-tab", ix), 0, window, cx);
             let control = div()
                 .id(("side-tab", ix))
+                .debug_selector(move || format!("side-tab-{ix}"))
                 .tab_index(0)
                 .role(gpui::Role::Tab)
                 .aria_label(label.clone())
@@ -2599,9 +2600,6 @@ impl gpui::Focusable for SplitScreen {
 
 impl Render for SplitScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The panel ends at the main panel's right edge, 4 px
-        // (`--app-shell-page-inline-end-inset`) from the window's; moved to the left pane, it
-        // starts at the main panel's left edge and the thread header follows it.
         let main_left = if self.shell.read(cx).sidebar_open {
             self.shell.read(cx).sidebar_width
         } else {
@@ -2611,7 +2609,7 @@ impl Render for SplitScreen {
         let left = match self.layout {
             WorkspaceLayout::Chat => None,
             WorkspaceLayout::Split if !content_left => {
-                Some(window.viewport_size().width - px(4.) - panel_width(window, cx))
+                Some(window.viewport_size().width - panel_width(window, cx))
             }
             WorkspaceLayout::Split | WorkspaceLayout::Full => Some(main_left),
         };
@@ -2639,10 +2637,7 @@ impl Render for SplitScreen {
         };
         let panel_end = main_left + panel_width(window, cx);
         let (header_x, header_width) = if content_left {
-            (
-                panel_end,
-                Some(window.viewport_size().width - px(4.) - panel_end),
-            )
+            (panel_end, Some(window.viewport_size().width - panel_end))
         } else {
             (header_left, left.map(|left| left - header_left))
         };
@@ -4857,6 +4852,35 @@ mod tests {
         assert!(DiffSource::Unstaged.mutable());
         assert!(DiffSource::Staged.mutable());
     }
+
+    #[test]
+    fn diff_26_1120_tab_starts_eight_pixels_inside_the_split_pane() {
+        use gpui::HeadlessAppContext;
+        let mut app = HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            Arc::new(theme::Assets),
+            || Ok(None),
+        );
+        app.update(|cx| cx.set_global(Theme::dark()));
+        for (width, height, left) in [(1280., 832., 668.5), (1440., 900., 784.05)] {
+            let window = app
+                .open_window(gpui::size(px(width), px(height)), |window, cx| {
+                    crate::screens::diff::build(window, cx)
+                        .downcast::<SplitScreen>()
+                        .ok()
+                        .unwrap()
+                })
+                .unwrap();
+            app.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            let tab = app
+                .debug_bounds(window.into(), "side-tab-0")
+                .unwrap()
+                .unwrap();
+            assert!((f32::from(tab.left()) - left).abs() < 0.1, "{tab:?}");
+        }
+    }
+
     #[test]
     fn full_view_uses_workspace_width_for_auto_diff() {
         use gpui::{AppContext as _, HeadlessAppContext};

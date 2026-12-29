@@ -210,13 +210,26 @@ pub fn workspace_warning(actions: Div, narrow: bool, cx: &App) -> Div {
         )))
 }
 
-/// refs/terminal: the follow-up started `Today 5:16 PM` (8 h 16 min after `CAPTURE_CLOCK`) and its
-/// answer began 15 s later (`Worked for 15s`).
 pub const FOLLOW_UP_AT: i64 = CAPTURE_CLOCK.pinned_now.unwrap() + 8 * 3600 + 16 * 60;
 
+pub fn captured_follow_up_at(width: u32, dark: bool) -> i64 {
+    let minutes = match (width, dark) {
+        (1280, true) => 12 * 60 + 8,
+        (1280, false) => 12 * 60 + 9,
+        (1440, true) => 8 * 60 + 20,
+        (1440, false) => 8 * 60 + 27,
+        _ => return FOLLOW_UP_AT,
+    };
+    CAPTURE_CLOCK.pinned_now.unwrap() + minutes * 60
+}
+
 pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
+    let start = captured_follow_up_at(
+        f32::from(window.viewport_size().width) as u32,
+        cx.theme().appearance == theme::Appearance::Dark,
+    );
     let clock = Clock {
-        pinned_now: Some(FOLLOW_UP_AT + 15),
+        pinned_now: Some(start + 15),
         ..CAPTURE_CLOCK
     };
     let thread = subtract_thread_beside_panel(window, cx, true, clock);
@@ -229,9 +242,16 @@ pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
         0.
     };
     thread.update(cx, |view, cx| {
-        for event in running_command_replay(FOLLOW_UP_AT) {
+        for event in running_command_replay(start) {
             view.apply(&event, cx);
         }
+        view.set_git_repository(
+            Some(Ok(crate::dialog::CommitRepository {
+                branch: Some("main".into()),
+                ..Default::default()
+            })),
+            cx,
+        );
         view.summary_open = true;
         view.footer_rise = footer_rise;
     });
@@ -250,7 +270,7 @@ pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
         let read: bridge::types::ThreadReadResponse =
             crate::fixture::response("readback.jsonl", "thread/read", 1);
         let thread = bridge::types::Thread {
-            updated_at: FOLLOW_UP_AT + 17,
+            updated_at: start + 17,
             ..read.thread
         };
         sidebar.update(cx, |sidebar, cx| {

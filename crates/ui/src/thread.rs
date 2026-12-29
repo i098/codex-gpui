@@ -2023,7 +2023,13 @@ impl ThreadView {
 
     /// `Toggle summary` panel: project changes and background processes.
     fn summary(&mut self, window: &mut Window, t: &Theme, cx: &mut Context<Self>) -> Div {
-        let project = self.cwd.rsplit('/').next().unwrap_or(&self.cwd).to_owned();
+        let project = self.cwd.rsplit('/').next().unwrap_or(&self.cwd);
+        let branch = self.git_branch();
+        let git_project = branch.is_some() && !self.projectless;
+        let (section, changes) = match branch {
+            Some(branch) => ("Changes".to_owned(), format!("{project} · {branch}")),
+            None => (project.to_owned(), "Changes".to_owned()),
+        };
         let header = |label: String| summary_header(label.into(), t);
         // `trailing`: the row's hover-only actions keep their space. A label that overflows its
         // viewport gets the marquee's mask (`_overflowingViewport`: 0.571429em left fade over
@@ -2083,7 +2089,7 @@ impl ThreadView {
                     .flex_col()
                     .gap(px(2.))
                     .child(
-                        header(project).child(
+                        header(section).child(
                             div()
                                 .size(px(24.))
                                 .flex()
@@ -2094,7 +2100,7 @@ impl ThreadView {
                     )
                     .when(has_changes, |d| {
                         d.child(
-                            row("thread-summary-changes", "Changes".into(), 32., 0, window)
+                            row("thread-summary-changes", changes, 32., 0, window)
                                 .debug_selector(|| "thread-summary-changes".into())
                                 .relative()
                                 .group("summary-changes")
@@ -2116,17 +2122,17 @@ impl ThreadView {
             })
             .into_iter()
             .collect();
-        // `Outputs` (26.1120: in every chat, after the project section, with its rule).
-        // shortcut: produced outputs are not listed yet, so the empty row always shows.
-        let button = self.summary_bounds("summary-outputs-add", window, cx);
-        let row_bounds = self.summary_bounds("summary-outputs-row", window, cx);
-        sections.push(self.summary_section(
-            ("Outputs", "Create an output", "Create an output"),
-            &CREATE_ITEMS,
-            (button, row_bounds),
-            t,
-            cx,
-        ));
+        if !git_project {
+            let button = self.summary_bounds("summary-outputs-add", window, cx);
+            let row_bounds = self.summary_bounds("summary-outputs-row", window, cx);
+            sections.push(self.summary_section(
+                ("Outputs", "Create an output", "Create an output"),
+                &CREATE_ITEMS,
+                (button, row_bounds),
+                t,
+                cx,
+            ));
+        }
         if has_terminals {
             sections.push(
                 div()
@@ -2340,6 +2346,7 @@ impl ThreadView {
                 div()
                     .relative()
                     .w(px(300.))
+                    .occlude()
                     .child(shapes::decoration(shapes::Decoration {
                         radius: Corners::all(Theme::RADIUS_2XL),
                         corner: shapes::Corner::Squircle,
@@ -2982,6 +2989,7 @@ impl ThreadView {
                     t,
                 )
                 .id(group.clone())
+                .debug_selector(|| "worked-row".into())
                 // `select-none` in the original: a press here leaves the text selection.
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |view, _, _, cx| {
@@ -4098,12 +4106,12 @@ fn separators(turns: &[Turn], now: i64) -> Vec<Option<i64>> {
         .collect()
 }
 
-/// (`Today` | `Yesterday` | `Wednesday` | `Wed, Oct 14` | `Oct 14, 2025`, ` 9:54 PM`) of a
-/// unix time in local time; past a week the time reads ` at 9:54 PM`.
 fn keeps_live_room(turn: &Turn, live_turn: Option<&str>, is_last: bool) -> bool {
     is_last && live_turn == Some(turn.id.as_str()) && turn.status == TurnStatus::InProgress
 }
 
+/// (`Today` | `Yesterday` | `Wednesday` | `Wed, Oct 14` | `Oct 14, 2025`, ` 9:54 PM`) of a
+/// unix time in local time; past a week the time reads ` at 9:54 PM`.
 fn day_and_time(at: i64, now: i64, utc_offset: i64) -> (String, String) {
     let (local, today) = (at + utc_offset, now + utc_offset);
     let t = chrono::DateTime::from_timestamp(local, 0).unwrap_or_default();
@@ -5844,15 +5852,139 @@ mod tests {
     }
 
     #[gpui::test]
+    fn diff_26_1120_wraps_before_the_python_call_not_inside_it(cx: &mut gpui::TestAppContext) {
+        cx.add_empty_window().update(|window, _| {
+            let text = "subtract; print(subtract(5, 3))' to check it.";
+            let run = TextRun {
+                len: text.len(),
+                font: font(SANS),
+                ..Default::default()
+            };
+            let system = window.text_system();
+            let runs = std::slice::from_ref(&run);
+            let line = system.shape_line(text.into(), px(14.), runs, None);
+            let width = line.x_for_index("subtract; print(subtract".len());
+            let wrapped = system
+                .shape_text(text.into(), px(14.), runs, Some(width), None)
+                .unwrap();
+            let first = wrapped[0].wrap_boundaries[0];
+            let start = wrapped[0].runs()[first.run_ix].glyphs[first.glyph_ix].index;
+            assert_eq!(&text[..start], "subtract; ");
+        });
+    }
+
+    #[gpui::test]
+    fn diff_26_1120_worked_row_ends_at_the_button_baseline_box(cx: &mut gpui::TestAppContext) {
+        let window = open_terminal_summary(cx);
+        let mut app = gpui::VisualTestContext::from_window(window.into(), cx);
+        let row = app.debug_bounds("worked-row").unwrap();
+        assert_eq!(row.size.height, px(22.));
+    }
+
+    fn open_terminal_summary(cx: &mut gpui::TestAppContext) -> gpui::WindowHandle<ThreadView> {
+        use crate::screens::terminal::{FOLLOW_UP_AT, running_command_replay};
+
+        cx.update(|cx| cx.set_global(Theme::dark()));
+        let mut read: bridge::types::ThreadReadResponse =
+            crate::fixture::response("readback.jsonl", "thread/read", 1);
+        read.thread.turns.clear();
+        let composer = cx.new(|_| gpui::EmptyView).into();
+        let window = cx.open_window(gpui::size(px(800.), px(320.)), |_, cx| {
+            let mut view =
+                ThreadView::new(read.thread, crate::screens::thread::CAPTURE_CLOCK, composer);
+            for event in running_command_replay(FOLLOW_UP_AT) {
+                view.apply(&event, cx);
+            }
+            view.summary_open = true;
+            view
+        });
+        draw_frames(cx, window, 2);
+        window
+    }
+
+    #[gpui::test]
+    fn terminal_summary_26_1120_git_changes_precede_background_processes(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let window = open_terminal_summary(cx);
+        window
+            .update(cx, |view, _, cx| {
+                view.set_git_repository(
+                    Some(Ok(crate::dialog::CommitRepository {
+                        branch: Some("main".into()),
+                        ..Default::default()
+                    })),
+                    cx,
+                );
+            })
+            .unwrap();
+        draw_frames(cx, window, 2);
+        let mut app = gpui::VisualTestContext::from_window(window.into(), cx);
+        let changes = app.debug_bounds("thread-summary-changes").unwrap();
+        let command = app.debug_bounds("background-process-0").unwrap();
+        assert_eq!(command.top() - changes.top(), px(74.));
+    }
+
+    #[gpui::test]
+    fn terminal_summary_click_does_not_press_the_covered_diff_card(cx: &mut gpui::TestAppContext) {
+        use crate::screens::terminal::OpenTerminalItem;
+
+        let pressed = Rc::new(Cell::new(0));
+        let opened = Rc::new(Cell::new(0));
+        cx.update(|cx| {
+            let pressed = pressed.clone();
+            let opened = opened.clone();
+            cx.on_action(move |_: &ThreadPressed, _| pressed.set(pressed.get() + 1));
+            cx.on_action(move |_: &OpenTerminalItem, _| opened.set(opened.get() + 1));
+        });
+        let window = open_terminal_summary(cx);
+        let mut app = gpui::VisualTestContext::from_window(window.into(), cx);
+        let row = app.debug_bounds("background-process-0").unwrap();
+        let button = app.debug_bounds("view-changes").unwrap();
+        window
+            .update(cx, |view, _, cx| {
+                let mut offset = view.scroll.offset();
+                offset.y += row.center().y - button.center().y;
+                view.scroll.set_offset(offset);
+                cx.notify();
+            })
+            .unwrap();
+        draw_frames(cx, window, 2);
+        let hit = app.debug_bounds("view-changes").unwrap().center();
+        assert!(row.contains(&hit), "{hit:?} outside {row:?}");
+        app.simulate_mouse_move(hit, None, Default::default());
+        app.simulate_click(hit, Default::default());
+        assert_eq!(opened.get(), 1);
+        assert_eq!(pressed.get(), 0);
+        window
+            .update(cx, |view, _, cx| view.close_summary(cx))
+            .unwrap();
+        draw_frames(cx, window, 2);
+        assert_eq!(app.debug_bounds("view-changes").unwrap().center(), hit);
+        app.simulate_mouse_move(hit, None, Default::default());
+        app.simulate_click(hit, Default::default());
+        assert_eq!(pressed.get(), 1);
+    }
+
+    #[gpui::test]
     fn terminal_follow_up_matches_26_1120_clock_duration_and_diff_card(
         cx: &mut gpui::TestAppContext,
     ) {
-        let start = crate::screens::terminal::FOLLOW_UP_AT;
         let utc_offset = crate::screens::thread::CAPTURE_CLOCK.utc_offset;
-        assert_eq!(
-            day_and_time(start, start + 15, utc_offset),
-            ("Today".into(), " 5:16 PM".into())
-        );
+        for (width, dark, time) in [
+            (1280, true, " 9:08 PM"),
+            (1280, false, " 9:09 PM"),
+            (1440, true, " 5:20 PM"),
+            (1440, false, " 5:27 PM"),
+        ] {
+            let start = crate::screens::terminal::captured_follow_up_at(width, dark);
+            assert_eq!(
+                day_and_time(start, start + 15, utc_offset),
+                ("Today".into(), time.into()),
+                "width {width}, dark {dark}"
+            );
+        }
+        let start = crate::screens::terminal::FOLLOW_UP_AT;
         let read: bridge::types::ThreadReadResponse =
             crate::fixture::response("readback.jsonl", "thread/read", 1);
         let composer = cx.new(|_| gpui::EmptyView).into();

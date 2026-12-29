@@ -1,5 +1,4 @@
 import pathlib
-import re
 import subprocess
 import unittest
 
@@ -7,31 +6,23 @@ import unittest
 SCRIPT = pathlib.Path(__file__).resolve().parent / "route1/app/linux/capture-all.sh"
 
 
-def parsed_jobs(text: str) -> list[list[str]]:
-    main_match = re.search(r'^MAIN="([^"]+)"$', text, re.MULTILINE)
-    main = main_match.group(1).split() if main_match else []
-    jobs = []
-    for line in text.splitlines():
-        if "jobs+=(" not in line:
-            continue
-        for token in re.findall(r'"([^"]+)"', line):
-            expanded = token.replace("$MAIN", " ".join(main)).split()
-            jobs.append(expanded[2:])
-    return jobs
-
-
 class CaptureAllTests(unittest.TestCase):
     def test_shell_syntax(self) -> None:
-        result = subprocess.run(["bash", "-n", str(SCRIPT)], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        subprocess.run(["bash", "-n", str(SCRIPT)], check=True)
 
     def test_screenshot_runs_in_its_own_app_instance(self) -> None:
-        jobs = parsed_jobs(SCRIPT.read_text())
-        self.assertTrue(any("screenshot" in job for job in jobs))
-        for job in jobs:
-            if "screenshot" in job:
-                self.assertEqual(job, ["screenshot"])
-                self.assertNotIn("composer", job)
+        output = subprocess.check_output(
+            ["bash", str(SCRIPT), ".", "--list-jobs"], text=True
+        )
+        jobs = [line.split() for line in output.splitlines()]
+        self.assertCountEqual(
+            [job for job in jobs if "screenshot" in job[2:]],
+            [
+                [theme, size, "screenshot"]
+                for theme in ("dark", "light")
+                for size in ("1280x832", "1440x900")
+            ],
+        )
 
 
 if __name__ == "__main__":

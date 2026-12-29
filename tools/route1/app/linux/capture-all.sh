@@ -29,6 +29,10 @@ else
     jobs+=("dark 1280x832 $s")
   done
 fi
+if [[ ${1:-} == --list-jobs ]]; then
+  printf '%s\n' "${jobs[@]}"
+  exit 0
+fi
 mkdir -p "$OUT"
 fail=0
 for job in "${jobs[@]}"; do
