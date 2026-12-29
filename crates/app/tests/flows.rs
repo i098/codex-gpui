@@ -2009,18 +2009,15 @@ fn effort_pick_writes_config() -> Result<String> {
     let mut fx = Fx::scripted(lines)?;
     let before = fx.read(|r, _| r.config()["model_reasoning_effort"].clone());
     fx.click(fx.at("home", "GPT-6 Astra")?)?;
-    // refs/composer: the menu's effort label; the 230 px track starts 127 - 12 px left of
-    // its center, 52 px lower, dots at 13 + 51·i.
-    let (x, y) = fx.at("composer", "Light")?;
-    fx.click((x - 115. + 13. + 51. * 4., y + 51.75))?;
+    fx.click_id("effort-stop-xhigh")?;
     fx.wait("config/batchWrite", |fx| {
-        fx.read(|r, _| r.config()["model_reasoning_effort"] != before)
+        fx.read(|r, _| r.config()["model_reasoning_effort"] == "xhigh")
     })?;
     let (model, effort) = fx.read(|r, _| {
         let c = r.config();
         (c["model"].clone(), c["model_reasoning_effort"].clone())
     });
-    ensure!(model.is_string() && effort.is_string(), "{model} {effort}");
+    ensure!(model == "gpt-6-astra" && effort == "xhigh", "{model} {effort}");
     Ok(format!("{before} -> {effort}"))
 }
 
