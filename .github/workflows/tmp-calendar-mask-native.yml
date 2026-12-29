@@ -1,0 +1,159 @@
+name: tmp-calendar-mask-native
+on:
+  push:
+    branches: [tmp/calendar-mask-native-83cb]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 65
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      RUST_TEST_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
+        with:
+          rust-cache: true
+          rust-cache-key: macos
+      - name: Load pinned Blaze and check formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence "$RUNNER_TEMP/blaze"
+          curl -fsSL --retry 2 -o "$RUNNER_TEMP/blaze.tgz" https://github.com/indexable-inc/blaze/releases/download/v0.20261222.2/blaze-v0.20261222.2-aarch64-apple-darwin.tar.gz
+          echo "02a3633b38f690a1ccf3d15b8ca09e178ffd8a34b246850846384f657c2a1a7a  $RUNNER_TEMP/blaze.tgz" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/blaze.tgz" -C "$RUNNER_TEMP/blaze"
+          exe=$(find "$RUNNER_TEMP/blaze" -name blaze -type f | head -1)
+          echo "$(dirname "$exe")" >> "$GITHUB_PATH"
+          "$exe" --version
+          python3 - <<'PY'
+          import hashlib, os, re, subprocess, tarfile
+          from pathlib import Path
+          env = dict(re.findall(r'^(SKIA_\w+) = "(.*)"', Path('.cargo/config.toml').read_text(), re.M))
+          for var in ['SKIA_HAIRLINE_BINARIES_URL', 'SKIA_BINARIES_URL']:
+              url = env[var].format(tag='0.153.3', key='b7f043e0b1e2a850e702-aarch64-apple-darwin')
+              archive = Path('crates/skia-hairline-sys', var+'.tar.gz').resolve()
+              subprocess.run(['curl', '-fsSL', '--retry', '2', '-o', str(archive), url], check=True)
+              if var == 'SKIA_BINARIES_URL':
+                  expected = re.search(r'skia_archive_sha256 = "(.*)"', Path('skia.toml').read_text())[1]
+                  with tarfile.open(archive) as files:
+                      digest = hashlib.sha256(files.extractfile('skia-binaries/libskia.a').read()).hexdigest()
+              else:
+                  expected = env['SKIA_HAIRLINE_PACKAGE_SHA256']
+                  digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+              assert digest == expected, var
+              print('Digest matches:', var)
+              env[var] = archive.as_uri()
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              for key,value in env.items(): print(f'{key}={value}', file=output)
+          PY
+          cargo fmt --check
+      - name: Load the archive bindings without compiling clang discovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          python=$(find "$RUNNER_TOOL_CACHE/Python" -name python3 -path '*/arm64/bin/python3' | sort -r | while read -r bin; do
+            if "$bin" -c 'import tomllib,tarfile; assert hasattr(tarfile,"data_filter")' 2>/dev/null; then echo "$bin"; fi
+          done | sed -n '1p')
+          "${python:-python3}" - <<'PY'
+          import hashlib, subprocess, tarfile, tomllib
+          from pathlib import Path
+
+          lock = tomllib.loads(Path('Cargo.lock').read_text())
+          pkg, = [p for p in lock['package'] if p['name'] == 'skia-bindings']
+          assert pkg['version'] == '0.153.3'
+          crate = Path('skia-bindings.crate')
+          if not crate.exists():
+              subprocess.run(['curl', '-fsSL', '--retry', '2', '-o', str(crate), 'https://static.crates.io/crates/skia-bindings/skia-bindings-0.153.3.crate'], check=True)
+          assert hashlib.sha256(crate.read_bytes()).hexdigest() == pkg['checksum']
+          with tarfile.open(crate) as src:
+              src.extractall('vendor', filter='data')
+          package = Path('vendor/skia-bindings-0.153.3')
+          manifest = package/'Cargo.toml'
+          text = manifest.read_text().split('[[test]]')[0].replace('binary-cache = [\n    "dep:flate2",\n    "dep:tar",\n]', 'binary-cache = []').replace('use-system-jpeg-turbo = ["dep:mozjpeg-sys"]', 'use-system-jpeg-turbo = []')
+          assert 'dep:' not in text and tomllib.loads(text)['package']['version'] == pkg['version']
+          manifest.write_text(text)
+          (package/'build.rs').write_text('''fn main() {
+              let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("skia");
+              std::fs::create_dir_all(&out).unwrap();
+              for name in ["bindings.rs", "libskia.a", "libskia-bindings.a"] {
+                  std::fs::copy(std::path::Path::new("skia-binaries").join(name), out.join(name)).unwrap();
+              }
+              println!("cargo:rustc-link-search=native={}", out.display());
+              println!("cargo:rustc-link-lib=static=skia");
+              println!("cargo:rustc-link-lib=static=skia-bindings");
+              println!("cargo:rustc-link-lib=c++");
+              println!("cargo:rustc-link-lib=framework=ApplicationServices");
+          }
+          ''')
+          root = Path('Cargo.toml')
+          text = root.read_text().replace('[patch.crates-io]', f'[patch.crates-io]\nskia-bindings = {{ path = "{package}" }}')
+          assert tomllib.loads(text)['patch']['crates-io']['skia-bindings']['path'] == str(package)
+          root.write_text(text)
+          with tarfile.open('crates/skia-hairline-sys/SKIA_BINARIES_URL.tar.gz') as binaries:
+              for name in ('bindings.rs', 'libskia.a', 'libskia-bindings.a'):
+                  entry = binaries.getmember('skia-binaries/' + name)
+                  assert entry.isfile() and entry.size > 0
+                  binaries.extract(entry, package, filter='data')
+                  print('Prebuilt Skia:', name, entry.size)
+          PY
+      - name: Check that all three regressions fail on broken behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('crates/shapes/src/skia.rs')
+          src = p.read_text()
+          for a,b in [('=> BlendMode::Clear,', '=> BlendMode::SrcOver,'), (' || !(x + width).is_finite() || !(y + height).is_finite()', '')]:
+              assert src.count(a) == 1
+              src = src.replace(a,b)
+          p.write_text(src)
+          PY
+          if blaze test crates/shapes -- scheduled_landing unsupported_rectangles 2>&1 | tee evidence/reject.log; then exit 1; fi
+          for test in scheduled_landing_cuts_out_mask_without_layer scheduled_landing_mask_rectangles_follow_paint_order unsupported_rectangles_still_fall_back; do
+            grep -E "$test.*FAILED|$test.*panicked" evidence/reject.log
+          done
+          git restore crates/shapes/src/skia.rs
+      - name: Run the native shapes suite and repeat each focused test ten times
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD -- crates/ assets/
+          blaze test crates/shapes 2>&1 | tee evidence/suite.log
+          for i in $(seq 1 10); do
+            blaze test crates/shapes -- scheduled_landing unsupported_rectangles 2>&1 | tee "evidence/pass-$i.log"
+            for test in scheduled_landing_cuts_out_mask_without_layer scheduled_landing_mask_rectangles_follow_paint_order unsupported_rectangles_still_fall_back; do
+              grep -E "$test.*ok" "evidence/pass-$i.log"
+            done
+          done
+      - name: Capture both themes from the native test
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('crates/shapes/src/skia.rs')
+          src = p.read_text()
+          marker = '            for (x, y) in [(24, 42), (72, 42)] {'
+          assert src.count(marker) == 1
+          p.write_text(src.replace(marker, '            let theme = if bg == 0xffffff { "light" } else { "dark" };\n            image.save(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../evidence/skia-{theme}.png")))?;\n'+marker))
+          PY
+          blaze test crates/shapes -- scheduled_landing_cuts_out_mask_without_layer 2>&1 | tee evidence/capture.log
+          git restore crates/shapes/src/skia.rs
+          test -s evidence/skia-light.png && test -s evidence/skia-dark.png
+      - name: Compare the Automations screen with the original
+        shell: bash
+        run: |
+          set -euo pipefail
+          blaze run crates/parity -- --refs "$GITHUB_WORKSPACE/refs" --screen automations --mode gate --gate --out "$GITHUB_WORKSPACE/evidence/parity" 2>&1 | tee evidence/parity.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: calendar-mask-native
+          path: evidence
+          retention-days: 7
