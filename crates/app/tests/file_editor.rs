@@ -10,6 +10,12 @@ use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, PlatformInput, 
 use std::{fs, path::Path, time::Duration};
 use ui::screens::diff::panel::{CloseSideTab, OpenFile};
 
+const SAVE: &str = if cfg!(target_os = "macos") {
+    "cmd-s"
+} else {
+    "ctrl-s"
+};
+
 #[test]
 fn proxy() {
     proxy_child();
@@ -93,11 +99,7 @@ fn files_tab_saves_edits_and_asks_before_discarding() -> Result<()> {
     fx.type_text("X")?;
     ensure!(unsaved(&fx), "typing did not edit the file");
     fx.capture_evidence("CGX_FILE_EDITOR_SHOTS", "2-editing")?;
-    fx.keys(if cfg!(target_os = "macos") {
-        "cmd-s"
-    } else {
-        "ctrl-s"
-    })?;
+    fx.keys(SAVE)?;
     fx.wait("saved", |fx| {
         fs::read_to_string(&path).is_ok_and(|text| text == "one\nXtwo\n") && !unsaved(fx)
     })?;
@@ -197,11 +199,7 @@ fn find_actions_use_the_current_match_without_sending_or_editing_other_text() ->
     fx.click_id("file-selection-edit")?;
     fx.type_text("X")?;
     ensure!(unsaved(&fx));
-    fx.keys(if cfg!(target_os = "macos") {
-        "cmd-s"
-    } else {
-        "ctrl-s"
-    })?;
+    fx.keys(SAVE)?;
     fx.wait("save selected replacement", |fx| !unsaved(fx))?;
     assert_eq!(fs::read_to_string(path)?, "the first\r\ncafé THE Xn\r\n");
     Ok(())
