@@ -262,13 +262,6 @@
     },
     {
       "kind": "other_test",
-      "id": "f1d::full_label_tooltip_requires_overflow",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded full label step 11 is missing its tooltip"
-    },
-    {
-      "kind": "other_test",
       "id": "ms1::recorded_button_frames",
       "issue": "#1644",
       "owner": "replay-adapters",
@@ -479,24 +472,10 @@
     },
     {
       "kind": "other_test",
-      "id": "s006::edit_reverts_before_resending",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded message edit adapter hangs"
-    },
-    {
-      "kind": "other_test",
       "id": "s006::message_actions_match_original",
       "issue": "#1644",
       "owner": "replay-adapters",
       "reason": "recorded message actions adapter times out on the Mac runner"
-    },
-    {
-      "kind": "other_test",
-      "id": "s006::failed_resend_preserves_both_drafts",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded failed resend adapter times out on the Mac runner"
     },
     {
       "kind": "other_test",
