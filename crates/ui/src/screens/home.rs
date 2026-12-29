@@ -1454,40 +1454,20 @@ fn utility_bar(
         )
     });
     let finished = animation_finished(window, cx);
-    div().mx(px(13.)).pb(px(20.)).mb(px(-24.)).child(
+    div().mx(px(13.)).pb(px(16.)).mb(px(-20.)).child(
         div()
             .px(px(6.))
             .pb(px(4.))
             .relative()
-            // `_item`'s round `--radius-2xl` top corners, under the `_attached_1hrlq` rail's
-            // `overflow: clip` squircle (`--codex-corner-shape`), whose box runs 20 px lower.
-            .child(crate::rounded_clip(
-                px(20.),
-                shapes::Corner::Squircle,
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .bottom(px(-20.))
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left_0()
-                            .right_0()
-                            .bottom(px(20.))
-                            .child(shapes::decoration(shapes::Decoration {
-                                radius: Corners {
-                                    top_left: px(20.),
-                                    top_right: px(20.),
-                                    ..Corners::all(px(0.))
-                                },
-                                fill: Some(t.composer_action_bar),
-                                ..Default::default()
-                            })),
-                    ),
-            ))
+            .child(shapes::decoration(shapes::Decoration {
+                radius: Corners {
+                    top_left: px(16.),
+                    top_right: px(16.),
+                    ..Default::default()
+                },
+                fill: Some(t.composer_action_bar),
+                ..Default::default()
+            }))
             // The mask covers the viewport, not the translated scroll contents.
             .child(
                 div().py(px(4.)).child(
