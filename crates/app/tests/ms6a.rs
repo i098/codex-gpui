@@ -83,11 +83,6 @@ fn track<'a>(tracks: &'a Value, property: &str) -> &'a [Value] {
 
 // --- Switch ---
 
-/// `Show ChatGPT in the menu bar` on Settings > General at 1280x832 (refs/settings spec
-/// `[1123.25, 709.13, 32, 20]`), in device px; the track starts half a device px in.
-const TRACK: [u32; 4] = [2273, 1453, 64, 40];
-const TRACK_LEFT: f64 = 2273.5;
-
 fn color_dist(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| (a[i] - b[i]).abs()).sum()
 }
@@ -98,10 +93,10 @@ fn srgb_bytes(c: gpui::Rgba) -> [f64; 3] {
 
 fn switch_colors(card: [f64; 3], p: f64) -> ([f64; 3], [f64; 3]) {
     let off_track = gpui::Rgba {
-        r: (card[0] * 0.9 + 255. * 0.1) as f32 / 255.,
-        g: (card[1] * 0.9 + 255. * 0.1) as f32 / 255.,
-        b: (card[2] * 0.9 + 255. * 0.1) as f32 / 255.,
-        a: 1.,
+        r: 1.,
+        g: 1.,
+        b: 1.,
+        a: 0.1,
     };
     let on_track = gpui::Rgba {
         r: 1.,
@@ -121,26 +116,77 @@ fn switch_colors(card: [f64; 3], p: f64) -> ([f64; 3], [f64; 3]) {
         b: 0.,
         a: 1.,
     };
-    let track = ui::motion::mix_oklab(off_track, on_track, p as f32);
+    let mixed = ui::motion::mix_oklab(off_track, on_track, p as f32);
+    let track = [
+        mixed.r as f64 * 255. * mixed.a as f64 + card[0] * (1. - mixed.a as f64),
+        mixed.g as f64 * 255. * mixed.a as f64 + card[1] * (1. - mixed.a as f64),
+        mixed.b as f64 * 255. * mixed.a as f64 + card[2] * (1. - mixed.a as f64),
+    ];
     let thumb = ui::motion::mix_oklab(off_thumb, on_thumb, p as f32);
-    (srgb_bytes(track), srgb_bytes(thumb))
+    (track, srgb_bytes(thumb))
 }
 
-fn thumb_inset(image: &RgbaImage, track_rgb: [f64; 3], thumb_rgb: [f64; 3]) -> Option<f64> {
+fn locate_switch(image: &RgbaImage, approx: (f32, f32)) -> Result<[u32; 4]> {
+    let (ax, ay) = ((approx.0 * 2.) as i32, (approx.1 * 2.) as i32);
+    let x_start = (ax - 100).max(0) as u32;
+    let x_end = (ax + 100).min(image.width() as i32) as u32;
+    let y_start = (ay - 60).max(0) as u32;
+    let y_end = (ay + 60).min(image.height() as i32) as u32;
+    let (mut left, mut top, mut right, mut bottom) = (x_end, y_end, 0u32, 0u32);
+    for y in y_start..y_end {
+        for x in x_start..x_end {
+            let p = px3(image, x, y);
+            if p[0] > 200. && p[1] > 200. && p[2] > 200. {
+                left = left.min(x);
+                top = top.min(y);
+                right = right.max(x);
+                bottom = bottom.max(y);
+            }
+        }
+    }
+    ensure!(
+        left <= right && top <= bottom,
+        "rest switch track not found near {approx:?}"
+    );
+    let (w, h) = (right - left + 1, bottom - top + 1);
+    ensure!(
+        (60..=68).contains(&w) && (36..=44).contains(&h),
+        "unexpected rest switch track bounds {w}x{h} at ({left}, {top})"
+    );
+    Ok([left, top, w, h])
+}
+
+fn thumb_inset(
+    image: &RgbaImage,
+    track: [u32; 4],
+    track_rgb: [f64; 3],
+    thumb_rgb: [f64; 3],
+) -> Option<f64> {
     if color_dist(track_rgb, thumb_rgb) < 60. {
         return None;
     }
+    let radius = track[3] as f64 / 2. - 2.;
+    let cy = track[1] as f64 + track[3] as f64 / 2.;
+    let x_min = track[0] as f64 + track[3] as f64 / 2.;
+    let x_max = track[0] as f64 + track[2] as f64 - track[3] as f64 / 2.;
+    let track_left = track[0] as f64 + 0.5;
     let (mut sum, mut n) = (0., 0.);
-    for y in TRACK[1] + 6..TRACK[1] + TRACK[3] - 6 {
-        for x in TRACK[0]..TRACK[0] + TRACK[2] {
+    for y in track[1] + 6..track[1] + track[3] - 6 {
+        let fy = y as f64 + 0.5;
+        for x in track[0]..track[0] + track[2] {
+            let fx = x as f64 + 0.5;
+            let cx = fx.clamp(x_min, x_max);
+            if (fx - cx).hypot(fy - cy) > radius {
+                continue;
+            }
             let p = px3(image, x, y);
             if color_dist(p, thumb_rgb) < color_dist(p, track_rgb) {
-                sum += x as f64 + 0.5;
+                sum += fx;
                 n += 1.;
             }
         }
     }
-    (n > 0.).then(|| (sum / n - TRACK_LEFT) / 2. - 8.)
+    (n > 0.).then(|| (sum / n - track_left) / 2. - 8.)
 }
 
 #[test]
@@ -156,10 +202,11 @@ fn switch_follows_recorded_tracks() -> Result<()> {
         fx.keys("cmd-,")?;
         fx.hover((640., 22.))?;
         let rest = fx.shot()?;
-        let card = px3(&rest, TRACK[0] + TRACK[2] + 8, TRACK[1] + 20);
         let at = fx.at("settings", switch["label"].as_str().unwrap())?;
+        let track_rect = locate_switch(&rest, at)?;
+        let card = px3(&rest, track_rect[0] + track_rect[2] + 8, track_rect[1] + 20);
         let (on_track, on_thumb) = switch_colors(card, 1.);
-        let inset = thumb_inset(&rest, on_track, on_thumb).context("rest thumb")?;
+        let inset = thumb_inset(&rest, track_rect, on_track, on_thumb).context("rest thumb")?;
         ensure!((inset - 14.).abs() <= 0.5, "rest thumb inset {inset}");
         for mirror in [false, true] {
             let name = if mirror { "click-on" } else { "click-off" };
@@ -169,7 +216,7 @@ fn switch_follows_recorded_tracks() -> Result<()> {
                 let expected_inset = |s: &Value| if mirror { 16. - value(s) } else { value(s) };
                 let p = ((expected_inset(sample) - 2.) / 12.).clamp(0., 1.);
                 let (track_rgb, thumb_rgb) = switch_colors(card, p);
-                if let Some(observed) = thumb_inset(&image, track_rgb, thumb_rgb) {
+                if let Some(observed) = thumb_inset(&image, track_rect, track_rgb, thumb_rgb) {
                     ensure!(
                         within(observed, bracket(translate, index, 0, expected_inset), 0.5),
                         "{name} reduced={reduced} at {:?}: thumb inset {observed:.2} px, expected {:?}",
@@ -178,11 +225,11 @@ fn switch_follows_recorded_tracks() -> Result<()> {
                     );
                 }
                 let x = if expected_inset(sample) >= 10. {
-                    TRACK[0] + 6
+                    track_rect[0] + 6
                 } else {
-                    TRACK[0] + TRACK[2] - 6
+                    track_rect[0] + track_rect[2] - 6
                 };
-                let observed = px3(&image, x, TRACK[1] + 20);
+                let observed = px3(&image, x, track_rect[1] + 20);
                 let expected = |s: &Value| {
                     let p = ((expected_inset(s) - 2.) / 12.).clamp(0., 1.);
                     switch_colors(card, p).0
