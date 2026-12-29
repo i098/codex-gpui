@@ -2,6 +2,20 @@ use crate::*;
 use ui::screens::new_tab::NewTabPage;
 use ui::{ShowWorkspaceTabView, StepWorkspaceLayout};
 
+pub(crate) fn default_workspace_layout(cx: &App) -> WorkspaceLayout {
+    let full = cx
+        .try_global::<host_settings::Settings>()
+        .is_some_and(|settings| {
+            settings.read_all().get("default-workspace-full-view")
+                == Some(&serde_json::Value::Bool(true))
+        });
+    if full {
+        WorkspaceLayout::Full
+    } else {
+        WorkspaceLayout::Split
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct ParkedTabs {
     pub(crate) tabs: Vec<SidePanel>,
@@ -88,6 +102,18 @@ impl Root {
             .ok();
         })
         .detach();
+    }
+
+    pub(crate) fn apply_default_workspace_layout(&mut self, cx: &App) {
+        if !self.tabs.is_empty() {
+            return;
+        }
+        let layout = default_workspace_layout(cx);
+        if self.layout_before_narrow.is_some() {
+            self.layout_before_narrow = Some(layout);
+        } else {
+            self.workspace_layout = layout;
+        }
     }
 
     pub(crate) fn set_workspace_layout(

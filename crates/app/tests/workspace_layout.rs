@@ -1,9 +1,57 @@
 use crate::common;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use app::SidePanel;
-use common::{Fx, SUBTRACT};
+use common::{Fx, GREETING, GREETING_PROMPT, SUBTRACT, exchange, script};
+use serde_json::{Value, json};
 use ui::workspace::WorkspaceLayout;
+
+fn settings_with_full_view(value: Option<Value>) -> Result<app::host_settings::Settings> {
+    let mut settings = common::recorded_host_settings()?;
+    if let Some(value) = value {
+        settings.write("default-workspace-full-view", value)?;
+    }
+    Ok(settings)
+}
+
+fn new_chat_exchanges(lines: &[Value], thread_id: &str) -> Result<Vec<Value>> {
+    let start_id = lines
+        .iter()
+        .find_map(|line| {
+            (line["dir"] == "send" && line["msg"]["method"] == "thread/start")
+                .then(|| line["msg"]["id"].clone())
+        })
+        .context("thread/start request id")?;
+    let mut thread = lines
+        .iter()
+        .find_map(|line| {
+            (line["dir"] == "recv" && line["msg"]["id"] == start_id)
+                .then(|| line["msg"]["result"]["thread"].as_object().cloned())
+                .flatten()
+        })
+        .context("thread/start result")?;
+    thread.insert("id".into(), json!(thread_id));
+    thread.insert("sessionId".into(), json!(thread_id));
+    let mut added = Vec::new();
+    added.extend(exchange("thread/start", json!({ "thread": thread })));
+    added.extend(exchange(
+        "turn/start",
+        json!({
+            "turn": {
+                "id": format!("turn-{thread_id}"),
+                "rootTurnId": format!("turn-{thread_id}"),
+                "items": [],
+                "itemsView": "notLoaded",
+                "status": "inProgress",
+                "error": null,
+                "startedAt": null,
+                "completedAt": null,
+                "durationMs": null
+            }
+        }),
+    ));
+    Ok(added)
+}
 
 fn capture(fx: &mut Fx, name: &str) -> Result<()> {
     if let Some(path) = std::env::var_os("CGX_WORKSPACE_LAYOUT_OUT") {
@@ -75,6 +123,95 @@ fn empty_workspace_does_not_create_a_content_tab() -> Result<()> {
     let mut fx = Fx::new()?;
     fx.keys("cmd-shift-f cmd-shift-b")?;
     ensure!(fx.read(|root, _| root.side_tabs().is_empty()));
+    Ok(())
+}
+
+#[test]
+fn default_workspace_full_view_controls_new_chat_startup_layout() -> Result<()> {
+    for (value, expected, shot) in [
+        (Some(json!(true)), WorkspaceLayout::Full, Some("default-full")),
+        (Some(json!(false)), WorkspaceLayout::Split, Some("default-split")),
+        (None, WorkspaceLayout::Split, None),
+        (Some(json!("yes")), WorkspaceLayout::Split, None),
+    ] {
+        let lines = script(Some("sessions/greeting.jsonl"), |_| {})?;
+        let mut fx = Fx::captured_with_host_settings(
+            "dark",
+            (1280., 832.),
+            lines,
+            settings_with_full_view(value.clone())?,
+        )?;
+        fx.type_text(GREETING_PROMPT)?;
+        fx.keys("enter")?;
+        fx.wait_thread(GREETING)?;
+        fx.action(Box::new(ui::OpenChangesPanel))?;
+        ensure!(
+            fx.read(|root, _| {
+                root.workspace_layout() == expected
+                    && root.side_tabs() == [SidePanel::Changes]
+                    && root.side_panel() == Some(SidePanel::Changes)
+            }),
+            "setting {value:?} should open new chat side tab in {expected:?}"
+        );
+        if let Some(name) = shot {
+            capture(&mut fx, name)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn default_workspace_full_view_applies_on_live_toggle_for_new_chats() -> Result<()> {
+    const SECOND: &str = "22222222-2222-4222-8222-222222222222";
+    const THIRD: &str = "33333333-3333-4333-8333-333333333333";
+    let mut lines = script(Some("sessions/greeting.jsonl"), |_| {})?;
+    let second = new_chat_exchanges(&lines, SECOND)?;
+    let third = new_chat_exchanges(&lines, THIRD)?;
+    lines.extend(second);
+    lines.extend(third);
+    let mut fx = Fx::captured_with_host_settings(
+        "dark",
+        (1280., 832.),
+        lines,
+        settings_with_full_view(Some(json!(false)))?,
+    )?;
+
+    fx.type_text(GREETING_PROMPT)?;
+    fx.keys("enter")?;
+    fx.wait_thread(GREETING)?;
+    fx.action(Box::new(ui::OpenChangesPanel))?;
+    ensure!(fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split));
+
+    fx.cx.update(|cx| {
+        cx.global_mut::<app::host_settings::Settings>()
+            .write("default-workspace-full-view", json!(true))
+    })?;
+    ensure!(fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split));
+
+    fx.keys("cmd-w")?;
+    ensure!(fx.read(|root, _| root.side_tabs().is_empty()));
+    fx.keys("cmd-n")?;
+    fx.type_text("Second chat")?;
+    fx.keys("enter")?;
+    fx.wait_thread(SECOND)?;
+    fx.action(Box::new(ui::OpenChangesPanel))?;
+    ensure!(fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Full));
+
+    fx.keys("cmd-shift-f")?;
+    ensure!(fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split));
+
+    fx.keys("cmd-w")?;
+    ensure!(fx.read(|root, _| root.side_tabs().is_empty()));
+    fx.cx.update(|cx| {
+        cx.global_mut::<app::host_settings::Settings>()
+            .write("default-workspace-full-view", json!(false))
+    })?;
+    fx.keys("cmd-n")?;
+    fx.type_text("Third chat")?;
+    fx.keys("enter")?;
+    fx.wait_thread(THIRD)?;
+    fx.action(Box::new(ui::OpenChangesPanel))?;
+    ensure!(fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split));
     Ok(())
 }
 

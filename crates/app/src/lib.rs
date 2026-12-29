@@ -1205,7 +1205,7 @@ impl Root {
             tabs: Vec::new(),
             closed_tabs: Vec::new(),
             side: None,
-            workspace_layout: WorkspaceLayout::Split,
+            workspace_layout: features::workspace::default_workspace_layout(cx),
             parked_tabs: ParkedTabs::default(),
             space_tabs: false,
             page: None,
@@ -7180,6 +7180,7 @@ impl Root {
                     }
                     this.loaded.insert(read.thread.id.clone());
                     this.add_thread(&read.thread, cx);
+                    this.apply_default_workspace_layout(cx);
                     this.show_thread(read.thread, window, cx);
                 }),
                 Err(error) => {

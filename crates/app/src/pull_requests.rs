@@ -327,6 +327,7 @@ impl Root {
                         }
                         this.loaded.insert(thread.id.clone());
                         this.add_thread(&thread, cx);
+                        this.apply_default_workspace_layout(cx);
                         this.show_thread(thread, window, cx);
                         let composer = this.composer(cx);
                         composer.update(cx, |composer, cx| composer.set_text(&prompt, cx));
