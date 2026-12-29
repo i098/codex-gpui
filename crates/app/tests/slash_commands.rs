@@ -3,8 +3,7 @@
 //! `/model`, `/reasoning` and `/project`. Each test types the command, presses Enter and
 //! compares the requests the app-server received (`Fx::captured`) and the resulting UI.
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, LocalHost};

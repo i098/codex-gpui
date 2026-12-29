@@ -1,7 +1,7 @@
 //! Queue submission and row actions through the real Root, bridge, and native input.
 //! The S023b recording supplies the original running-turn and queue protocol contract.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result};
 use bridge::{Event, types::TurnStatus};

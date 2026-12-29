@@ -33,8 +33,7 @@ fn groups(entry: &Value) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 /// The app-server of [`common::Fx::captured`].
 #[test]

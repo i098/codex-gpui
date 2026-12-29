@@ -1,7 +1,6 @@
 //! Settings ▸ Mini & Pets through the real `Root`: pick a pet, open Customize, and pick
 //! `None`, which hides the preview as the original does.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::Fx;

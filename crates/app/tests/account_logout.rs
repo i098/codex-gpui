@@ -1,7 +1,6 @@
 #![cfg(target_os = "macos")]
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::Route;
@@ -461,7 +460,10 @@ mod signin_checks {
         let status = std::process::Command::new(&executable)
             .args([
                 "--exact",
-                "signin_checks::bedrock_restart_requires_warning_confirmation",
+                &common::exact_test_name(
+                    module_path!(),
+                    "bedrock_restart_requires_warning_confirmation",
+                ),
                 "--nocapture",
                 "--test-threads=1",
             ])

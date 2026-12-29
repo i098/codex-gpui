@@ -92,7 +92,7 @@ Thread model, reasoning effort, and permission changes use `thread/settings/upda
 Reviewer changes also use `turn/settings/update` during an active turn.
 The composer applies `thread/settings/updated` without changing the draft.
 Older servers keep the next-turn settings path.
-Run `cargo test -p app --test live_thread_settings` to check these requests and the fallback.
+Run `cargo test -p app --test app_tests -- live_thread_settings::` to check these requests and the fallback.
 
 ## Frame benchmark
 

@@ -1,7 +1,7 @@
 //! PANEL-14: the Files tab edits its file (`textFileEditor`). A double-clicked line takes the
 //! caret, `⌘S` writes through the host's `write-file`, and closing a tab whose save failed
 //! asks `Discard file changes?` before the edit is dropped.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::SidePanel;

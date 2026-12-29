@@ -1,5 +1,5 @@
 //! Replays the original thread actions from refs/interactions/s006.json.
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use common::*;

@@ -1,7 +1,6 @@
 //! Explore ▸ `GPTs` through the real `Root`: `OpenGpts` opens `/gpts`, the page lists the
 //! user's GPTs and the catalog, and a row opens the GPT's page.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::Route;

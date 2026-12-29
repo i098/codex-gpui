@@ -1,8 +1,7 @@
 //! Settings ▸ Parental controls through the real `Root` against a stateful fake of the ChatGPT
 //! backend's `/amphora` family service: invite a teen (creating the family), open the invited
 //! member, resend and cancel the invitation.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, Identity, Request};

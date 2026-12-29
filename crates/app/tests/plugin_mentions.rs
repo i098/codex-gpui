@@ -1,7 +1,7 @@
 //! The `@` list's `Plugins` section lists the installed, enabled plugins of `plugin/list`;
 //! picking one inserts a chip and sends `[@title](plugin://id)`, as the original does.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{Fx, exchange, script};

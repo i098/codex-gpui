@@ -3,8 +3,7 @@
 //! input against task-owned repositories and local bare remotes. Commit messages come from a
 //! recorded app-server answer; nothing here reaches a real remote or account.
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host as _, LocalHost, Request, json_body};

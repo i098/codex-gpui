@@ -3,7 +3,7 @@
 //! `Project chats` or `Archived chats`. PAGE-4: the `Cloud` group lists the account's current
 //! cloud tasks and opens one at `/remote/:taskId`.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::*;

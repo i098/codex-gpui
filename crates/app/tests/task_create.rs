@@ -27,8 +27,7 @@ fn invalid_local_schedules_leave_storage_unchanged() -> Result<()> {
 }
 
 #[cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 #[cfg(target_os = "macos")]
 #[test]

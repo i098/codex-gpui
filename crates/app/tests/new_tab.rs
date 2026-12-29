@@ -1,6 +1,6 @@
 //! PANEL-20: the side panel's `New tab` button opens the `New tab` page, and a pick
 //! replaces that tab with the tab it opens, as the original's `thread-side-panel-new-tab`.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result};
 use app::SidePanel;

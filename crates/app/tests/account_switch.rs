@@ -1,6 +1,6 @@
 //! Profile menu account rows through the real `Root`: a ChatGPT account shows no account row
 //! (26.1120), `Sign in with ChatGPT` opens the sign-in screen, and `Cancel` keeps the session.
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::Route;

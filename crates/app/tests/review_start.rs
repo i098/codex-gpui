@@ -3,8 +3,7 @@
 //! on a real repository), and each pick sends `review/start` with the CLI's target on the open
 //! chat. Escape sends nothing; a refused request shows `Failed to start code review`.
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{Fx, GREETING, exchange, recorded_thread, script};

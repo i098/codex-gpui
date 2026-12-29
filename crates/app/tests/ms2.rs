@@ -7,7 +7,7 @@
 //! and after it, within 0.02 of progress (the inventory's spring-fit tolerance). Under
 //! reduced motion the first frame after the click shows the end state.
 #![cfg(target_os = "macos")]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::Fx;

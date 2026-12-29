@@ -1,7 +1,6 @@
 #![cfg(unix)] // shell-script fixtures and Unix permission bits
 #[cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host as _, LocalHost, Request, json_body};

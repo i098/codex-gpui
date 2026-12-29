@@ -1,7 +1,7 @@
 //! S032 replays SH-013 (window drag region) from the original renderer recording: a press
 //! on the empty 44 px header starts a native window move; the header buttons are `no-drag`.
 //! Run on macOS: cargo test -p app --test s032 -- --nocapture.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::*;

@@ -1,7 +1,6 @@
 #![cfg(target_os = "macos")]
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host as _, LocalHost, Request, json_body};
@@ -331,7 +330,13 @@ fn revert_rejects_an_edit_made_during_the_request() -> Result<()> {
     )?;
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755))?;
     let child = Command::new(std::env::current_exe()?)
-        .args(["--exact", "revert_rejects_an_edit_made_during_the_request"])
+        .args([
+            "--exact",
+            &common::exact_test_name(
+                module_path!(),
+                "revert_rejects_an_edit_made_during_the_request",
+            ),
+        ])
         .env("CGX_REVERT_RACE_REPO", repo.root())
         .env("PATH", format!("{}:{path}", repo.home.path().display()))
         .output()?;

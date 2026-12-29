@@ -663,8 +663,7 @@ fn run_now_without_an_app_server_fails_instead_of_pretending() -> Result<()> {
 }
 
 #[cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 /// The actual window: the row menu opens, `Run now` shows `Starting run…` while the app-server
 /// holds the turn, the stub receives the thread and turn, and the event task's item is dead.

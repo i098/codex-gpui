@@ -122,8 +122,7 @@ fn delete_works_without_the_original_database() -> Result<()> {
 }
 
 #[cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 /// The row's `Scheduled task actions` button of the first and second row.
 #[cfg(target_os = "macos")]

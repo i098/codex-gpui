@@ -1,7 +1,6 @@
 //! Settings ▸ Cloud computer through the real `Root` against a stateful fake of the ChatGPT
 //! backend: the cookie sites with per-site, per-host and Clear all deletion, and the passkeys.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, Request};

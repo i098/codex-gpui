@@ -1,6 +1,6 @@
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::Result;
 use common::Fx;

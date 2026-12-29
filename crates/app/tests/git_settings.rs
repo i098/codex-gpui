@@ -1,5 +1,5 @@
 #![cfg(target_os = "macos")]
-mod common;
+use crate::common;
 
 fn open_settings(fx: &mut common::Fx, section: &str) -> anyhow::Result<()> {
     fx.keys("cmd-k")?;

@@ -3,7 +3,7 @@
 //! backwards, press on the `select-none` disclosure, drag into the gap under the paragraph. The
 //! selected text, the clipboard, the highlight pixels and the app-server traffic must match
 //! the original (Linux Chrome records Ctrl+C for the Mac's ⌘C).
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::*;

@@ -1,7 +1,7 @@
 //! S003 replays the original sidebar states and its last-section paging behavior.
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use bridge::Event;

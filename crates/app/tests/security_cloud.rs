@@ -1,8 +1,7 @@
 //! Explore ▸ `Security Cloud` (docs/flows.md section 14.1 row 5) through the real `Root`: the
 //! recorded MCP catalog lists the destination, and the page reads the recorded
 //! `defense_factory_*` results (fixtures/security-cloud.jsonl) through `mcpServer/tool/call`.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::Route;

@@ -1,5 +1,5 @@
 //! RS-132 and RS-137: replay sidebar resizing and titlebar visibility from the original app.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::*;

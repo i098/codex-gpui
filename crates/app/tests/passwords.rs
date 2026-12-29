@@ -1,8 +1,7 @@
 //! Settings ▸ Passwords through the real `Root` against a stateful fake of the ChatGPT
 //! backend: the 1Password connection (set up, connecting poll, disconnect) and the paged saved
 //! passwords with search, details and delete.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, Request};

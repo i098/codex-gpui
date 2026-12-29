@@ -303,5 +303,31 @@ class MacosScheduleGate(unittest.TestCase):
                                         self.assertEqual(runs, expected)
 
 
+class AppTestHarness(unittest.TestCase):
+    def test_every_app_test_file_is_wired_into_app_tests(self):
+        cargo_toml = (ROOT / "crates" / "app" / "Cargo.toml").read_text()
+        self.assertIn("autotests = false", cargo_toml)
+        self.assertIn('name = "app_tests"', cargo_toml)
+        self.assertIn('name = "flows"', cargo_toml)
+        self.assertIn('test-support = ["gpui/test-support", "gpui_platform/test-support"]', cargo_toml)
+        tests_dir = ROOT / "crates" / "app" / "tests"
+        on_disk = {p.name for p in tests_dir.glob("*.rs") if p.name not in ("flows.rs", "app_tests.rs")}
+        harness = (tests_dir / "app_tests.rs").read_text()
+        wired = set(re.findall(r'#\[path = "([^"]+\.rs)"\]\nmod (\w+);', harness))
+        wired_files = {name for name, _ in wired}
+        self.assertEqual(on_disk - wired_files, set(), "unwired app test files")
+        self.assertEqual(wired_files - on_disk, set(), "missing wired app test files")
+        for filename, mod_name in wired:
+            self.assertEqual(filename, f"{mod_name}.rs")
+
+    def test_rust_job_reuses_test_support_build_and_skips_batch_loop(self):
+        steps = load(WORKFLOWS / "ci.yml")["jobs"]["rust"]["steps"]
+        runs = "\n".join(step.get("run", "") for step in steps)
+        self.assertIn("cargo nextest run --workspace --features app/test-support", runs)
+        self.assertIn("cargo test --workspace --features app/test-support --doc", runs)
+        self.assertIn("cargo build --locked -p app --features app/test-support", runs)
+        self.assertNotIn("run_batch()", runs)
+
+
 if __name__ == "__main__":
     unittest.main()

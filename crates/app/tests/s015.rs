@@ -1,7 +1,7 @@
 //! Replays S015 (TH-097 command row expand, TH-122 approval keys) from the original renderer
 //! recording `refs/interactions/s015.json`.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{Fx, ROOT, SUBTRACT, changed};

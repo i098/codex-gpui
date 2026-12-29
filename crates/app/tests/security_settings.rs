@@ -1,7 +1,6 @@
 //! Settings ▸ Security through the real `Root` against a stateful fake of the ChatGPT
 //! backend: create and change the account PIN, a refused PIN, and the lockdown switch.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, Request};

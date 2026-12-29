@@ -1,8 +1,7 @@
 #![cfg(target_os = "macos")]
 //! Captures the native states of the retained original `diffCommentDraft` and
 //! `diffCommentSaved` screenshots (dark, 1280x832) for the parity comparison.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, LocalHost, Request};

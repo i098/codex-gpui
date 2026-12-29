@@ -4,7 +4,7 @@
 //! The test checks dark and light themes within one 60 Hz frame and one 8-bit color level.
 //! Composer hover stays instant. Custom diff controls remain outside this six-file slice.
 #![cfg(target_os = "macos")]
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use common::Fx;

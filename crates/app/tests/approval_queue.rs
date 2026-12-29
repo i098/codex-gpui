@@ -3,7 +3,7 @@
 //! server withdraws (`serverRequest/resolved`, `turn/completed`) leave unanswered.
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{CWD, EXPLAIN, Fx, SUBTRACT, recorded_thread, script};

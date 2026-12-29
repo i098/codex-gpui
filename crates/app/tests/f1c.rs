@@ -3,7 +3,7 @@
 //! explicitly false; `includeToken` selects returned data, not a refresh.
 //! Refreshing calls and unknown editing methods remain writes.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{Fx, ROOT, script};

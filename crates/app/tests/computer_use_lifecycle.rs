@@ -58,7 +58,7 @@ fn reset_failure_is_not_projected_as_a_success() {
 }
 
 #[cfg(target_os = "macos")]
-mod common;
+use crate::common;
 
 #[cfg(target_os = "macos")]
 #[test]

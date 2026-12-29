@@ -1,7 +1,7 @@
 //! S012: the transcript link context menu (TH-130) and closing the find bar (TH-051), replayed
 //! from refs/interactions/s012.json on the port.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{Fx, script};

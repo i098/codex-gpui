@@ -1,8 +1,7 @@
 //! RS-066 replays the recorded local section without changing default Recents paging.
 #![cfg(target_os = "macos")]
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};

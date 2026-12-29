@@ -165,7 +165,7 @@ The focused native run passes all four Sidebar comparisons:
 | Light 1440x900 | 0 | 0.152% |
 
 Run `cargo test -p app --test flows -- parity_sidebar` on the Mac for the unchanged pixel gate.
-Run `cargo test -p app --test sidebar_search` for source completion, failure, retry, selection, and canonical navigation checks.
+Run `cargo test -p app --test app_tests -- sidebar_search::` for source completion, failure, retry, selection, and canonical navigation checks.
 The S026 control creates its own Git repository; it no longer depends on the shared temporary project surviving system cleanup.
 The repair is tracked in [the Sidebar issue](https://github.com/i098/codex-gpui/issues/273).
 
@@ -197,7 +197,7 @@ The repair is tracked in [the Sidebar issue](https://github.com/i098/codex-gpui/
 | 21 | Startup loader | loading | 56 px blossom centered on the window background until `initialize` answers. | Shows until the first app-server answer; then the app's own screens take over. | PASS (`error_shell::loader_shows_until_the_app_server_answers`) |
 | 22 | App-server death | error | Crash page: `ChatGPT hit a snag`, `Something went wrong. Try again to continue`, Try again, the fallen-pet illustration. | `Event::Closed`, or an app-server that cannot start at launch, shows the recovery page; Try again reconnects through `windows::connect` and keeps the Home and thread composer drafts. | PASS (`error_shell::crash_page_shows_when_the_app_server_dies`, `error_shell::crash_page_shows_when_the_app_server_cannot_start`, `error_shell::try_again_respawns_the_app_server`) |
 
-F1d covers SH-020 and SH-135 with `refs/interactions/f1d.json` and `cargo test -p app --test f1d`.
+F1d covers SH-020 and SH-135 with `refs/interactions/f1d.json` and `cargo test -p app --test app_tests -- f1d::`.
 The original Mac recording proves a native 1280×832 viewport at scale 2.
 Shift-Tab from the Home rail button reveals `Skip to content`.
 Enter or a click moves focus to the main content.
@@ -236,7 +236,7 @@ Signed-out shortcuts cannot reopen the old account view.
 Logout also clears attachments from both composers and ignores unfinished attachment work from the previous session.
 After sign-in, Recents can load the remaining pages.
 
-Run the focused native replay with `cargo test -p app --test account_logout -- --test-threads=1`.
+Run the focused native replay with `cargo test -p app --test app_tests -- account_logout:: --test-threads=1`.
 It uses replayed success and failure responses and an isolated local host.
 This proves headless native behavior, not live installed-window acceptance.
 
@@ -302,15 +302,15 @@ The four retained original comparisons preserve main's existing outside-text dif
 No fresh original capture service was available; popup captures use the main control and the original item order, labels, and shortcuts.
 
 
-S001 replays `refs/interactions/s001.json` with `cargo test -p app --test s001` on macOS.
+S001 replays `refs/interactions/s001.json` with `cargo test -p app --test app_tests -- s001::` on macOS.
 The recording uses the original renderer with isolated host and app-server fixtures.
 The replay checks Unpin, Archive, the Home route, outgoing requests, button timing, and the recorded hover blend.
 The native host translates `pinnedThreads.set(false)` to `thread/section/move` with a null section.
 The original shows no toast for this Unpin action.
-S001b replays `refs/interactions/s001b.json` with `cargo test -p app --test s001b` on macOS: the Pin click moves the row under `Pinned` at once, sends `thread/section/move` with the fixed Pinned section, shows no toast, hides the Unpin icon at rest, and a refused move puts the row back without a toast.
+S001b replays `refs/interactions/s001b.json` with `cargo test -p app --test app_tests -- s001b::` on macOS: the Pin click moves the row under `Pinned` at once, sends `thread/section/move` with the fixed Pinned section, shows no toast, hides the Unpin icon at rest, and a refused move puts the row back without a toast.
 Running-chat and scheduled-task archive confirmation still need a dialog extension outside this six-file slice.
 
-S031 replays `refs/interactions/s031.json` with `cargo test -p app --test s031` on macOS.
+S031 replays `refs/interactions/s031.json` with `cargo test -p app --test app_tests -- s031::` on macOS.
 The original recording uses real archive and unarchive replies from an isolated fixture home.
 View opens the standalone `/archive` route without the Settings sidebar.
 The original uses a memory router, so its document pathname stays `/` while its route context records `/archive`.
@@ -337,7 +337,7 @@ Native frame requests bypass the inactive window's wall-clock throttle while pre
 The unchanged MS2 replay passes all spring, row-shift, opacity, and reduced-motion assertions.
 The scoped issue is [S004 acceptance samples a stale sidebar frame](https://github.com/i098/codex-gpui/issues/149).
 
-F1b replays all 30 original steps with `cargo test -p app --test f1b` on macOS.
+F1b replays all 30 original steps with `cargo test -p app --test app_tests -- f1b::` on macOS.
 Clicking a section header keeps pointer focus; Enter enables its keyboard ring without moving focus.
 The section header retains its original 202×25 px target inside the 272×30 px layout row at the recorded width.
 The S003 header replacement enlarged that target, so the ring moved away from the recorded border pixels.
@@ -456,7 +456,7 @@ Automatic review notifications show progress and retain the latest denial for ea
 The pinned `0.164.0-alpha.11.1` server accepted a real denied command's event and allowed its exact retry.
 The bridge advertises `requiredHumanApproval`; human-only cards exclude reusable grants and honor `availableDecisions`.
 The pinned server does not publish the human-only capability, so that path requires native regression coverage and a newer server for live proof.
-Run `cargo test -p app --test permissions` for the permission selection, request identity, and denied-retry flows.
+Run `cargo test -p app --test app_tests -- permissions::` for the permission selection, request identity, and denied-retry flows.
 
 Native Computer Use app approvals use this queue and retain the original request, thread, and turn IDs.
 Only the registered `lcu` server can use the native card.
@@ -467,16 +467,16 @@ The icon rasterizes during paint in the active compositor layer; the footer reco
 `Always allow` appears only when the server offers that scope in the persistence array.
 MCP responses use `action`, optional empty `content`, and the selected `_meta.persist`; they never use a command-approval `decision`.
 The host retains the disclosure choice only after an accepted response enters the bridge.
-Run `cargo test -p app --test computer_use_approvals`; the native replay and captures require macOS.
+Run `cargo test -p app --test app_tests -- computer_use_approvals::`; the native replay and captures require macOS.
 
-The native recovery replay runs with `cargo test -p app --test thread_recovery -- --test-threads=1`.
+The native recovery replay runs with `cargo test -p app --test app_tests -- thread_recovery:: --test-threads=1`.
 It exercises Root, ThreadView, the replayed JSON-RPC bridge and the Metal renderer on macOS.
 The deliberate render-panic case runs only on Linux. The Mac suite exits on unexpected panics to prevent system crash dialogs.
 Set `CGX_THREAD_RECOVERY_PROOF` to an output directory to retain native captures.
 
 MO-36 uses `refs/interactions/ms4.json`, recorded with the original CSS classes in an isolated route1 Chrome context.
 The recording appends synthetic markdown spans and seeks their animations; it does not measure live model segmentation.
-Run `tools/mac.sh -l ms4 'cargo test -p app --test stream_fade'` for native glyph-alpha checks.
+Run `tools/mac.sh -l ms4 'cargo test -p app --test app_tests -- stream_fade::'` for native glyph-alpha checks.
 The test samples each delta from 0 to 700 ms and checks that earlier glyphs remain unchanged.
 Linux uses a no-op text system, so these glyph checks require macOS.
 MO-37 and MO-39 remain with the image and block-renderer slices, as approved for MS4.
@@ -550,7 +550,7 @@ The surface check covers the menu's top and bottom padding across its width, out
 Filtered selected rows cover the former scrollbar gutter, so that gutter cannot identify the menu background.
 The original ArrowDown counterfactual changes the old sample without changing the menu bounds, draft, or focus.
 The replay retains the selected-row color, command order, focus, and exact request checks.
-Run `tools/mac.sh -l s021-repair 'cargo test -p app --test s021 --test s019 --test s020 --test s022 -- --test-threads=1'`.
+Run `tools/mac.sh -l s021-repair 'cargo test -p app --test app_tests -- s021:: s019:: s020:: s022:: --test-threads=1'`.
 The neighboring checks retain command draft rules, mention navigation, atomic chips, undo, and editor input.
 Other command bodies and the plus Add menu remain outside S021.
 
@@ -568,7 +568,7 @@ A refused queue deletion does not send an accepted steer again.
 A failed restore reorder retains the undo entry and does not add the message twice.
 The original S023b recording, pixel probes, and references remain unchanged.
 Captured images are headless native application frames, not installed-window desktop captures.
-Run `tools/mac.sh -l queue-actions 'cargo test -p app --test s023b -- --test-threads=1'`.
+Run `tools/mac.sh -l queue-actions 'cargo test -p app --test app_tests -- s023b:: --test-threads=1'`.
 
 Failed follow-ups stay in a per-chat local queue until Retry succeeds, Edit takes them back, or Delete removes them.
 Retry keeps the client message ID, exact input, model, effort and permissions when it starts a new turn.
@@ -593,7 +593,7 @@ The port test checks `Cmd+F`, the native Find action, both result counts, and th
 The app routes Find to the focused Changes panel before thread find.
 The replay checks that diff find never opens thread find.
 It resolves `View changes` from the static reference because Linux text layout places that button below the Mac reference.
-Run `tools/mac.sh -l s028-repair 'cargo test -p app --test s028 -- --nocapture --test-threads=1'`.
+Run `tools/mac.sh -l s028-repair 'cargo test -p app --test app_tests -- s028:: --nocapture --test-threads=1'`.
 The open panel keeps its state across streamed updates and uses `turn/diff/updated` as the authoritative diff.
 Search chat and Search diffs keep the query while switching the active find surface.
 Enter, Shift+Enter, and the Find Next commands move the active diff highlight and scroll it into view.
@@ -725,13 +725,13 @@ The warning offers the original interactive cleanup command without running it.
 Known commit and revert results clear the last-turn diff and offer View branch diff.
 Refresh retains the displayed changes.
 A failed read or mutation adds a status row with Retry.
-`cargo test -p app --test diff_controls -- --nocapture --test-threads=1` runs the native input proof on macOS.
+`cargo test -p app --test app_tests -- diff_controls:: --nocapture --test-threads=1` runs the native input proof on macOS.
 `CGX_DIFF_EVIDENCE` selects its screenshot folder; the default is the system temporary folder under `cgx-diff-controls`.
 The proof covers header wrap, file filtering, layout changes, empty and loading states, real read failure, Retry, and line navigation.
 The `diff_review` native proof also checks visible find navigation, scope changes, and Escape against the recorded subtract patch.
-`cargo test -p app --test diff_review -- --nocapture --test-threads=1` checks the Word diffs toggle and four real Git file states.
+`cargo test -p app --test app_tests -- diff_review:: --nocapture --test-threads=1` checks the Word diffs toggle and four real Git file states.
 `CGX_DIFF_REVIEW_EVIDENCE` retains that proof's screenshots and source patch.
-`cargo test -p app --test diff_states --test git_review -- --nocapture` checks the omission limit and preserves real Git data.
+`cargo test -p app --test app_tests -- diff_states:: git_review:: --nocapture` checks the omission limit and preserves real Git data.
 On macOS, `diff_states` also drives nested file updates, streamed patches, and large-diff page selection through the native view.
 Original captures for the file tree and file filter remain open capture items.
 The release comparison omits both pairs and identifies its exact matching component crops.
@@ -1191,7 +1191,7 @@ The complete strict Terminal pixel gate still fails; the separate rail and captu
 References, text boxes, route checks, and thresholds stay unchanged.
 See [the scoped unread issue](https://github.com/i098/codex-gpui/issues/169).
 
-`cargo test -p app --test terminal_states -- --test-threads=1` exercises the native terminal states on macOS.
+`cargo test -p app --test app_tests -- terminal_states:: --test-threads=1` exercises the native terminal states on macOS.
 The replay captures the empty view, streamed output, retained failed output, preview, focus ring, stop failure and successful cleanup.
 It resizes the window to 1280, 767 and 600 px.
 `cargo test -p ui --lib` checks Unicode refit and retained failed output without a native window.
@@ -1395,7 +1395,7 @@ It does not treat known acceptance failures as success.
 Run the complete replay on the Mac:
 
 ```sh
-tools/mac.sh -l accept-parity 'cargo test -p app --test replay -- --test-threads=1 --nocapture'
+tools/mac.sh -l accept-parity 'cargo test -p app --test app_tests -- replay:: --test-threads=1 --nocapture'
 ```
 
 Set `REPLAY=<stem>` to select one exact recording, such as `REPLAY=selftest`.
@@ -1461,7 +1461,7 @@ It shows five chats, then `Show more`, which lists every loaded chat and asks fo
 A collapsed folder with an unread chat carries the chat's blue dot.
 The shared replay selects the dedicated `f1d_projects` adapter.
 
-Run `tools/mac.sh -l f1d-projects 'cargo test -p app --test f1d_projects -- --test-threads=1'`.
+Run `tools/mac.sh -l f1d-projects 'cargo test -p app --test app_tests -- f1d_projects:: --test-threads=1'`.
 
 
 | Recorded region | Original | Port |
@@ -1498,7 +1498,7 @@ It captures the selected roots, the new chat, and the reopened app.
 The physical macOS folder dialog is not exercised by this headless check.
 Project dropdowns, worktrees, remote environments, discovery, indexing, and Git actions remain outside this native-folder slice.
 
-Run `tools/mac.sh -l cgx-project-picker 'cargo test -p app --test project_picker -- --test-threads=1'`.
+Run `tools/mac.sh -l cgx-project-picker 'cargo test -p app --test app_tests -- project_picker:: --test-threads=1'`.
 
 A refused `thread/start` from Home (CP-120) shows the `Error starting chat` toast and stays on Home.
 The Home composer takes back the submitted text and the submission's attachments, ahead of anything typed since.
@@ -1510,7 +1510,7 @@ A refused `turn/start` after a successful `thread/start` is a separate case and 
 `crates/app/tests/start_failure.rs` selects a temporary project, attaches a file to the Home composer and sends a prompt that the replayed app-server refuses.
 It then checks the toast, the route, the restored text, and that a second send starts in the same project with the same attachment.
 
-Run `tools/mac.sh -l cgx-asap-workable 'cargo test -p app --test start_failure -- --test-threads=1'`.
+Run `tools/mac.sh -l cgx-asap-workable 'cargo test -p app --test app_tests -- start_failure:: --test-threads=1'`.
 
 ### New Project (SH-093)
 

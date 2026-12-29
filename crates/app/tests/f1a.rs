@@ -7,7 +7,7 @@
 //! The recording is the oracle for macOS only: the port renders through the Metal headless
 //! renderer, so this test is skipped elsewhere (as `flows` is).
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::{Root, State, ThemeSetting};

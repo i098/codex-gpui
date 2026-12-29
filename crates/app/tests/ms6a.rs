@@ -9,7 +9,7 @@
 //! Keyboard toggling (Enter, Space) is recorded but not replayed: the port's controls are not
 //! focusable yet.
 #![cfg(target_os = "macos")]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{Fx, GREETING};
