@@ -664,41 +664,42 @@ fn main_panel_edge_matches_home_reference() -> Result<()> {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn settings_text_and_selected_row_match_reference() -> Result<()> {
+fn settings_and_composer_match_reference() -> Result<()> {
     std::panic::set_hook(Box::new(|info| {
         eprintln!("{info}");
         std::process::exit(101);
     }));
 
-    let refs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../refs/settings");
-    for theme in ["dark", "light"] {
-        let case = Case {
-            screen: "settings",
-            theme,
-            build: ui::screens::settings::build,
-        };
-        for (w, h) in [(1280, 832), (1440, 900)] {
-            let port = render(&case, Arc::new(theme::Assets), w, h)?;
-            let reference = image::open(refs.join(format!("{theme}@{w}x{h}.png")))?.into_rgba8();
-            let spec: Spec = serde_json::from_slice(&fs::read(
-                refs.join(format!("{theme}@{w}x{h}.spec.json")),
-            )?)?;
-            let mask = text_mask(&spec, w * 2, h * 2);
-            let (counts, _, _) = compare(&reference, &port, &mask);
-            assert!(
-                counts.text_diff_ratio <= MAX_TEXT_DIFF_RATIO,
-                "{theme} {w}x{h}: {:.2}% of text pixels differ",
-                counts.text_diff_ratio * 100.
-            );
-        }
-        let port = render(&case, Arc::new(theme::Assets), 1280, 832)?;
-        let reference = image::open(refs.join(format!("{theme}@1280x832.png")))?.into_rgba8();
-        for [left, right] in [[118, 134], [650, 666]] {
-            let different = (844..908)
-                .flat_map(|y| (left..right).map(move |x| (x, y)))
-                .filter(|&(x, y)| port.get_pixel(x, y) != reference.get_pixel(x, y))
-                .count();
-            assert_eq!(different, 0, "{theme} selected row corners from x {left}");
+    let refs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../refs");
+    type Build = fn(&mut Window, &mut App) -> AnyView;
+    let screens: [(&str, Build); 2] = [
+        ("settings", ui::screens::settings::build),
+        ("composer", ui::screens::composer::build),
+    ];
+    for (screen, build) in screens {
+        for theme in ["dark", "light"] {
+            let case = Case {
+                screen,
+                theme,
+                build,
+            };
+            for (w, h) in [(1280, 832), (1440, 900)] {
+                let name = format!("{screen}/{theme}@{w}x{h}");
+                let port = render(&case, Arc::new(theme::Assets), w, h)?;
+                let reference = image::open(refs.join(format!("{name}.png")))?.into_rgba8();
+                let spec: Spec =
+                    serde_json::from_slice(&fs::read(refs.join(format!("{name}.spec.json")))?)?;
+                let (counts, _, _) = compare(&reference, &port, &text_mask(&spec, w * 2, h * 2));
+                assert_eq!(
+                    counts.diff_px_outside_text, 0,
+                    "{name}: pixels outside text differ"
+                );
+                assert!(
+                    counts.text_diff_ratio <= MAX_TEXT_DIFF_RATIO,
+                    "{name}: {:.2}% of text pixels differ",
+                    counts.text_diff_ratio * 100.
+                );
+            }
         }
     }
     Ok(())

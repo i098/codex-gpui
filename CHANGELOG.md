@@ -35,7 +35,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - Match the main panel's rounded corners, right edge and Show tabs icon to Codex 26.1120 (#1665).
 - The Scheduled empty page on macOS uses Skia for its calendar icon. Its edges now match the original more closely.
 - The Home project button shows the Codex 26.1120 folder icon, and Search shortcut badges and the Home utility bar corners blend like the original (#1641).
-- Match the Settings text position, search box, button and selected row corners, and Default app icon, hide the title bar's Back and Forward buttons in Settings, and match the composer effort menu corners, to Codex 26.1120. The effort slider keeps its black or white focus ring when you open the menu from the editor (#1638, #1665).
+- Match the Settings text position, search box, button and selected row corners, and Default app icon, hide the title bar's Back and Forward buttons in Settings, and match the composer effort menu corners, slider dots and focus ring, to Codex 26.1120. The effort slider keeps its black or white focus ring when you open the menu from the editor (#1638, #1665).
 - Align the composer effort menu's right edge with its trigger and match the Settings sidebar search box height, clear fill, and border (#1638, #1665).
 - Sidebar and composer icons now use the colors and positions captured in Codex 26.1120 instead of the older 26.1029 layout.
 - Make the ChatGPT model picker and Internal models submenu opaque, and flip or clamp the submenu to keep it inside the window.
