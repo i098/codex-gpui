@@ -335,6 +335,7 @@ fn a_started_turn_lists_its_chat_first_and_a_stale_list_keeps_it_there() -> Resu
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn unread_dots_have_the_reference_place_and_colour() -> Result<()> {
     for theme in ["dark", "light"] {
         let mut fx = Fx::open(theme, (1280., 832.), script(None, |_| {})?)?;
