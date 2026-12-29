@@ -899,6 +899,14 @@ impl SettingsNav {
         cx.stop_propagation();
     }
 
+    fn search_decoration(t: &Theme) -> shapes::Decoration {
+        shapes::Decoration {
+            radius: Corners::all(px(9999.)),
+            border: Some((px(1.), t.border_strong)),
+            ..Default::default()
+        }
+    }
+
     fn search(
         &mut self,
         query: &str,
@@ -920,17 +928,13 @@ impl SettingsNav {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_down))
             .on_click(cx.listener(|this, _, window, cx| this.focus.focus(window, cx)))
-            .h(px(36.))
+            .h(px(32.))
             .flex()
             .items_center()
             .gap(px(8.))
             .px(px(12.))
             .relative()
-            .child(shapes::decoration(shapes::Decoration {
-                radius: Corners::all(px(9999.)),
-                fill: Some(t.list_hover),
-                ..Default::default()
-            }))
+            .child(shapes::decoration(Self::search_decoration(t)))
             .child(icon("search", 16., t.text_secondary))
             .child(
                 div()
@@ -1161,7 +1165,7 @@ impl Render for SettingsNav {
                     .pb(px(8.))
                     .child(
                         div()
-                            .h(px(52.))
+                            .h(px(46.))
                             .ml(px(8.))
                             .pr(px(4.))
                             .flex()
@@ -2607,5 +2611,72 @@ mod tests {
             super::parse_shells(text),
             ["/bin/sh", "/bin/bash", "/usr/bin/fish"]
         );
+    }
+
+    #[test]
+    fn sidebar_search_and_general_match_spec_geometry() {
+        use gpui::{px, size};
+        let spec: serde_json::Value = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../refs/settings/dark@1440x900.spec.json"
+        )))
+        .unwrap();
+        let nodes = spec["nodes"].as_array().unwrap();
+        let rect_of = |pred: &dyn Fn(&serde_json::Value) -> bool| -> [f32; 4] {
+            let rect = nodes.iter().find(|n| pred(n)).expect("spec node")["rect"]
+                .as_array()
+                .unwrap();
+            [0, 1, 2, 3].map(|i| rect[i].as_f64().unwrap() as f32)
+        };
+        let ref_search = rect_of(&|n| {
+            n["cls"]
+                .as_str()
+                .is_some_and(|c| c.contains("border-primary-outline"))
+        });
+        let ref_general = rect_of(&|n| n["tag"] == "button" && n["label"] == "General");
+        let ref_account = rect_of(&|n| n["tag"] == "button" && n["label"] == "Account");
+        let ref_profile =
+            rect_of(&|n| n["tag"] == "button" && n["label"] == "Profile for Demo User");
+
+        let mut app = gpui::HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            std::sync::Arc::new(theme::Assets),
+            gpui_platform::current_headless_renderer,
+        );
+        app.update(|cx| {
+            cx.set_global(theme::Theme::dark());
+            theme::load_fonts(cx);
+        });
+        let window = app
+            .open_window(size(px(1440.), px(900.)), |_, cx| {
+                let integrations = cx.new(|_| super::integrations::State::default());
+                let (shell, _) =
+                    super::shell(&json!({}), &json!({}), Some("General"), integrations, cx);
+                shell
+            })
+            .unwrap();
+        app.run_until_parked();
+        app.update_window(window.into(), |_, window, cx| {
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+        let search = app
+            .debug_bounds(window.into(), "settings-search")
+            .unwrap()
+            .expect("settings-search bounds");
+        let general = app
+            .debug_bounds(window.into(), "settings-nav-General")
+            .unwrap()
+            .expect("settings-nav-General bounds");
+        assert_eq!(f32::from(search.origin.y), ref_search[1], "search y");
+        assert_eq!(f32::from(search.size.height), ref_search[3], "search h");
+        let expected_general_y = ref_general[1] - (ref_account[1] - ref_profile[1]);
+        assert_eq!(f32::from(general.origin.y), expected_general_y, "general y");
+        assert_eq!(f32::from(general.size.height), ref_general[3], "general h");
+        for t in [theme::Theme::dark(), theme::Theme::light()] {
+            let deco = super::SettingsNav::search_decoration(&t);
+            assert!(deco.fill.is_none());
+            assert_eq!(deco.border, Some((px(1.), t.border_strong)));
+        }
     }
 }
