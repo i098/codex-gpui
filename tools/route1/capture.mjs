@@ -285,11 +285,14 @@ const STATES = {
     await openFile(d, "notes.txt");
     await d.click(byText("Hide files"));
     await d.clickAt(900, APP ? 160 : 300);
-    if (APP) await d.key("f", "KeyF", 70, 2);
-    else await d.evaluate(`import(window.__R1__.appShared).then((s) => Object.values(s).find((v) => typeof v?.dispatchHostMessage === "function").dispatchHostMessage({ type: "find-in-thread" }))`);
-    await d.sleep(500);
+    if (APP) {
+      const mac = await d.evaluate(`/Mac/.test(navigator.platform)`);
+      await d.key("f", "KeyF", 70, mac ? 4 : 2);
+    } else await d.evaluate(`import(window.__R1__.appShared).then((s) => Object.values(s).find((v) => typeof v?.dispatchHostMessage === "function").dispatchHostMessage({ type: "find-in-thread" }))`);
+    await d.waitFor(`document.activeElement?.matches("input,textarea") || [...document.querySelectorAll("input")].some((e) => e.offsetParent !== null)`, "find input", 5000);
     await d.type("the");
     await d.key("Enter", "Enter", 13);
+    await d.park();
     await d.sleep(500);
   },
   terminal: async (d) => {
@@ -306,6 +309,19 @@ const STATES = {
       await d.waitFor(`fetch("/__r1/replay-running-command?sid=" + __R1__.sid).then(async (r) => (await r.text(), r.ok))`, "replay");
     }
     await d.waitFor(`[...document.querySelectorAll("button")].some((b) => b.getAttribute("aria-label") === "Stop all background terminals")`, "background terminal list");
+    const dismissViewActivity = `(() => {
+      const heading = [...document.querySelectorAll("*")].find((el) => el.childElementCount === 0 && el.textContent?.trim() === "View activity" && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      if (!heading) return null;
+      for (let box = heading.parentElement; box && box !== document.body && box.getBoundingClientRect().width <= 400; box = box.parentElement) {
+        const btn = [...box.querySelectorAll('button[aria-label="Dismiss"]')].find((b) => b.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && b.getBoundingClientRect().width > 0);
+        if (btn) return btn;
+      }
+      return null;
+    })()`;
+    if (await d.evaluate(`!!(${dismissViewActivity})`)) {
+      await d.click(dismissViewActivity, "View activity dismiss");
+      await d.sleep(300);
+    }
     // The list lives in the thread summary panel (header `Summary`); its row opens the
     // `Background terminal` side tab. The panel slides in, so the row is clicked once it is hit.
     // A click while the turn's end re-renders the header is lost; it is repeated until the row is hit.
@@ -345,7 +361,7 @@ const STATES = {
   skills: async (d) => {
     await STATES.plugins(d);
     await d.click(byText("Skills"));
-    await d.waitFor(`document.body.innerText.includes("Extend Codex with task-specific skills") && document.body.innerText.includes("Recommended")`, "skill directory");
+    await d.waitFor(`document.body.innerText.includes("Extend Codex with task-specific skills") && document.body.innerText.includes("Installed") && document.body.innerText.includes("Personal")`, "skill directory");
   },
   // `screenshotToCurrentChat` hands the selected PNG to the composer as an image data URL; an
   // image paste takes the same attachment path. The PNG is the s017 recording's image.
