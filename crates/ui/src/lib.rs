@@ -663,12 +663,31 @@ pub fn blit(top: Hsla, bottom: Hsla) -> Hsla {
 /// Window color behind the rail, sidebar and titlebar: `_PageSurfaceLayout`'s color and its
 /// `bg-surface/50` gradient over `under`.
 fn window_color(t: &Theme, under: Hsla) -> Hsla {
-    over(t.surface.opacity(0.5), over(t.page_surface_layout, under))
+    if under.a < 1. {
+        return under;
+    }
+    let page = Rgba::from(t.page_surface_layout);
+    let surface = Rgba::from(t.surface.opacity(0.5));
+    let body = Rgba::from(under);
+    let a = (surface.a * 255.).round();
+    let b = (page.a * 255.).round();
+    let tile = |s: f32, p: f32| (s * a).round() + ((p * b).round() * (256. - a) / 256.).floor();
+    let remaining = 255. - tile(1., 1.);
+    let channel = |s, p, d: f32| (tile(s, p) + (d * remaining).round()) / 255.;
+    Rgba {
+        r: channel(surface.r, page.r, body.r),
+        g: channel(surface.g, page.g, body.g),
+        b: channel(surface.b, page.b, body.b),
+        a: 1.,
+    }
+    .into()
 }
 
-/// [`window_color`] over the opaque body.
 pub fn layout_color(t: &Theme) -> Hsla {
-    window_color(t, t.background_surface_under)
+    over(
+        t.surface.opacity(0.5),
+        over(t.page_surface_layout, t.background_surface_under),
+    )
 }
 
 /// The body under the page: none over the window's vibrancy (the original's focused macOS
@@ -1350,7 +1369,7 @@ impl Shell {
         // ponytail: the hover fill's end color, not its 150 ms fade; pass the fade's color if
         // the avatar's corners ever show during it.
         let under = window_color(t, body_color(t, window));
-        let avatar_under = if self.avatar_hovered {
+        let avatar_under = if self.avatar_hovered && under.a == 1. {
             over(hover_bg, under)
         } else {
             under
@@ -1382,12 +1401,7 @@ impl Shell {
                     .items_center()
                     .justify_center()
                     .rounded(RADIUS_RAIL)
-                    .child(
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .when(on, |d| d.child(fill(blit(hover_bg, layout_color(t))))),
-                    )
+.when(on, |d| d.child(fill(hover_bg)))
                     .child(motion::ButtonVisual {
                         glyph: icon::icon(&glyph, 20., fg).composited(Some(list)),
                         radius: RADIUS_RAIL,
@@ -1541,7 +1555,11 @@ impl Shell {
                         div()
                             .w(px(24.))
                             .h(px(scale.floor().max(1.) / scale))
-                            .bg(t.border),
+                            .relative()
+                            .child(shapes::decoration(shapes::Decoration {
+                                fill: Some(t.border),
+                                ..Default::default()
+                            })),
                     )
                     // The pinned destinations reorder by drag (`sidebarElectron.rail.reorder`).
                     .children(pinned.into_iter().map(|destination| {
@@ -2739,16 +2757,30 @@ impl Render for Shell {
             })
             .child(self.rail(&t, window, cx))
             .when(open, |d| {
-                d.child(
+                d.child(rounded_clip(
+                    r,
+                    shapes::Corner::Round,
                     div()
-                        .debug_selector(|| "rail-divider".into())
                         .absolute()
                         .left(RAIL_WIDTH)
-                        .top(Theme::TITLEBAR_HEIGHT + px(9.))
-                        .bottom(px(9.))
-                        .w(px(1. / scale))
-                        .bg(t.border),
-                )
+                        .top(Theme::TITLEBAR_HEIGHT)
+                        .bottom_0()
+                        .w(r * 2.)
+                        .layer()
+                        .child(
+                            div()
+                                .debug_selector(|| "rail-divider".into())
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .when(!cfg!(target_os = "macos"), |d| d.top(px(9.)).bottom(px(9.)))
+                                .w(px(1. / scale))
+                                .child(shapes::decoration(shapes::Decoration {
+                                    fill: Some(t.border),
+                                    ..Default::default()
+                                })),
+                        ),
+                ))
             })
             .child(self.titlebar(&t, window, cx))
             .child(skip_link)
@@ -2842,6 +2874,13 @@ mod tests {
         );
     }
 
+    #[test]
+    fn light_avatar_backdrop_matches_26_1120_rail() {
+        let light = Theme::light();
+        let background = window_color(&light, light.background_surface_under);
+        assert_eq!(background, gpui::rgb(0xfafafa).into());
+    }
+
     #[gpui::test]
     fn rail_divider_matches_26_1120_geometry(cx: &mut gpui::TestAppContext) {
         let window = cx.open_window(size(px(1440.), px(900.)), |_, cx| {
@@ -2856,8 +2895,14 @@ mod tests {
             .debug_bounds("rail-divider")
             .expect("rail-divider bounds");
         assert_eq!(bounds.left(), RAIL_WIDTH);
-        assert_eq!(bounds.top(), Theme::TITLEBAR_HEIGHT + px(9.));
-        assert_eq!(bounds.bottom(), px(891.));
-        assert!(bounds.size.width <= px(1.));
+        let inset = if cfg!(target_os = "macos") {
+            px(0.)
+        } else {
+            px(9.)
+        };
+        assert_eq!(bounds.top(), Theme::TITLEBAR_HEIGHT + inset);
+        assert_eq!(bounds.bottom(), px(900.) - inset);
+        let scale = visual.update(|window, _| window.scale_factor());
+        assert_eq!(bounds.size.width * scale, px(1.));
     }
 }
