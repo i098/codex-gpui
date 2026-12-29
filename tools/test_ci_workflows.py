@@ -230,10 +230,14 @@ class PreBatchGate(unittest.TestCase):
 
 
 class MacosScheduleGate(unittest.TestCase):
-    def test_macos_runs_only_on_schedule_and_workflow_dispatch(self):
+    def test_macos_runs_only_on_schedule_and_macos_dispatch(self):
         ci = load(WORKFLOWS / "ci.yml")
         schedule = ci[True].get("schedule", [])
         self.assertEqual(schedule, [{"cron": "0 6 * * *"}])
+        macos_input = ci[True]["workflow_dispatch"]["inputs"]["macos"]
+        self.assertEqual(macos_input.get("type"), "boolean")
+        self.assertIs(macos_input.get("default"), False)
+        self.assertIs(macos_input.get("required", False), False)
         jobs = ci["jobs"]
         mac_jobs = ("macos", "macos-other-1", "macos-other-2", "macos-other-3")
         ci_ok_needs = as_list(jobs["ci-ok"]["needs"])
@@ -242,45 +246,61 @@ class MacosScheduleGate(unittest.TestCase):
         for event_name in ("push", "pull_request", "merge_group", "workflow_dispatch", "schedule"):
             code_values = (True, False) if event_name == "pull_request" else (True,)
             draft_values = (True, False) if event_name == "pull_request" else (False,)
+            macos_values = (None, False, True) if event_name == "workflow_dispatch" else (None, True)
             for code in code_values:
                 for draft in draft_values:
                     for changes_result in ("success", "failure"):
-                        on_schedule_or_dispatch = (
-                            changes_result == "success"
-                            and code
-                            and event_name in ("workflow_dispatch", "schedule")
-                        )
-                        for job_id in ("macos", "macos-other-1"):
-                            with self.subTest(
-                                job=job_id,
-                                event=event_name,
-                                code=code,
-                                draft=draft,
-                                changes=changes_result,
-                            ):
-                                runs = changes_result == "success" and bool(
-                                    eval_expr(jobs[job_id]["if"], event_name, code, draft, changes_result)
+                        for macos in macos_values:
+                            on_schedule_or_dispatch = (
+                                changes_result == "success"
+                                and code
+                                and (
+                                    event_name == "schedule"
+                                    or (event_name == "workflow_dispatch" and bool(macos))
                                 )
-                                self.assertEqual(runs, on_schedule_or_dispatch)
-                        for job_id, prev in (("macos-other-2", "macos-other-1"), ("macos-other-3", "macos-other-2")):
-                            for prev_result in ("success", "failure", "skipped", "cancelled"):
+                            )
+                            macos_extra = {"inputs.macos": repr(macos)}
+                            for job_id in ("macos", "macos-other-1"):
                                 with self.subTest(
                                     job=job_id,
                                     event=event_name,
                                     code=code,
                                     draft=draft,
                                     changes=changes_result,
-                                    prev=prev_result,
+                                    macos=macos,
                                 ):
-                                    extra = {
-                                        "cancelled()": "False",
-                                        f"needs.{prev}.result": repr(prev_result),
-                                    }
                                     runs = changes_result == "success" and bool(
-                                        eval_expr(jobs[job_id]["if"], event_name, code, draft, changes_result, extra)
+                                        eval_expr(
+                                            jobs[job_id]["if"],
+                                            event_name,
+                                            code,
+                                            draft,
+                                            changes_result,
+                                            macos_extra,
+                                        )
                                     )
-                                    expected = on_schedule_or_dispatch and prev_result in ("success", "failure")
-                                    self.assertEqual(runs, expected)
+                                    self.assertEqual(runs, on_schedule_or_dispatch)
+                            for job_id, prev in (("macos-other-2", "macos-other-1"), ("macos-other-3", "macos-other-2")):
+                                for prev_result in ("success", "failure", "skipped", "cancelled"):
+                                    with self.subTest(
+                                        job=job_id,
+                                        event=event_name,
+                                        code=code,
+                                        draft=draft,
+                                        changes=changes_result,
+                                        macos=macos,
+                                        prev=prev_result,
+                                    ):
+                                        extra = {
+                                            "cancelled()": "False",
+                                            f"needs.{prev}.result": repr(prev_result),
+                                            "inputs.macos": repr(macos),
+                                        }
+                                        runs = changes_result == "success" and bool(
+                                            eval_expr(jobs[job_id]["if"], event_name, code, draft, changes_result, extra)
+                                        )
+                                        expected = on_schedule_or_dispatch and prev_result in ("success", "failure")
+                                        self.assertEqual(runs, expected)
 
 
 if __name__ == "__main__":
