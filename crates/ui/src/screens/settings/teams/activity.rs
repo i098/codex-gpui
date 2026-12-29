@@ -5,11 +5,11 @@ use serde_json::Value;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Activity {
     pub id: String,
-    /// The server's RFC 3339 time.
     pub created_at: String,
     pub message: String,
-    /// The change lines under the message: team or automation field changes, added members.
     pub details: Vec<String>,
+    pub actor_name: Option<String>,
+    pub actor_avatar_url: Option<String>,
 }
 
 impl Activity {
@@ -146,8 +146,42 @@ impl Activity {
             created_at: item["created_at"].as_str()?.to_owned(),
             message,
             details,
+            actor_name: actor.map(str::to_owned),
+            actor_avatar_url: avatar_url(&item["actor"]),
         })
     }
+}
+
+pub(super) fn avatar_url(value: &Value) -> Option<String> {
+    [
+        &value["avatar_url"],
+        &value["picture_url"],
+        &value["image_url"],
+        &value["avatar"]["url"],
+        &value["avatar"]["avatar_url"],
+        &value["avatar"]["image_url"],
+        &value["avatar"],
+    ]
+    .into_iter()
+    .find_map(|candidate| {
+        candidate
+            .as_str()
+            .map(str::trim)
+            .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
+            .map(str::to_owned)
+    })
+}
+
+pub(super) fn avatar_id(value: &Value) -> Option<String> {
+    let avatar = &value["avatar"];
+    if let Some(id) = avatar["avatar_id"].as_str().filter(|s| !s.is_empty()) {
+        return Some(id.to_owned());
+    }
+    avatar
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.starts_with("https://") && !s.starts_with("http://"))
+        .map(str::to_owned)
 }
 
 /// `display_name || <fallback>`: the first non-empty one.
@@ -309,6 +343,45 @@ mod tests {
         assert_eq!(
             a.details[1].chars().count(),
             "Prompt: x y → ".chars().count() + 160
+        );
+    }
+
+    #[test]
+    fn actor_avatar_url_accepts_http_urls_and_rejects_other_values() {
+        let with_url = message(
+            json!({"id": "u1", "display_name": "Ada", "avatar_url": "https://cdn.example/ada.png"}),
+            json!({"type": "TEAM_CREATE"}),
+        )
+        .unwrap();
+        assert_eq!(with_url.actor_name.as_deref(), Some("Ada"));
+        assert_eq!(
+            with_url.actor_avatar_url.as_deref(),
+            Some("https://cdn.example/ada.png")
+        );
+
+        let with_nested = message(
+            json!({"id": "u1", "avatar": {"url": "http://cdn.example/a.png"}}),
+            json!({"type": "TEAM_CREATE"}),
+        )
+        .unwrap();
+        assert_eq!(
+            with_nested.actor_avatar_url.as_deref(),
+            Some("http://cdn.example/a.png")
+        );
+
+        let rejected = message(
+            json!({"id": "u1", "avatar_url": "javascript:alert(1)", "picture_url": "   "}),
+            json!({"type": "TEAM_CREATE"}),
+        )
+        .unwrap();
+        assert_eq!(rejected.actor_avatar_url, None);
+        assert_eq!(
+            avatar_id(&json!({"avatar": {"avatar_id": "fox"}})).as_deref(),
+            Some("fox")
+        );
+        assert_eq!(
+            avatar_id(&json!({"avatar": "https://cdn.example/x.png"})),
+            None
         );
     }
 }

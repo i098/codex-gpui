@@ -2,7 +2,9 @@
 //! approved, each a selectable card with a `Details` disclosure, then `Not now`, `Allow all` and
 //! `Allow selected`. Nothing is selected when it opens.
 use super::*;
+use crate::motion;
 use crate::screens::settings::integrations::hook_event;
+use gpui::{Animation, AnimationExt as _};
 use serde_json::Value;
 use theme::Appearance;
 
@@ -10,10 +12,47 @@ pub(super) struct HookReview {
     hooks: Vec<Value>,
     selected: Vec<bool>,
     open: Vec<bool>,
+    closing: Vec<bool>,
+    detail_gen: Vec<u64>,
     /// The last request failed; `Some(true)` when another config layer overrides the approval.
     overridden: Option<bool>,
+    error_display: Option<bool>,
+    error_closing: bool,
+    error_gen: u64,
+    list_closing: bool,
+    list_gen: u64,
     /// Per hook its checkbox, then its `Details` button.
     rows: Vec<[FocusHandle; 2]>,
+}
+
+fn preserve_selection_and_open(
+    previous_hooks: &[Value],
+    previous_selected: &[bool],
+    previous_open: &[bool],
+    next_hooks: &[Value],
+) -> (Vec<bool>, Vec<bool>) {
+    let mut selected = Vec::with_capacity(next_hooks.len());
+    let mut open = Vec::with_capacity(next_hooks.len());
+    for hook in next_hooks {
+        let key = hook["key"].as_str();
+        let hash = hook["currentHash"].as_str();
+        let prev_index = key.and_then(|k| {
+            previous_hooks
+                .iter()
+                .position(|old| old["key"].as_str() == Some(k))
+        });
+        let keep_selected = prev_index.is_some_and(|i| {
+            hash.is_some()
+                && previous_hooks[i]["currentHash"].as_str() == hash
+                && previous_selected.get(i).copied().unwrap_or(false)
+        });
+        let keep_open = prev_index
+            .and_then(|i| previous_open.get(i).copied())
+            .unwrap_or(false);
+        selected.push(keep_selected);
+        open.push(keep_open);
+    }
+    (selected, open)
 }
 
 /// `settings`, `Not now`, `Allow all`, `Allow selected` in `controls`.
@@ -88,15 +127,157 @@ impl Dialog {
             hook_review: Some(HookReview {
                 selected: vec![false; hooks.len()],
                 open: vec![false; hooks.len()],
+                closing: vec![false; hooks.len()],
+                detail_gen: vec![0; hooks.len()],
                 rows: hooks
                     .iter()
                     .map(|_| [cx.focus_handle(), cx.focus_handle()])
                     .collect(),
                 hooks,
                 overridden: None,
+                error_display: None,
+                error_closing: false,
+                error_gen: 0,
+                list_closing: false,
+                list_gen: 0,
             }),
             ..Self::new(Kind::HookReview, cx)
         }
+    }
+
+    pub fn replace_hooks_to_review(&mut self, hooks: Vec<Value>, cx: &mut Context<Self>) {
+        if self.saving || self.kind != Kind::HookReview {
+            return;
+        }
+        let Some(review) = &mut self.hook_review else {
+            return;
+        };
+        if hooks.is_empty() {
+            if review.list_closing {
+                return;
+            }
+            review.list_closing = true;
+            review.list_gen = review.list_gen.wrapping_add(1);
+            let generation = review.list_gen;
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(motion::BASIC).await;
+                this.update(cx, |this, cx| {
+                    let dismiss = this.hook_review.as_ref().is_some_and(|review| {
+                        review.list_closing && review.list_gen == generation && !this.saving
+                    });
+                    if dismiss {
+                        cx.emit(Outcome::Dismiss);
+                    }
+                })
+                .ok();
+            })
+            .detach();
+            cx.notify();
+            return;
+        }
+        if review.hooks == hooks && !review.list_closing {
+            return;
+        }
+        let (selected, open) =
+            preserve_selection_and_open(&review.hooks, &review.selected, &review.open, &hooks);
+        let mut previous_rows = std::mem::take(&mut review.rows);
+        let previous_hooks = std::mem::take(&mut review.hooks);
+        let mut rows = Vec::with_capacity(hooks.len());
+        for hook in &hooks {
+            let key = hook["key"].as_str();
+            let reused = key
+                .and_then(|k| {
+                    previous_hooks
+                        .iter()
+                        .position(|old| old["key"].as_str() == Some(k))
+                })
+                .and_then(|i| {
+                    if i < previous_rows.len() {
+                        Some(previous_rows[i].clone())
+                    } else {
+                        None
+                    }
+                });
+            rows.push(reused.unwrap_or_else(|| [cx.focus_handle(), cx.focus_handle()]));
+        }
+        previous_rows.clear();
+        review.closing = vec![false; hooks.len()];
+        review.detail_gen = vec![0; hooks.len()];
+        review.selected = selected;
+        review.open = open;
+        review.rows = rows;
+        review.hooks = hooks;
+        review.list_closing = false;
+        review.list_gen = review.list_gen.wrapping_add(1);
+        cx.notify();
+    }
+
+    fn set_overridden(&mut self, error: Option<bool>, cx: &mut Context<Self>) {
+        let Some(review) = &mut self.hook_review else {
+            return;
+        };
+        match error {
+            Some(overridden) => {
+                review.overridden = Some(overridden);
+                review.error_display = Some(overridden);
+                review.error_closing = false;
+                review.error_gen = review.error_gen.wrapping_add(1);
+            }
+            None if review.error_display.is_some() && !review.error_closing => {
+                review.overridden = None;
+                review.error_closing = true;
+                review.error_gen = review.error_gen.wrapping_add(1);
+                let generation = review.error_gen;
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(motion::BASIC).await;
+                    this.update(cx, |this, cx| {
+                        if let Some(review) = &mut this.hook_review
+                            && review.error_gen == generation
+                            && review.overridden.is_none()
+                        {
+                            review.error_display = None;
+                            review.error_closing = false;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+            }
+            None => {
+                review.overridden = None;
+            }
+        }
+    }
+
+    fn toggle_details(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(review) = &mut self.hook_review else {
+            return;
+        };
+        let next_open = !review.open[index];
+        review.open[index] = next_open;
+        review.detail_gen[index] = review.detail_gen[index].wrapping_add(1);
+        if next_open {
+            review.closing[index] = false;
+        } else {
+            review.closing[index] = true;
+            let generation = review.detail_gen[index];
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(motion::BASIC).await;
+                this.update(cx, |this, cx| {
+                    if let Some(review) = &mut this.hook_review
+                        && review.detail_gen[index] == generation
+                        && !review.open[index]
+                    {
+                        review.closing[index] = false;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .detach();
+        }
+        cx.notify();
     }
 
     fn review(&self) -> &HookReview {
@@ -107,10 +288,10 @@ impl Dialog {
     /// buttons back with the error under the list.
     pub fn hook_review_finished(&mut self, error: Option<bool>, cx: &mut Context<Self>) {
         self.saving = false;
-        match (error, &mut self.hook_review) {
-            (None, _) => cx.emit(Outcome::Dismiss),
-            (overridden, Some(review)) => review.overridden = overridden,
-            _ => {}
+        if error.is_none() {
+            cx.emit(Outcome::Dismiss);
+        } else {
+            self.set_overridden(error, cx);
         }
         cx.notify();
     }
@@ -119,20 +300,19 @@ impl Dialog {
         if self.saving {
             return;
         }
+        if details {
+            self.toggle_details(index, cx);
+            return;
+        }
         if let Some(review) = &mut self.hook_review {
-            let flag = if details {
-                &mut review.open
-            } else {
-                &mut review.selected
-            };
-            flag[index] = !flag[index];
+            review.selected[index] = !review.selected[index];
             cx.notify();
         }
     }
 
     /// `Allow all` or `Allow selected`: emits the (key, current hash) of the approved hooks.
     fn allow_hooks(&mut self, all: bool, cx: &mut Context<Self>) {
-        let Some(review) = &mut self.hook_review else {
+        let Some(review) = &self.hook_review else {
             return;
         };
         let hooks: Vec<(String, String)> = review
@@ -150,7 +330,7 @@ impl Dialog {
         if self.saving || hooks.is_empty() {
             return;
         }
-        review.overridden = None;
+        self.set_overridden(None, cx);
         self.saving = true;
         cx.emit(Outcome::TrustHooks(hooks));
         cx.notify();
@@ -213,10 +393,11 @@ impl Dialog {
         let cards: f32 = review
             .hooks
             .iter()
-            .zip(&review.open)
-            .map(|(hook, open)| {
+            .enumerate()
+            .map(|(index, hook)| {
                 let rows = details(hook).len() as f32;
-                42. + if *open {
+                let expanded = review.open[index] || review.closing[index];
+                42. + if expanded {
                     25. + rows * 18.5714 + (rows - 1.) * 8.
                 } else {
                     0.
@@ -224,7 +405,7 @@ impl Dialog {
             })
             .sum::<f32>()
             + 8. * review.hooks.len().saturating_sub(1) as f32;
-        let error = if review.overridden.is_some() {
+        let error = if review.error_display.is_some() {
             30.5714
         } else {
             0.
@@ -303,10 +484,7 @@ impl Dialog {
                     ))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        if let Some(review) = &mut this.hook_review {
-                            review.open[index] = !review.open[index];
-                            cx.notify();
-                        }
+                        this.toggle_details(index, cx);
                     })),
                 "Details",
                 None,
@@ -343,9 +521,11 @@ impl Dialog {
                         ),
                 )
                 .child(disclosure);
-            let body = open.then(|| {
+            let closing = review.closing[index];
+            let detail_gen = review.detail_gen[index];
+            let body = (open || closing).then(|| {
                 let rows = details(hook);
-                div().border_t_1().border_color(t.border).p(px(12.)).child(
+                let panel = div().border_t_1().border_color(t.border).p(px(12.)).child(
                     div()
                         .px(px(12.))
                         .flex()
@@ -374,7 +554,28 @@ impl Dialog {
                                     }
                                 })),
                         ),
-                )
+                );
+                if closing {
+                    panel
+                        .with_animation(
+                            SharedString::from(format!(
+                                "hook-review-details-exit-{index}-{detail_gen}"
+                            )),
+                            Animation::new(motion::BASIC).with_easing(motion::EASE_EXIT),
+                            |d, delta| d.opacity(1.0 - delta),
+                        )
+                        .into_any_element()
+                } else {
+                    panel
+                        .with_animation(
+                            SharedString::from(format!(
+                                "hook-review-details-enter-{index}-{detail_gen}"
+                            )),
+                            Animation::new(motion::BASIC).with_easing(motion::EASE_ENTER),
+                            |d, delta| d.opacity(delta),
+                        )
+                        .into_any_element()
+                }
             });
             div()
                 .id(("hook-review-card", index))
@@ -442,10 +643,35 @@ impl Dialog {
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .children(cards),
+                    .children(cards)
+                    .map(|list| {
+                        if review.list_closing {
+                            list.with_animation(
+                                SharedString::from(format!(
+                                    "hook-review-list-exit-{}",
+                                    review.list_gen
+                                )),
+                                Animation::new(motion::BASIC).with_easing(motion::EASE_EXIT),
+                                |d, delta| d.opacity(1.0 - delta),
+                            )
+                            .into_any_element()
+                        } else if review.list_gen > 0 {
+                            list.with_animation(
+                                SharedString::from(format!(
+                                    "hook-review-list-enter-{}",
+                                    review.list_gen
+                                )),
+                                Animation::new(motion::BASIC).with_easing(motion::EASE_ENTER),
+                                |d, delta| d.opacity(0.65 + 0.35 * delta),
+                            )
+                            .into_any_element()
+                        } else {
+                            list.into_any_element()
+                        }
+                    }),
             )
-            .children(review.overridden.map(|overridden| {
-                div().pt(px(12.)).child(
+            .children(review.error_display.map(|overridden| {
+                let banner = div().pt(px(12.)).child(
                     text(
                         if overridden {
                             "Another config layer overrides these hook settings and must be changed before approval can take effect"
@@ -458,7 +684,30 @@ impl Dialog {
                         t.text_error,
                     )
                     .whitespace_normal(),
-                )
+                );
+                if review.error_closing {
+                    banner
+                        .with_animation(
+                            SharedString::from(format!(
+                                "hook-review-error-exit-{}",
+                                review.error_gen
+                            )),
+                            Animation::new(motion::BASIC).with_easing(motion::EASE_EXIT),
+                            |d, delta| d.opacity(1.0 - delta),
+                        )
+                        .into_any_element()
+                } else {
+                    banner
+                        .with_animation(
+                            SharedString::from(format!(
+                                "hook-review-error-enter-{}",
+                                review.error_gen
+                            )),
+                            Animation::new(motion::BASIC).with_easing(motion::EASE_ENTER),
+                            |d, delta| d.opacity(delta),
+                        )
+                        .into_any_element()
+                }
             }))
             .child(
                 div()
@@ -536,5 +785,29 @@ mod tests {
             labels[2..].iter().map(|row| row.0).collect::<Vec<_>>(),
             ["MCP server", "Tool", "Matcher", "Timeout"]
         );
+    }
+
+    #[test]
+    fn preserve_selection_and_open_drops_selection_when_hash_changes() {
+        let prev = vec![
+            json!({"key": "unchanged", "currentHash": "h1/c1"}),
+            json!({"key": "modified", "currentHash": "h2/c2"}),
+            json!({"key": "nohash"}),
+            json!({"key": "removed", "currentHash": "h4/c4"}),
+        ];
+        let next = vec![
+            json!({"key": "unchanged", "currentHash": "h1/c1"}),
+            json!({"key": "modified", "currentHash": "h2/c9"}),
+            json!({"key": "nohash"}),
+            json!({"key": "added", "currentHash": "h5/c5"}),
+        ];
+        let (selected, open) = preserve_selection_and_open(
+            &prev,
+            &[true, true, true, true],
+            &[true, true, false, true],
+            &next,
+        );
+        assert_eq!(selected, vec![true, false, false, false]);
+        assert_eq!(open, vec![true, true, false, false]);
     }
 }

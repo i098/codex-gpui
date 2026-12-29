@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use ui::screens::{
     computer_use::Load,
-    settings::teams::{Action, Activity, Detail, Member, State, Team},
+    settings::teams::{Action, Activity, Detail, Member, SharedItem, SharedResources, State, Team},
 };
 
 /// The original's activity page size (`W8`).
@@ -49,12 +49,26 @@ fn path(identity: &Identity, rest: &[&str]) -> String {
     url.path().to_owned()
 }
 
-/// The workspace account with the teams gate on (`z8`): a workspace `structure` and the gate.
-fn available(host: &dyn Host, identity: &Identity) -> Result<bool> {
+fn can_create_team(account: &Value) -> bool {
+    if let Some(allowed) = account["can_create_team"].as_bool() {
+        return allowed;
+    }
+    if let Some(allowed) = account["permissions"]["can_create_team"].as_bool() {
+        return allowed;
+    }
+    match account["account_user_role"].as_str() {
+        Some(role) => matches!(role, "account-owner" | "account-admin" | "owner" | "admin"),
+        None => true,
+    }
+}
+
+fn account_access(host: &dyn Host, identity: &Identity) -> Result<(bool, bool)> {
     let accounts = usage::http(host, identity, "GET", "/accounts/check/v4-2023-04-27", None)?;
-    let workspace =
-        accounts["accounts"][&identity.account_id]["account"]["structure"] == "workspace";
-    Ok(workspace && usage::statsig(host, identity)["feature_gates"][TEAMS_GATE]["value"] == true)
+    let account = &accounts["accounts"][&identity.account_id]["account"];
+    let workspace = account["structure"] == "workspace";
+    let gate =
+        workspace && usage::statsig(host, identity)["feature_gates"][TEAMS_GATE]["value"] == true;
+    Ok((gate, gate && can_create_team(account)))
 }
 
 /// Every page of an offset-paged team list, as the original's `Jgi` reads it.
@@ -140,13 +154,105 @@ fn delete_error(status: u64) -> &'static str {
     }
 }
 
-/// The request for a membership change on `team`, as the original's `s_i` and `o_i` send it.
+fn join_error(status: u64) -> &'static str {
+    match status {
+        403 => "You don't have permission to join this team",
+        404 => "This team could not be found",
+        409 => "You're already a member of this team",
+        _ => "Unable to join this team",
+    }
+}
+
+type SharedSource = (
+    &'static str,
+    &'static str,
+    fn(&Value, &str) -> Option<SharedItem>,
+);
+
+fn shared_resources(
+    host: &dyn Host,
+    identity: &Identity,
+    team_id: &str,
+) -> Result<SharedResources> {
+    let sources: [SharedSource; 5] = [
+        ("Sites", "/websites?limit=20", SharedItem::from_site),
+        (
+            "Tasks",
+            "/wham/tasks/list?limit=20&task_filter=current",
+            SharedItem::from_task,
+        ),
+        ("Spaces", "/spaces/v2?limit=100", SharedItem::from_space),
+        (
+            "Scheduled tasks",
+            "/automations?limit=100",
+            SharedItem::from_automation,
+        ),
+        (
+            "Plugins",
+            "/ps/plugins/installed?limit=1000&includeExtensions=true",
+            SharedItem::from_plugin,
+        ),
+    ];
+    let mut items = Vec::new();
+    let mut unavailable = Vec::new();
+    let mut succeeded = 0usize;
+    for (label, url, parse) in sources {
+        match usage::http(host, identity, "GET", url, None) {
+            Ok(body) => {
+                succeeded += 1;
+                let list = body["items"]
+                    .as_array()
+                    .or_else(|| body["plugins"].as_array());
+                if let Some(entries) = list {
+                    items.extend(entries.iter().filter_map(|entry| parse(entry, team_id)));
+                }
+            }
+            Err(error) => {
+                eprintln!("team shared {label}: {error:#}");
+                unavailable.push(label.to_owned());
+            }
+        }
+    }
+    ensure!(
+        succeeded > 0 || unavailable.is_empty(),
+        "Unable to load shared resources"
+    );
+    Ok(SharedResources { items, unavailable })
+}
+
 fn change(
     identity: &Identity,
     team: &str,
     action: &Action,
 ) -> Option<(&'static str, String, Option<Value>)> {
     Some(match action {
+        Action::AddMembers { members } => {
+            if members.is_empty() {
+                return None;
+            }
+            let payload: Vec<Value> = members
+                .iter()
+                .map(|member| {
+                    json!({
+                        "principal_type": "user",
+                        "principal_id": member,
+                        "role": "member"
+                    })
+                })
+                .collect();
+            (
+                "POST",
+                path(identity, &[team, "members", "batch"]),
+                Some(json!({ "members": payload })),
+            )
+        }
+        Action::Join { id } => {
+            let trimmed = id.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            ("POST", path(identity, &[trimmed, "join"]), None)
+        }
         Action::Remove { member } => {
             let query = url::form_urlencoded::Serializer::new(String::new())
                 .append_pair("principal_type", "user")
@@ -192,13 +298,11 @@ fn save(
     })
 }
 
-fn snapshot(host: &dyn Host) -> Result<(bool, Vec<Team>)> {
+fn snapshot(host: &dyn Host) -> Result<(bool, bool, Vec<Team>)> {
     let identity = host.identity().context("Teams require a ChatGPT account")?;
-    ensure!(
-        available(host, &identity)?,
-        "Teams are unavailable for this account"
-    );
-    Ok((true, list(host, &identity)?))
+    let (available, can_create) = account_access(host, &identity)?;
+    ensure!(available, "Teams are unavailable for this account");
+    Ok((true, can_create, list(host, &identity)?))
 }
 
 impl Root {
@@ -211,13 +315,15 @@ impl Root {
                     let result = task.await;
                     cx.update(|cx| {
                         cx.update_global::<State, _>(|state, _| match result {
-                            Ok((available, teams)) => {
+                            Ok((available, can_create, teams)) => {
                                 state.available = available;
+                                state.can_create = can_create;
                                 state.teams = Load::Ready(teams);
                             }
                             Err(error) => {
                                 eprintln!("teams: {error:#}");
                                 state.available = false;
+                                state.can_create = false;
                                 state.teams = Load::Failed(error.to_string());
                             }
                         })
@@ -226,6 +332,13 @@ impl Root {
                 .detach();
             }
             Action::Create { name, description } => {
+                if !cx.global::<State>().can_create {
+                    cx.update_global::<State, _>(|state, _| {
+                        state.saving = false;
+                        state.error = Some(save_error(403).into());
+                    });
+                    return;
+                }
                 let body = fields(&name, &description, false);
                 self.save_team(None, body, cx);
             }
@@ -245,9 +358,28 @@ impl Root {
                     })
                 });
                 self.team_members(id.clone(), cx);
-                self.team_activities(id, None, cx);
+                self.team_activities(id.clone(), None, cx);
+                self.team_shared(id, cx);
             }
-            Action::Remove { .. } | Action::Transfer { .. } | Action::Delete => {
+            Action::ReloadShared => {
+                let Some(id) = cx
+                    .global::<State>()
+                    .detail
+                    .as_ref()
+                    .map(|detail| detail.team_id.clone())
+                else {
+                    return;
+                };
+                update_detail(&id, cx, |detail| detail.shared = Load::Loading);
+                self.team_shared(id, cx);
+            }
+            Action::Join { id } => {
+                self.join_team(id, cx);
+            }
+            Action::AddMembers { .. }
+            | Action::Remove { .. }
+            | Action::Transfer { .. }
+            | Action::Delete => {
                 self.change_membership(action, cx);
             }
             Action::MoreActivity => {
@@ -264,6 +396,94 @@ impl Root {
                 self.team_activities(id, Some(cursor), cx);
             }
         }
+    }
+
+    fn team_shared(&mut self, id: String, cx: &mut Context<Self>) {
+        let host = self.host.clone();
+        let task = cx.background_spawn({
+            let id = id.clone();
+            async move {
+                let identity = host.identity().context("Teams require a ChatGPT account")?;
+                shared_resources(host.as_ref(), &identity, &id)
+            }
+        });
+        cx.spawn(async move |_, cx| {
+            let result = task.await;
+            cx.update(|cx| {
+                update_detail(&id, cx, |detail| match result {
+                    Ok(shared) => detail.shared = Load::Ready(shared),
+                    Err(error) => {
+                        eprintln!("team shared: {error:#}");
+                        detail.shared = Load::Failed(error.to_string());
+                    }
+                })
+            });
+        })
+        .detach();
+    }
+
+    fn join_team(&mut self, id: String, cx: &mut Context<Self>) {
+        let trimmed = id.trim().to_owned();
+        if trimmed.is_empty() {
+            cx.update_global::<State, _>(|state, _| {
+                state.join_error = Some("Enter a team ID".into());
+            });
+            return;
+        }
+        if cx.global::<State>().join_pending {
+            return;
+        }
+        cx.update_global::<State, _>(|state, _| {
+            state.join_pending = true;
+            state.join_error = None;
+            state.joined_team_id = None;
+        });
+        let host = self.host.clone();
+        let task = cx.background_spawn({
+            let trimmed = trimmed.clone();
+            async move {
+                let identity = host.identity().context("Teams require a ChatGPT account")?;
+                let action = Action::Join {
+                    id: trimmed.clone(),
+                };
+                let (method, url, body) =
+                    change(&identity, &trimmed, &action).context("not a join request")?;
+                let (status, _) = usage::send(host.as_ref(), &identity, method, &url, body)?;
+                if (200..300).contains(&status) {
+                    let teams = list(host.as_ref(), &identity)?;
+                    anyhow::Ok(Ok(teams))
+                } else {
+                    anyhow::Ok(Err(join_error(status)))
+                }
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |root, cx| {
+                let joined = matches!(&result, Ok(Ok(_)));
+                cx.update_global::<State, _>(|state, _| {
+                    state.join_pending = false;
+                    match result {
+                        Ok(Ok(teams)) => {
+                            state.teams = Load::Ready(teams);
+                            state.join_error = None;
+                            state.join_team_id = None;
+                            state.joined_team_id = Some(trimmed.clone());
+                        }
+                        Ok(Err(message)) => state.join_error = Some(message.into()),
+                        Err(error) => {
+                            eprintln!("team join: {error:#}");
+                            state.join_error = Some(join_error(0).into());
+                        }
+                    }
+                });
+                if joined {
+                    root.teams_action(Action::Open { id: trimmed }, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Reads the open team's members, the signed-in user and the transfer gate.
@@ -324,6 +544,7 @@ impl Root {
             Action::Remove { member } => me.as_ref() == Some(member),
             _ => matches!(action, Action::Delete),
         };
+        let added = matches!(action, Action::AddMembers { .. });
         let host = self.host.clone();
         let task = cx.background_spawn({
             let id = id.clone();
@@ -352,6 +573,9 @@ impl Root {
                     detail.pending = false;
                     detail.error = error.map(str::to_owned);
                     detail.exited = error.is_none() && exits;
+                    if error.is_none() && added {
+                        detail.add_seq += 1;
+                    }
                 });
                 if error.is_some() {
                     return;
@@ -575,6 +799,212 @@ mod tests {
                 == Some(("DELETE", "/accounts/ws/teams/t1".into(), None))
         );
         ensure!(change(&identity, "t1", &Action::Refresh).is_none());
+        Ok(())
+    }
+
+    struct RoutedState {
+        replies: Vec<(String, u64, Value)>,
+        sent: Vec<(String, String)>,
+    }
+
+    struct RoutedHost(std::sync::Mutex<RoutedState>);
+
+    impl RoutedHost {
+        fn new(replies: Vec<(String, u64, Value)>) -> Self {
+            Self(std::sync::Mutex::new(RoutedState {
+                replies,
+                sent: Vec::new(),
+            }))
+        }
+    }
+
+    impl Host for RoutedHost {
+        fn identity(&self) -> Option<Identity> {
+            None
+        }
+
+        fn fetch(&self, request: &crate::host::Request) -> Result<Value> {
+            let crate::host::Request::Http(spec) = request else {
+                anyhow::bail!("unexpected request");
+            };
+            let method = spec["method"].as_str().unwrap_or_default().to_owned();
+            let url = spec["url"].as_str().unwrap_or_default().to_owned();
+            let mut state = self.0.lock().expect("test lock");
+            state.sent.push((method, url.clone()));
+            let index = state
+                .replies
+                .iter()
+                .position(|(prefix, _, _)| url.starts_with(prefix))
+                .context("unexpected URL")?;
+            let (_, status, body) = state.replies.remove(index);
+            Ok(json!({"status": status, "bodyJsonString": body.to_string()}))
+        }
+    }
+
+    #[test]
+    fn batch_add_and_join_requests_encode_paths_and_bodies() -> Result<()> {
+        let identity = Identity {
+            account_id: "ws a".into(),
+            user_id: "u".into(),
+            device_id: "d".into(),
+        };
+        let add = Action::AddMembers {
+            members: vec!["user-1".into(), "user-2".into()],
+        };
+        let (method, url, body) = change(&identity, "t 1", &add).context("batch add")?;
+        ensure!(method == "POST");
+        ensure!(url == "/accounts/ws%20a/teams/t%201/members/batch");
+        ensure!(
+            body == Some(json!({
+                "members": [
+                    {"principal_type": "user", "principal_id": "user-1", "role": "member"},
+                    {"principal_type": "user", "principal_id": "user-2", "role": "member"}
+                ]
+            }))
+        );
+        ensure!(
+            change(
+                &identity,
+                "t1",
+                &Action::AddMembers {
+                    members: Vec::new()
+                }
+            )
+            .is_none()
+        );
+        let join = Action::Join {
+            id: " team/2 ".into(),
+        };
+        let (method, url, body) = change(&identity, "ignored", &join).context("join")?;
+        ensure!(method == "POST" && body.is_none());
+        ensure!(url == "/accounts/ws%20a/teams/team%2F2/join");
+        ensure!(change(&identity, "t1", &Action::Join { id: "   ".into() }).is_none());
+        assert_eq!(
+            join_error(403),
+            "You don't have permission to join this team"
+        );
+        assert_eq!(join_error(404), "This team could not be found");
+        assert_eq!(join_error(409), "You're already a member of this team");
+        assert_eq!(join_error(500), "Unable to join this team");
+        Ok(())
+    }
+
+    #[test]
+    fn create_team_permission_gating_covers_every_role_and_override() -> Result<()> {
+        let roles = [
+            (None, true),
+            (Some("account-owner"), true),
+            (Some("account-admin"), true),
+            (Some("owner"), true),
+            (Some("admin"), true),
+            (Some("standard-user"), false),
+            (Some("member"), false),
+            (Some("viewer"), false),
+        ];
+        for (role, role_allows) in roles {
+            for explicit in [None, Some(true), Some(false)] {
+                for nested in [None, Some(true), Some(false)] {
+                    let mut account = json!({"structure": "workspace"});
+                    if let Some(role) = role {
+                        account["account_user_role"] = json!(role);
+                    }
+                    if let Some(explicit) = explicit {
+                        account["can_create_team"] = json!(explicit);
+                    }
+                    if let Some(nested) = nested {
+                        account["permissions"] = json!({"can_create_team": nested});
+                    }
+                    let expected = explicit.or(nested).unwrap_or(role_allows);
+                    assert_eq!(can_create_team(&account), expected);
+                }
+            }
+        }
+
+        let identity = Identity {
+            account_id: "ws".into(),
+            user_id: "u".into(),
+            device_id: "d".into(),
+        };
+        let host = RoutedHost::new(vec![
+            (
+                "/accounts/check/v4-2023-04-27".into(),
+                200,
+                json!({"accounts": {"ws": {"account": {"structure": "workspace", "account_user_role": "standard-user"}}}}),
+            ),
+            (
+                "/wham/statsig/bootstrap".into(),
+                200,
+                json!({"feature_gates": {TEAMS_GATE: {"value": true}}}),
+            ),
+            (
+                "/accounts/check/v4-2023-04-27".into(),
+                200,
+                json!({"accounts": {"ws": {"account": {"structure": "personal"}}}}),
+            ),
+        ]);
+        assert_eq!(account_access(&host, &identity)?, (true, false));
+        assert_eq!(account_access(&host, &identity)?, (false, false));
+        Ok(())
+    }
+
+    #[test]
+    fn shared_resources_queries_all_five_routes_and_keeps_partial_results() -> Result<()> {
+        let identity = Identity {
+            account_id: "ws".into(),
+            user_id: "u".into(),
+            device_id: "d".into(),
+        };
+        let host = RoutedHost::new(vec![
+            (
+                "/websites?limit=20".into(),
+                200,
+                json!({"items": [
+                    {"id": "s1", "title": "Docs", "slug": "docs", "team_id": "t1"},
+                    {"id": "s2", "title": "Other", "slug": "other", "team_id": "t2"}
+                ]}),
+            ),
+            (
+                "/wham/tasks/list?limit=20&task_filter=current".into(),
+                500,
+                json!({}),
+            ),
+            (
+                "/spaces/v2?limit=100".into(),
+                200,
+                json!({"items": [{"id": "sp1", "title": "Roadmap", "owner_team_id": "t1"}]}),
+            ),
+            (
+                "/automations?limit=100".into(),
+                200,
+                json!({"items": [{"automation": {"id": "a1", "title": "Nightly", "team_id": "t1"}}]}),
+            ),
+            (
+                "/ps/plugins/installed?limit=1000&includeExtensions=true".into(),
+                200,
+                json!({"plugins": [{"id": "p1", "name": "Linear", "shared_with_teams": ["t1"]}]}),
+            ),
+        ]);
+        let loaded = shared_resources(&host, &identity, "t1")?;
+        let ids: Vec<&str> = loaded.items.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids, vec!["s1", "sp1", "a1", "p1"]);
+        assert_eq!(loaded.unavailable, vec!["Tasks"]);
+
+        let failing_host = RoutedHost::new(vec![
+            ("/websites?limit=20".into(), 500, json!({})),
+            (
+                "/wham/tasks/list?limit=20&task_filter=current".into(),
+                500,
+                json!({}),
+            ),
+            ("/spaces/v2?limit=100".into(), 500, json!({})),
+            ("/automations?limit=100".into(), 500, json!({})),
+            (
+                "/ps/plugins/installed?limit=1000&includeExtensions=true".into(),
+                500,
+                json!({}),
+            ),
+        ]);
+        assert!(shared_resources(&failing_host, &identity, "t1").is_err());
         Ok(())
     }
 }
