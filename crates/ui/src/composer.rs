@@ -3469,14 +3469,20 @@ pub fn drop_target(target: Div, composer: &Entity<Composer>, cx: &App) -> Div {
 /// ink as cc bounds it, 3 sigma (`0 8px 16px -4px`: 20 px left of the box, 12 px above;
 /// CDP `LayerTree`).
 pub(crate) fn popover(t: &Theme, width: f32, content: impl FnOnce(Div) -> Div) -> Div {
-    popover_surface(t, width, false, content)
+    popover_surface(t, width, false, (20., shapes::Corner::Squircle), content)
 }
 
 pub(crate) fn opaque_popover(t: &Theme, width: f32, content: impl FnOnce(Div) -> Div) -> Div {
-    popover_surface(t, width, true, content)
+    popover_surface(t, width, true, (20., shapes::Corner::Squircle), content)
 }
 
-fn popover_surface(t: &Theme, width: f32, opaque: bool, content: impl FnOnce(Div) -> Div) -> Div {
+fn popover_surface(
+    t: &Theme,
+    width: f32,
+    opaque: bool,
+    (radius, corner): (f32, shapes::Corner),
+    content: impl FnOnce(Div) -> Div,
+) -> Div {
     // `bg-surface-elevated-secondary/90` mixes in oklab: white's sRGB lands just outside
     // [0, 1] (red and blue above 1: the popup's edge px keep blue at red), so Skia blits it
     // with its float pipeline (theme `white_mix`).
@@ -3495,7 +3501,7 @@ fn popover_surface(t: &Theme, width: f32, opaque: bool, content: impl FnOnce(Div
         },
     };
     let d = deco(
-        20.,
+        radius,
         fill,
         vec![
             shadow(t.border, 0., 0., 0.5, false),
@@ -3517,18 +3523,15 @@ fn popover_surface(t: &Theme, width: f32, opaque: bool, content: impl FnOnce(Div
                 false,
                 shapes::Decoration {
                     radius: d.radius,
-                    corner: shapes::Corner::Squircle,
+                    corner,
                     ..Default::default()
                 },
             ))
         })
-        .child(shapes::decoration(shapes::Decoration {
-            corner: shapes::Corner::Squircle,
-            ..d
-        }))
+        .child(shapes::decoration(shapes::Decoration { corner, ..d }))
         .child(crate::rounded_clip(
             d.radius.top_left,
-            shapes::Corner::Squircle,
+            corner,
             content(div().flex().flex_col().p(px(4.))),
         ));
     div()

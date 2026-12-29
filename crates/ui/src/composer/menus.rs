@@ -251,7 +251,7 @@ impl Composer {
                 (true, true) => DAYBREAK_ROW + DAYBREAK_NOTICE,
             };
         let height = SIMPLE_VIEW_HEIGHT + (list_height - SIMPLE_VIEW_HEIGHT) * f.height;
-        popover(t, 254., |d| {
+        popover_surface(t, 254., false, (16., shapes::Corner::Round), |d| {
             d.p(px(0.)).child(
                 div()
                     .relative()
@@ -307,6 +307,10 @@ impl Composer {
         })
         .into();
         let blue = t.accent;
+        let accent = match t.appearance {
+            Appearance::Light => gpui::black(),
+            Appearance::Dark => gpui::white(),
+        };
         // `_FastModeToggle`'s text color, which the bolt paints with.
         let bolt = match (self.speed, max) {
             (0, _) => t.text_tertiary,
@@ -321,6 +325,7 @@ impl Composer {
             .justify_center()
             .child(
                 corner("fast-mode", speed_icon(self.speed), bolt)
+                    .w(px(26.))
                     .left_0()
                     .when(interactive, |d| {
                         d.track_focus(&self.menu_focus.items[SPEED_ITEM])
@@ -368,7 +373,7 @@ impl Composer {
                                 14.,
                                 20.,
                                 500.,
-                                if max { purple } else { blue },
+                                if max { purple } else { accent },
                             ))
                             .child(
                                 div()
@@ -534,21 +539,18 @@ impl Composer {
                                         })),
                                 ),
                         )
-                        // `data-keyboard-focused`: the 2 px `--color-ring` outline on the
-                        // thumb while the slider has `:focus-visible`, an image fitted to
-                        // the 26.1029 raster over the thumb, painted after its layer.
                         .when(interactive && ring, |d| {
-                            let name = match t.appearance {
-                                Appearance::Dark => "composer-thumb-ring-dark",
-                                Appearance::Light => "composer-thumb-ring-light",
-                            };
                             d.child(
                                 div()
                                     .absolute()
-                                    .left(px(thumb_x - thumb / 2. - 6.))
-                                    .top(px(12. - thumb / 2. - 6.))
-                                    .size(px(thumb + 12.))
-                                    .child(icon(name, 40., t.focus_ring)),
+                                    .left(px(thumb_x - thumb / 2. - 2.))
+                                    .top(px(12. - thumb / 2. - 2.))
+                                    .size(px(thumb + 4.))
+                                    .child(shapes::decoration(shapes::Decoration {
+                                        radius: Corners::all(px(9999.)),
+                                        border: Some((px(2.), accent)),
+                                        ..Default::default()
+                                    })),
                             )
                         })
                         .when(interactive, |d| {
