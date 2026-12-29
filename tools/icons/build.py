@@ -19,15 +19,18 @@ this image with `rgb * a + dst * (1 - a)`, and the result is the 8-bit pixel of 
    ui::icon parity test).
 
 Run: uv run -p /usr/bin/python3 --with numpy --with pillow tools/icons/build.py
+On the Mac, set CHROME_HEADLESS_SHELL to the local executable to run without SSH.
 """
 
 import collections
 import importlib.util
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -78,6 +81,19 @@ def run(cmd):
 
 def chrome(html, w, h, name):
     """Screenshot of `html` at `w` x `h` CSS px, 2x, by chrome-headless-shell on the Mac."""
+    if local := os.environ.get("CHROME_HEADLESS_SHELL"):
+        with tempfile.TemporaryDirectory() as scratch:
+            page = Path(scratch) / f"{name}.html"
+            page.write_text(html)
+            png = page.with_suffix(".png")
+            subprocess.run([local, "--headless", "--hide-scrollbars", "--force-device-scale-factor=2",
+                            f"--window-size={w},{h}", f"--user-data-dir={scratch}/profile",
+                            "--virtual-time-budget=1000", f"--screenshot={png}", page.as_uri()],
+                           check=True, timeout=90)
+            with Image.open(png) as image:
+                if image.size != (2 * w, 2 * h):
+                    raise ValueError(f"expected a 2x icon sheet, got {image.size}")
+                return np.asarray(image.convert("RGB"), dtype=np.int64)
     WORK.mkdir(parents=True, exist_ok=True)
     (WORK / f"{name}.html").write_text(html)
     rsync = ["rsync", "-q", "-e", "ssh " + " ".join(SSH)]
@@ -187,12 +203,11 @@ def coverage(uses):
     return out
 
 
-def align(u, cov, refs, tol):
+def align(u, cov, im, tol):
     """Finds the icon in the ref within +-1 px, plain or mirrored: every uncovered pixel of the
     box (and its ring) must show one background color, give or take `tol` levels.
     Returns (x, y, flip, crop with ring, background, per-pixel background) or None; the
     per-pixel background is the crop where uncovered, else the most common background."""
-    im = refs[u["ref"]]
     for flip in (False, True):
         c = cov[(u["glyph"], u["W"], u["H"], flip)]
         for dy in (0, -1, 1):
@@ -206,7 +221,7 @@ def align(u, cov, refs, tol):
                 bg = colors[counts.argmax()]
                 if (np.abs(under - bg) <= tol).all():
                     bgpx = np.where((c == 0)[..., None], crop, bg)
-                    return x, y, flip, crop, tuple(int(v) for v in bg), bgpx
+                    return x, y, flip, crop.copy(), tuple(int(v) for v in bg), bgpx
     return None
 
 
@@ -272,15 +287,18 @@ def save(f, path):
 def main():
     uses = read_uses()
     cov = coverage(uses)
-    refs = {r: np.array(Image.open(r).convert("RGB")).astype(np.int64)
-            for r in {u["ref"] for u in uses}}
+    current_ref = None
     names = aliases()
     shutil.rmtree(OUT, ignore_errors=True)
 
     groups = collections.defaultdict(list)
     skipped = collections.Counter()
     for u in uses:
-        hit = align(u, cov, refs, 1 if UNEVEN_BG & set(names.get(u["glyph"], [])) else 0)
+        if current_ref != u["ref"]:
+            current_ref = u["ref"]
+            with Image.open(current_ref) as image:
+                pixels = np.asarray(image.convert("RGB"), dtype=np.int16)
+        hit = align(u, cov, pixels, 1 if UNEVEN_BG & set(names.get(u["glyph"], [])) else 0)
         if hit is None:
             skipped[u["ref"].parent.name] += 1
             continue

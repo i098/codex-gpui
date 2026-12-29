@@ -1598,7 +1598,6 @@ fn appearance_theme_control() -> Result<String> {
     Ok(String::new())
 }
 
-/// General control centers in 26.1120's settings capture (`refs/settings` is still 26.1029).
 const CLOSE_SHORTCUT_SELECT: (f32, f32) = (1092.5, 806.);
 const LANGUAGE_SELECT: (f32, f32) = (1114., 667.);
 
