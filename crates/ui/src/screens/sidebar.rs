@@ -5303,11 +5303,11 @@ pub fn build_options(window: &mut Window, cx: &mut App) -> AnyView {
 }
 
 pub fn build_options_organize(window: &mut Window, cx: &mut App) -> AnyView {
-    chat_options_screen(window, cx, Some(1))
+    chat_options_screen(window, cx, Some(0))
 }
 
 pub fn build_options_sort(window: &mut Window, cx: &mut App) -> AnyView {
-    chat_options_screen(window, cx, Some(2))
+    chat_options_screen(window, cx, Some(1))
 }
 
 pub fn build_mode_menu(window: &mut Window, cx: &mut App) -> AnyView {
