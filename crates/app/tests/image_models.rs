@@ -19,7 +19,7 @@ fn proxy() {
 fn text_only_model_blocks_image_send() -> Result<()> {
     common::skip_unless_macos!("image_models");
     // SAFETY: set before the app and its threads start.
-    unsafe { std::env::set_var("CODEX_HOME", "/tmp/cgx-mac/home") };
+    unsafe { std::env::set_var("CODEX_HOME", common::FIXTURE_HOME) };
     let mut lines = script(None, |line| {
         if let Some(models) = line["msg"]["result"]["data"].as_array_mut()
             && models.iter().any(|model| model["isDefault"].is_boolean())

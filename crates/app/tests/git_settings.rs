@@ -163,7 +163,7 @@ fn worktree_preferences_require_confirmation_and_preserve_the_saved_limit() -> a
     fx.cx.update(|cx| {
         cx.set_global(Settings::load(path.clone()).unwrap());
         cx.set_global(worktrees::State {
-            default_root: "/tmp/cgx-mac/home/worktrees".into(),
+            default_root: common::fixture_home_path("worktrees").into(),
             worktrees: Load::Loading,
             ..Default::default()
         });

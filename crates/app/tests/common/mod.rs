@@ -32,7 +32,27 @@ fn target_tmpdir() -> PathBuf {
         .unwrap_or_else(env::temp_dir)
 }
 /// The fixtures' project (`thread/start` cwd).
+pub const FIXTURE_ROOT: &str = "/tmp/cgx-mac";
+pub const FIXTURE_HOME: &str = "/tmp/cgx-mac/home";
 pub const CWD: &str = "/tmp/cgx-mac/proj";
+pub const CANONICAL_FIXTURE_HOME: &str = "/private/tmp/cgx-mac/home";
+pub const CANONICAL_CWD: &str = "/private/tmp/cgx-mac/proj";
+
+pub fn fixture_dir(name: &str) -> PathBuf {
+    Path::new(FIXTURE_ROOT).join(name)
+}
+
+pub fn fixture_proj_path(relative: &str) -> String {
+    format!("{CWD}/{relative}")
+}
+
+pub fn fixture_home_path(relative: &str) -> String {
+    format!("{FIXTURE_HOME}/{relative}")
+}
+
+pub fn canonical_fixture_home_path(relative: &str) -> String {
+    format!("{CANONICAL_FIXTURE_HOME}/{relative}")
+}
 /// Recents order of readback.jsonl's `thread/list`.
 pub const GREETING: &str = "01a13de9-c48a-7b20-8382-db900881cb99";
 pub const SUBTRACT: &str = "01a13de9-6fff-78e1-84fc-ebb3a2dc873f";
@@ -621,23 +641,33 @@ impl Fx {
         self.press(at, MouseButton::Left)
     }
 
+    pub fn bounds_id(&mut self, id: &str) -> Result<Option<gpui::Bounds<gpui::Pixels>>> {
+        self.cx.debug_bounds(self.window, id)
+    }
+
+    pub fn require_bounds_id(&mut self, id: &str) -> Result<gpui::Bounds<gpui::Pixels>> {
+        self.bounds_id(id)?
+            .with_context(|| format!("no {id} element"))
+    }
+
+    pub fn center_id(&mut self, id: &str) -> Result<(f32, f32)> {
+        let center = self.require_bounds_id(id)?.center();
+        Ok((center.x.into(), center.y.into()))
+    }
+
+    pub fn visible_id(&mut self, id: &str) -> bool {
+        self.bounds_id(id).is_ok_and(|bounds| bounds.is_some())
+    }
+
     /// Clicks the center of the element whose debug selector is `id`.
     pub fn click_id(&mut self, id: &str) -> Result<()> {
-        let center = self
-            .cx
-            .debug_bounds(self.window, id)?
-            .with_context(|| format!("no {id} element"))?
-            .center();
-        self.click((center.x.into(), center.y.into()))
+        let center = self.center_id(id)?;
+        self.click(center)
     }
 
     pub fn hover_id(&mut self, id: &str) -> Result<()> {
-        let center = self
-            .cx
-            .debug_bounds(self.window, id)?
-            .with_context(|| format!("no {id} element"))?
-            .center();
-        self.hover((center.x.into(), center.y.into()))
+        let center = self.center_id(id)?;
+        self.hover(center)
     }
 
     pub fn right_click(&mut self, at: (f32, f32)) -> Result<()> {
@@ -916,6 +946,31 @@ pub fn exchange(method: &str, result: Value) -> [Value; 2] {
     ]
 }
 
+pub fn extend_exchange(lines: &mut Vec<Value>, method: &str, result: Value, count: usize) {
+    for _ in 0..count {
+        lines.extend(exchange(method, result.clone()));
+    }
+}
+
+pub fn default_account_read() -> Value {
+    ui::fixture::response("readback.jsonl", "account/read", 0)
+}
+
+pub fn extend_default_account_reads(lines: &mut Vec<Value>, count: usize) {
+    extend_exchange(lines, "account/read", default_account_read(), count);
+}
+
+pub fn set_initial_account_signed_out(lines: &mut [Value]) {
+    for line in lines {
+        if line["dir"] == "send" && line["msg"]["method"] == "account/read" {
+            line["msg"]["params"] = json!({});
+        }
+        if line["dir"] == "recv" && line["msg"]["result"].get("requiresOpenaiAuth").is_some() {
+            line["msg"]["result"] = json!({"account": null, "requiresOpenaiAuth": true});
+        }
+    }
+}
+
 pub fn refusal(method: &str, message: &str) -> [Value; 2] {
     let [request, _] = exchange(method, Value::Null);
     let response = json!({
@@ -951,12 +1006,7 @@ pub fn recorded_resume(id: &str) -> Result<Value> {
 
 /// The center of profile menu row `id` (`profile-settings`, `profile-help`, ...).
 pub fn profile_row(fx: &mut Fx, id: &str) -> Result<(f32, f32)> {
-    let rect = fx
-        .cx
-        .debug_bounds(fx.window, id)?
-        .with_context(|| format!("no {id} row"))?;
-    let center = rect.center();
-    Ok((f32::from(center.x), f32::from(center.y)))
+    fx.center_id(id)
 }
 
 /// Device pixels that differ inside the CSS-px `rect` (the window is 2x).

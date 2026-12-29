@@ -168,14 +168,12 @@ fn submit_in_background_starts_the_chat_and_keeps_home_and_enter_still_opens_it(
     // the account again (on macOS the hotkey policy reads it too). An unanswered read shows the
     // account error page, which replaces the Home composer and takes its focus: CI failed so.
     let session = || {
-        let initial: serde_json::Value = ui::fixture::response("readback.jsonl", "account/read", 0);
+        let initial = common::default_account_read();
         let mut reloaded = initial.clone();
         reloaded["account"]["email"] = json!("reloaded@example.com");
         let mut lines = script(Some("sessions/greeting.jsonl"), |_| {})?;
         lines.extend(exchange("account/read", initial));
-        for _ in 0..2 {
-            lines.extend(exchange("account/read", reloaded.clone()));
-        }
+        common::extend_exchange(&mut lines, "account/read", reloaded, 2);
         anyhow::Ok(lines)
     };
     let mut fx = Fx::captured("dark", (1280., 832.), session()?)?;

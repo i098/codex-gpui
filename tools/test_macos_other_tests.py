@@ -46,17 +46,19 @@ class Inventory(unittest.TestCase):
 
     def test_every_exclusion_names_a_listed_test_with_a_reason_and_an_issue(self):
         _, _, tests = mo.discover(mo.ROOT)
-        expected, skipped = mo.expected_tests(tests, list(mo.EXCLUDED_OTHER_TESTS))
+        entries = mo.excluded_other_tests(mo.ROOT)
+        expected, skipped = mo.expected_tests(tests, list(entries))
         for key in skipped:
             target = key.partition("::")[0]
             self.assertIn(target, expected)
-        for key, (issue, reason) in mo.EXCLUDED_OTHER_TESTS.items():
-            self.assertRegex(issue, r"^#\d+$", key)
-            self.assertTrue(reason, key)
+        for key, entry in entries.items():
+            self.assertRegex(entry.issue, r"^#\d+$", key)
+            self.assertTrue(entry.owner, key)
+            self.assertTrue(entry.reason, key)
 
     def test_shard_targets_partitions_every_target_once_and_balances_tests(self):
         _, targets, tests = mo.discover(mo.ROOT)
-        expected, _ = mo.expected_tests(tests, list(mo.EXCLUDED_OTHER_TESTS))
+        expected, _ = mo.expected_tests(tests, list(mo.excluded_other_tests(mo.ROOT)))
         seen = []
         loads = []
         for shard in range(1, 4):

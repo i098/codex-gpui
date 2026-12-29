@@ -205,7 +205,7 @@ fn task_status_controls_persist_through_the_real_local_host() -> Result<()> {
     use common::{Fx, RAIL_SCHEDULED};
     use parking_lot::Mutex;
     use std::{fs, os::unix::fs::PermissionsExt as _, sync::Arc};
-    let scratch = std::path::Path::new("/tmp/cgx-mac/task-management");
+    let scratch = common::fixture_dir("task-management");
     fs::create_dir_all(scratch)?;
     let output = std::env::var_os("CGX_TASK_MANAGEMENT_PROOF").map(std::path::PathBuf::from);
     if let Some(output) = &output {

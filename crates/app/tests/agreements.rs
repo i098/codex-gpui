@@ -97,21 +97,6 @@ impl Host for Backend {
     }
 }
 
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|b| b.is_some())
-}
-
 fn open(fx: &mut Fx, link: &str) -> Result<()> {
     let link = app::deep_link::parse(link).context("link")?;
     let root = fx.root.clone();
@@ -136,13 +121,13 @@ fn agree_to_the_baa_and_save_medical_credentials() -> Result<()> {
         .update(&mut fx.cx, |root, cx| root.set_host(backend.clone(), cx));
 
     open(&mut fx, "codex://settings/agreements")?;
-    fx.wait("Agree", |fx| visible(fx, "agreements-agree"))?;
-    ensure!(visible(&mut fx, "agreements-services-view"));
+    fx.wait("Agree", |fx| fx.visible_id("agreements-agree"))?;
+    ensure!(fx.visible_id("agreements-services-view"));
     shot(&mut fx, "unsigned")?;
-    click(&mut fx, "agreements-agree")?;
-    fx.wait("agreed", |fx| visible(fx, "agreements-baa-agreed-on"))?;
-    ensure!(visible(&mut fx, "agreements-baa-view"));
-    ensure!(!visible(&mut fx, "agreements-agree"));
+    fx.click_id("agreements-agree")?;
+    fx.wait("agreed", |fx| fx.visible_id("agreements-baa-agreed-on"))?;
+    ensure!(fx.visible_id("agreements-baa-view"));
+    ensure!(!fx.visible_id("agreements-agree"));
     ensure!(
         backend.writes()
             == [(
@@ -157,22 +142,22 @@ fn agree_to_the_baa_and_save_medical_credentials() -> Result<()> {
 
     open(&mut fx, "codex://settings/account")?;
     fx.wait("medical credentials", |fx| {
-        visible(fx, "medical-credentials-field-0")
+        fx.visible_id("medical-credentials-field-0")
     })?;
     // Save stays off until every field passes.
-    click(&mut fx, "medical-credentials-field-0")?;
+    fx.click_id("medical-credentials-field-0")?;
     fx.type_text("123-456-789")?;
-    click(&mut fx, "medical-credentials-save")?;
+    fx.click_id("medical-credentials-save")?;
     ensure!(backend.writes().len() == 1, "saved an invalid form");
     shot(&mut fx, "credentials-invalid")?;
-    click(&mut fx, "medical-credentials-field-0")?;
+    fx.click_id("medical-credentials-field-0")?;
     fx.type_text("0")?;
     for (i, value) in [(1, " MD "), (2, "de"), (3, "A123")] {
-        click(&mut fx, &format!("medical-credentials-field-{i}"))?;
+        fx.click_id(&format!("medical-credentials-field-{i}"))?;
         fx.type_text(value)?;
     }
-    click(&mut fx, "medical-credentials-eligible")?;
-    click(&mut fx, "medical-credentials-save")?;
+    fx.click_id("medical-credentials-eligible")?;
+    fx.click_id("medical-credentials-save")?;
     fx.wait("saved", |_| backend.writes().len() == 2)?;
     ensure!(
         backend.writes()[1]
@@ -188,7 +173,7 @@ fn agree_to_the_baa_and_save_medical_credentials() -> Result<()> {
         backend.writes()
     );
     fx.wait("form reset", |fx| {
-        visible(fx, "medical-credentials-field-0")
+        fx.visible_id("medical-credentials-field-0")
     })?;
     shot(&mut fx, "credentials-saved")?;
     Ok(())

@@ -32,7 +32,7 @@ fn clipboard_attachments_match_the_original() -> Result<()> {
     }
     // The recording's attachment paths are under the route1 app-server's codex home.
     // SAFETY: set before the app and its threads start.
-    unsafe { std::env::set_var("CODEX_HOME", "/tmp/cgx-mac/home") };
+    unsafe { std::env::set_var("CODEX_HOME", common::FIXTURE_HOME) };
     let rec: Value =
         serde_json::from_slice(&fs::read(format!("{ROOT}/refs/interactions/s017.json"))?)?;
     // Two text pastes (directory, file, registry) and one removal (registry, file, registry).

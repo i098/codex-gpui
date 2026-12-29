@@ -148,7 +148,7 @@ fn pasted_images_are_written_under_the_selected_hosts_codex_home() -> Result<()>
         saved["params"]["path"]
             .as_str()
             .unwrap()
-            .starts_with("/private/tmp/cgx-mac/home/attachments/")
+            .starts_with(&common::canonical_fixture_home_path("attachments/"))
     );
     ensure!(fx.composer_text()? == "Keep this draft while the image uploads.");
     Ok(())

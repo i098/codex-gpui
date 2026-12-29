@@ -12,21 +12,6 @@ fn proxy() {
     common::proxy_child();
 }
 
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|b| b.is_some())
-}
-
 fn urls(fx: &mut Fx) -> Vec<String> {
     fx.cx.update(|cx| {
         cx.global::<BrowsingHistory>()
@@ -85,33 +70,33 @@ fn search_filter_remove_and_clear() -> Result<()> {
     fx.cx.update_window(fx.window, |_, window, cx| {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
-    fx.wait("Manage", |fx| visible(fx, "browsing-history-manage"))?;
+    fx.wait("Manage", |fx| fx.visible_id("browsing-history-manage"))?;
     shot(&mut fx, "browser")?;
-    click(&mut fx, "browsing-history-manage")?;
-    fx.wait("history page", |fx| visible(fx, "browsing-history-clear"))?;
+    fx.click_id("browsing-history-manage")?;
+    fx.wait("history page", |fx| fx.visible_id("browsing-history-clear"))?;
     shot(&mut fx, "history")?;
 
-    click(&mut fx, "browsing-history-search")?;
+    fx.click_id("browsing-history-search")?;
     fx.type_text("github")?;
     // Newest first: with no filter the first Remove would hit example.com.
-    fx.wait("search", |fx| visible(fx, "browsing-history-remove"))?;
+    fx.wait("search", |fx| fx.visible_id("browsing-history-remove"))?;
     shot(&mut fx, "search")?;
-    click(&mut fx, "browsing-history-remove")?;
+    fx.click_id("browsing-history-remove")?;
     ensure!(
         urls(&mut fx).len() == 3 && !urls(&mut fx).iter().any(|url| url.contains("github")),
         "{:?}",
         urls(&mut fx)
     );
     // Remove took focus from the field: click it again before erasing `github`.
-    click(&mut fx, "browsing-history-search")?;
+    fx.click_id("browsing-history-search")?;
     fx.keys(&["backspace"; 6].join(" "))?;
 
-    click(&mut fx, "browsing-history-select")?;
+    fx.click_id("browsing-history-select")?;
     fx.wait("Remove selected", |fx| {
-        visible(fx, "browsing-history-remove-selected")
+        fx.visible_id("browsing-history-remove-selected")
     })?;
     shot(&mut fx, "selected")?;
-    click(&mut fx, "browsing-history-remove-selected")?;
+    fx.click_id("browsing-history-remove-selected")?;
     // Every row's checkbox shares the selector, which finds the last (oldest) row.
     ensure!(
         urls(&mut fx) == ["https://docs.rs/gpui", "https://example.com/"],
@@ -119,11 +104,11 @@ fn search_filter_remove_and_clear() -> Result<()> {
         urls(&mut fx)
     );
 
-    click(&mut fx, "browsing-history-clear")?;
+    fx.click_id("browsing-history-clear")?;
     shot(&mut fx, "confirm")?;
     fx.keys("tab enter")?;
     ensure!(urls(&mut fx).is_empty(), "{:?}", urls(&mut fx));
     shot(&mut fx, "cleared")?;
-    click(&mut fx, "browsing-history-back")?;
-    fx.wait("Browser page", |fx| visible(fx, "browsing-history-manage"))
+    fx.click_id("browsing-history-back")?;
+    fx.wait("Browser page", |fx| fx.visible_id("browsing-history-manage"))
 }

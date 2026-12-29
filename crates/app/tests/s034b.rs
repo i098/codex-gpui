@@ -24,15 +24,7 @@ fn recorded_chatgpt_sign_in() -> anyhow::Result<()> {
     let login = &rec["result"]["login"];
     let mut lines = script(None, |_| {})?;
     let config = ui::fixture::response("readback.jsonl", "config/read", 0);
-    let account = ui::fixture::response("readback.jsonl", "account/read", 0);
-    for line in &mut lines {
-        if line["dir"] == "send" && line["msg"]["method"] == "account/read" {
-            line["msg"]["params"] = json!({});
-        }
-        if line["dir"] == "recv" && line["msg"]["result"].get("requiresOpenaiAuth").is_some() {
-            line["msg"]["result"] = json!({"account":null,"requiresOpenaiAuth":true});
-        }
-    }
+    common::set_initial_account_signed_out(&mut lines);
     lines.extend(exchange(
         "configRequirements/read",
         json!({"requirements":null}),
@@ -46,7 +38,7 @@ fn recorded_chatgpt_sign_in() -> anyhow::Result<()> {
             "authUrl": login["loginStart"]["authUrl"]
         }),
     ));
-    lines.extend(exchange("account/read", account));
+    common::extend_default_account_reads(&mut lines, 1);
     let mut fx = Fx::captured("dark", (1280., 832.), lines)?;
     fx.wait("sign-in requirements fallback", |fx| {
         fx.read(|root, cx| {

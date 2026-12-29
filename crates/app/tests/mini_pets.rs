@@ -11,21 +11,6 @@ fn proxy() {
     common::proxy_child();
 }
 
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|b| b.is_some())
-}
-
 fn shot(fx: &mut Fx, name: &str) -> Result<()> {
     fx.capture_evidence("CGX_MINI_PETS_EVIDENCE", name)
 }
@@ -38,24 +23,24 @@ fn choose_customize_and_hide() -> Result<()> {
     fx.cx.update_window(fx.window, |_, window, cx| {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
-    fx.wait("pet grid", |fx| visible(fx, "pets-tile-dewey"))?;
+    fx.wait("pet grid", |fx| fx.visible_id("pets-tile-dewey"))?;
     ensure!(
-        visible(&mut fx, "pets-customize"),
+        fx.visible_id("pets-customize"),
         "the default pet shows its preview"
     );
     shot(&mut fx, "page")?;
 
-    click(&mut fx, "pets-tile-dewey")?;
-    click(&mut fx, "pets-customize")?;
+    fx.click_id("pets-tile-dewey")?;
+    fx.click_id("pets-customize")?;
     fx.wait("Customize dialog", |fx| {
-        visible(fx, "pets-customize-dialog")
+        fx.visible_id("pets-customize-dialog")
     })?;
     shot(&mut fx, "customize")?;
     fx.keys("escape")?;
-    fx.wait("dialog closed", |fx| !visible(fx, "pets-customize-dialog"))?;
+    fx.wait("dialog closed", |fx| !fx.visible_id("pets-customize-dialog"))?;
 
-    click(&mut fx, "pets-tile-none")?;
-    fx.wait("preview hidden", |fx| !visible(fx, "pets-customize"))?;
+    fx.click_id("pets-tile-none")?;
+    fx.wait("preview hidden", |fx| !fx.visible_id("pets-customize"))?;
     shot(&mut fx, "none")?;
     Ok(())
 }
