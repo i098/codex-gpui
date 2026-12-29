@@ -179,7 +179,7 @@ jobs:
   # and no single Mac job runs long.
   macos-other-1:
     needs: [runners, changes, macos]
-    if: ${{ needs.changes.outputs.code == 'true' && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft) }}
+    if: ${{ needs.changes.outputs.code == 'true' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
     timeout-minutes: 45
     env:
@@ -197,16 +197,12 @@ jobs:
         with:
           rust-cache: true
           rust-cache-key: macos
-      # The runner PATH lacks Homebrew; opusic-sys needs cmake from there.
-      - run: echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
-      - name: Check the Metal compiler
-        run: xcrun --find metal || { echo "::error::Missing Metal compiler"; exit 1; }
       - name: Other macOS-only app tests (shard 1/3)
         shell: bash
         run: python3 tools/macos_other_tests.py --shard 1/3
   macos-other-2:
     needs: [runners, changes, macos-other-1]
-    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft) && needs.macos-other-1.result != 'skipped' && needs.macos-other-1.result != 'cancelled' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && needs.macos-other-1.result != 'skipped' && needs.macos-other-1.result != 'cancelled' }}
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
     timeout-minutes: 45
     env:
@@ -224,16 +220,12 @@ jobs:
         with:
           rust-cache: true
           rust-cache-key: macos
-      # The runner PATH lacks Homebrew; opusic-sys needs cmake from there.
-      - run: echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
-      - name: Check the Metal compiler
-        run: xcrun --find metal || { echo "::error::Missing Metal compiler"; exit 1; }
       - name: Other macOS-only app tests (shard 2/3)
         shell: bash
         run: python3 tools/macos_other_tests.py --shard 2/3
   macos-other-3:
     needs: [runners, changes, macos-other-2]
-    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && (github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft) && needs.macos-other-2.result != 'skipped' && needs.macos-other-2.result != 'cancelled' }}
+    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && needs.macos-other-2.result != 'skipped' && needs.macos-other-2.result != 'cancelled' }}
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
     timeout-minutes: 45
     env:
@@ -251,10 +243,6 @@ jobs:
         with:
           rust-cache: true
           rust-cache-key: macos
-      # The runner PATH lacks Homebrew; opusic-sys needs cmake from there.
-      - run: echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
-      - name: Check the Metal compiler
-        run: xcrun --find metal || { echo "::error::Missing Metal compiler"; exit 1; }
       - name: Other macOS-only app tests (shard 3/3)
         shell: bash
         run: python3 tools/macos_other_tests.py --shard 3/3

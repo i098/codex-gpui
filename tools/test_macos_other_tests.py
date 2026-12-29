@@ -35,9 +35,9 @@ class Inventory(unittest.TestCase):
         self.assertIn("account_availability", targets)
         self.assertNotIn("tab_menu", targets)
         self.assertNotIn("flows", targets)
-        self.assertEqual(len(tests), 293)
+        self.assertEqual(len(tests), 294)
         applicable = [test for test in tests if test["mac_applicable"]]
-        self.assertEqual(len(applicable), 288)
+        self.assertEqual(len(applicable), 289)
         ignored = [test for test in tests if test["ignored"]]
         self.assertEqual(len(ignored), 5)
         account = {test["name"] for test in tests if test["target"] == "account_logout"}
