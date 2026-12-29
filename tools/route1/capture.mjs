@@ -26,6 +26,7 @@ const CLOCK = `(() => {
   };
   let seed = 42;
   Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+  window.__r1SetSeed = (n) => { seed = n >>> 0; };
 })()`;
 const read = (f) => fs.readFileSync(new URL(f, import.meta.url), "utf8");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -72,6 +73,14 @@ function commitPanelFiles() {
   execFileSync("git", ["-C", proj, "add", "cgx-b-panel-files"]);
   execFileSync("git", ["-C", proj, "-c", "user.name=Demo", "-c", "user.email=user@example.com", "commit", "-qm", "Add panel files"]);
 }
+export const parseFallbackOrder = (raw) =>
+  raw ? raw.split("|").map((s) => s.trim()).filter(Boolean) : [];
+export const fallbackOrderMatches = (titles, wanted, serverCount = 3) => {
+  if (!wanted.length) return true;
+  const fallback = titles.slice(serverCount, serverCount + wanted.length);
+  return fallback.length === wanted.length && fallback.every((t, i) => t === wanted[i]);
+};
+const AUTOMATIONS_CARDS = `(() => [...document.querySelectorAll("button")].filter((b) => { const r = b.getBoundingClientRect(); return b.offsetParent !== null && r.width >= 200 && r.height >= 80; }).sort((a, b) => { const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return Math.round(ra.y) - Math.round(rb.y) || Math.round(ra.x) - Math.round(rb.x); }).map((b) => { const t = [...b.querySelectorAll("*")].find((e) => e.children.length === 0 && e.textContent?.trim() && getComputedStyle(e).fontSize === "16px"); return t ? t.textContent.trim() : ""; }))()`;
 const row = (prefix) => `[...document.querySelectorAll("nav [data-thread-title]")].find((e) => e.textContent.trim().startsWith(${JSON.stringify(prefix)}))`;
 
 function driver(p, w, h) {
@@ -242,8 +251,31 @@ const STATES = {
     await d.waitFor(visibleMenu("Manual order"), "sort submenu");
   },
   automations: async (d) => {
-    await d.click(byText("Scheduled"));
-    await d.waitFor(`document.body.innerText.includes("Scheduled") && !document.body.innerText.includes("Loading scheduled")`, "automations page");
+    const rawSeed = process.env.R1_SHUFFLE_SEED;
+    if (rawSeed !== undefined && rawSeed !== "") {
+      const seed = Number(rawSeed);
+      if (!Number.isInteger(seed) || seed < 0) throw new Error(`invalid R1_SHUFFLE_SEED: ${rawSeed}`);
+      await d.evaluate(`window.__r1SetSeed?.(${seed})`);
+    }
+    const wanted = parseFallbackOrder(process.env.R1_AUTOMATIONS_FALLBACK);
+    const maxAttempts = wanted.length ? 240 : 1;
+    let last = "";
+    let same = 0;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      await d.click(byText("Scheduled"));
+      await d.waitFor(`document.body.innerText.includes("Scheduled") && !document.body.innerText.includes("Loading scheduled")`, "automations page");
+      if (!wanted.length) return;
+      await d.waitFor(`(${AUTOMATIONS_CARDS}).length >= ${3 + wanted.length}`, "automations cards");
+      const titles = await d.evaluate(AUTOMATIONS_CARDS);
+      if (fallbackOrderMatches(titles, wanted)) return;
+      const key = titles.slice(3, 3 + wanted.length).join("|");
+      same = key === last ? same + 1 : 1;
+      last = key;
+      if (same >= 6) throw new Error(`automations fallback order stayed ${key} across ${same} mounts`);
+      if (attempt === maxAttempts) throw new Error(`automations fallback order did not match ${wanted.join("|")} after ${maxAttempts} mounts (last: ${key})`);
+      await d.click(byText("Home"));
+      await d.waitFor(`!!document.querySelector(".ProseMirror")`, "home before remount");
+    }
   },
   // The subtract thread's Files tab with `cgx-b-panel-files` open under `All files`. Since 26.1120 Files sits in
   // the side panel launcher's `More tools and shortcut options` menu. The tree is not in the page's DOM: wait by time.
