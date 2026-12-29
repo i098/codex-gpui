@@ -550,7 +550,11 @@ pub(super) fn diff_card(
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .child(text(title, 14., 21., 500., t.text).text_ellipsis())
+                            .child(
+                                text(title, 14., 21., 500., t.text)
+                                    .text_ellipsis()
+                                    .overflow_hidden(),
+                            )
                             // `turn-diff-default-subtitle` / `turn-diff-hover-subtitle`: hover or
                             // focus within the card swaps the counts for `View changes`.
                             .child({

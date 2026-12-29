@@ -133,6 +133,7 @@ impl DiffPanel {
     }
 
     fn refresh_button(&self, id: &'static str, cx: &Context<Self>) -> Stateful<Div> {
+        let t = cx.theme();
         div()
             .id(id)
             .role(gpui::Role::Button)
@@ -140,10 +141,15 @@ impl DiffPanel {
             .aria_disabled(self.pending)
             .focusable()
             .cursor_pointer()
-            .rounded(px(14.))
-            .px(px(12.))
-            .py(px(4.))
-            .bg(cx.theme().text_alpha_10)
+            .h(px(24.))
+            .flex()
+            .items_center()
+            .rounded_full()
+            .px(px(8.))
+            .py(px(2.))
+            .border_1()
+            .border_color(t.border)
+            .bg(t.primary_soft_alpha)
             .on_click(cx.listener(|this, _, _, cx| {
                 if !this.pending {
                     cx.emit(DiffRequest::Refresh);
@@ -155,7 +161,7 @@ impl DiffPanel {
                     cx.stop_propagation();
                 }
             }))
-            .child(text("Refresh", 13., 20., 430., cx.theme().text))
+            .child(text("Refresh", 13., 18., 430., t.text))
     }
 
     pub(super) fn state_notices(
@@ -169,7 +175,7 @@ impl DiffPanel {
             .as_ref()
             .and_then(|repo| repo.untracked_files_omitted.as_ref())
             .filter(|_| matches!(self.source, DiffSource::Uncommitted | DiffSource::Unstaged));
-        let watching = self.watch_limited && self.watch_root().is_some();
+        let watching = self.watch_limited;
         if omitted.is_none() && !watching && !capped {
             return None;
         }
@@ -182,7 +188,7 @@ impl DiffPanel {
         Some(div().flex().flex_col().gap(px(8.)).p(px(8.))
             .when(!self.standalone, |d| d.border_b_1().border_color(t.border))
             .when(watching, |d| d.child(notice(
-                "diff-watch-limited", text("Some files can't be watched for changes. Refresh to update this view.", 13., 18.571_428, 430., t.text_tertiary),
+                "diff-watch-limited", text("Some files can't be watched for changes. Refresh to update this view.", 13., 21.125, 430., t.text),
                 self.refresh_button("diff-watch-refresh", cx).into_any_element(), Notice::Compact, wide, t,
             )))
             .when_some(omitted, |d, omitted| {
@@ -267,21 +273,22 @@ fn notice(
     } else {
         t.control_background.opacity(0.96)
     };
+    let radius = if compact { Theme::RADIUS_2XL } else { px(25.) };
     let content = div()
         .relative()
         .flex()
         .items_start()
         .when(wide, |d| d.items_center())
         .gap(px(12.))
-        .pl(px(if compact { 12. } else { 20. }))
-        .pr(px(if compact { 8. } else { 12. }))
-        .py(px(if compact { 8. } else { 16. }))
-        .child(shapes::decoration(Decoration {
-            fill: Some(overlay),
-            ..Default::default()
-        }))
+        .pl(px(if compact { 12.5 } else { 20. }))
+        .pr(px(if compact { 8.5 } else { 12. }))
+        .py(px(if compact { 8.5 } else { 16. }))
         .when(!compact, |d| {
-            d.child(
+            d.child(shapes::decoration(Decoration {
+                fill: Some(overlay),
+                ..Default::default()
+            }))
+            .child(
                 icon(
                     if warning { "diff-warning" } else { "diff-info" },
                     18.,
@@ -305,42 +312,47 @@ fn notice(
                 .child(body.flex_1().min_w_0())
                 .child(actions),
         );
+    let mut shadows = Vec::with_capacity(3);
+    if !compact {
+        shadows.push(shapes::Shadow {
+            color: t.border_strong,
+            offset: gpui::point(px(0.), px(0.)),
+            blur: px(0.),
+            spread: px(0.5),
+            inset: false,
+        });
+    }
+    shadows.extend([
+        shapes::Shadow {
+            color: gpui::black().opacity(0.05),
+            offset: gpui::point(px(0.), px(0.)),
+            blur: px(2.),
+            spread: px(0.),
+            inset: false,
+        },
+        shapes::Shadow {
+            color: gpui::black().opacity(0.02),
+            offset: gpui::point(px(0.), px(4.)),
+            blur: px(6.),
+            spread: px(0.),
+            inset: false,
+        },
+    ]);
     div()
         .id(id)
         .role(gpui::Role::Status)
         .relative()
         .flex_none()
         .child(shapes::decoration(Decoration {
-            radius: Corners::all(px(25.)),
+            radius: Corners::all(radius),
             corner: shapes::Corner::Squircle,
             fill: Some(t.surface),
-            shadows: vec![
-                shapes::Shadow {
-                    color: t.border_strong,
-                    offset: gpui::point(px(0.), px(0.)),
-                    blur: px(0.),
-                    spread: px(0.5),
-                    inset: false,
-                },
-                shapes::Shadow {
-                    color: gpui::black().opacity(0.05),
-                    offset: gpui::point(px(0.), px(0.)),
-                    blur: px(2.),
-                    spread: px(0.),
-                    inset: false,
-                },
-                shapes::Shadow {
-                    color: gpui::black().opacity(0.02),
-                    offset: gpui::point(px(0.), px(4.)),
-                    blur: px(6.),
-                    spread: px(0.),
-                    inset: false,
-                },
-            ],
+            border: compact.then_some((px(0.5), t.border_strong)),
+            shadows,
             ..Default::default()
         }))
         .child(crate::rounded_clip(
-            px(25.),
+            radius,
             shapes::Corner::Squircle,
             content,
         ))
@@ -389,5 +401,27 @@ mod tests {
         }
         assert_eq!(signed_count(17_005, '+'), "+17,005");
         assert_eq!(signed_count(1_000, '-'), "-1,000");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn subtract_enables_watch_limited_notice() {
+        let panel = DiffPanel::subtract();
+        assert!(panel.watch_limited());
+    }
+
+    #[gpui::test]
+    fn switching_to_non_watched_source_clears_watch_limited(cx: &mut gpui::TestAppContext) {
+        let panel = cx.new(|_| DiffPanel::from_patch("/repo", ""));
+        panel.update(cx, |panel, cx| {
+            panel.set_watch_limited(true, cx);
+            assert!(panel.watch_limited());
+            panel.select_source(DiffSource::LastTurn, cx);
+            assert!(!panel.watch_limited());
+            panel.select_source(DiffSource::Uncommitted, cx);
+            panel.set_watch_limited(true, cx);
+            panel.select_source(DiffSource::Cloud, cx);
+            assert!(!panel.watch_limited());
+        });
     }
 }
