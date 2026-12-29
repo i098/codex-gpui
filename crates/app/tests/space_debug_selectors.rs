@@ -170,7 +170,10 @@ fn library_controls_are_targetable_by_debug_selector() -> Result<()> {
 
     fx.click_id("library-crumb-0")?;
     fx.wait("library closed", |fx| {
-        fx.read(|root, cx| root.space_page().is_some_and(|p| p.read(cx).library.is_none()))
+        fx.read(|root, cx| {
+            root.space_page()
+                .is_some_and(|p| p.read(cx).library.is_none())
+        })
     })?;
 
     Ok(())
