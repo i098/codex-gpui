@@ -692,6 +692,7 @@ fn original_shot(fx: &mut Fx) -> Result<image::RgbaImage> {
         cx.set_global(parity::reference_dark());
         cx.refresh_windows();
     });
+    fx.advance(Duration::ZERO)?;
     let shot = fx.reference_shot();
     fx.cx.update(|cx| {
         cx.set_global(theme::Theme::dark());
