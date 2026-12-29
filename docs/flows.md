@@ -1481,6 +1481,8 @@ With an app-server connection, the local host imports the folder through `projec
 The sidebar reads paginated `project/list` results from the window's host.
 `project/changed` and `thread/project/updated` refresh the sidebar and chats.
 Hosts without an app-server connection retain the local project store.
+If the local app-server does not support `project/list`, the sidebar and onboarding read the saved projects instead.
+Remote connections and other errors do not use this fallback.
 
 The app saves the selected new-chat root in `state.json`.
 The Home title, project chip, and file search use that selection.
