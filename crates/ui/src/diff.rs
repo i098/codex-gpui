@@ -2157,6 +2157,7 @@ impl SplitScreen {
             let focus = crate::focus::handle(("side-tab", ix), 0, window, cx);
             let control = div()
                 .id(("side-tab", ix))
+                .debug_selector(move || format!("side-tab-{ix}"))
                 .tab_index(0)
                 .role(gpui::Role::Tab)
                 .aria_label(label.clone())
@@ -2599,9 +2600,6 @@ impl gpui::Focusable for SplitScreen {
 
 impl Render for SplitScreen {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The panel ends at the main panel's right edge, 4 px
-        // (`--app-shell-page-inline-end-inset`) from the window's; moved to the left pane, it
-        // starts at the main panel's left edge and the thread header follows it.
         let main_left = if self.shell.read(cx).sidebar_open {
             self.shell.read(cx).sidebar_width
         } else {
@@ -2611,7 +2609,7 @@ impl Render for SplitScreen {
         let left = match self.layout {
             WorkspaceLayout::Chat => None,
             WorkspaceLayout::Split if !content_left => {
-                Some(window.viewport_size().width - px(4.) - panel_width(window, cx))
+                Some(window.viewport_size().width - panel_width(window, cx))
             }
             WorkspaceLayout::Split | WorkspaceLayout::Full => Some(main_left),
         };
@@ -2639,10 +2637,7 @@ impl Render for SplitScreen {
         };
         let panel_end = main_left + panel_width(window, cx);
         let (header_x, header_width) = if content_left {
-            (
-                panel_end,
-                Some(window.viewport_size().width - px(4.) - panel_end),
-            )
+            (panel_end, Some(window.viewport_size().width - panel_end))
         } else {
             (header_left, left.map(|left| left - header_left))
         };
@@ -4813,8 +4808,10 @@ fn under_cwd(workspace_root: &str, cwd: &str, path: &str) -> String {
 
 /// `path` relative to directory `base`, both absolute (`path.relative` of the original).
 fn relative(base: &str, path: &str) -> String {
-    let base: Vec<_> = base.split('/').filter(|s| !s.is_empty()).collect();
-    let path: Vec<_> = path.split('/').filter(|s| !s.is_empty()).collect();
+    let base = crate::screens::new_tab::macos_alias(base);
+    let path = crate::screens::new_tab::macos_alias(path);
+    let base: Vec<_> = base.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
+    let path: Vec<_> = path.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
     let common = base.iter().zip(&path).take_while(|(a, b)| a == b).count();
     let up = std::iter::repeat_n("..", base.len() - common);
     up.chain(path[common..].iter().copied())
@@ -4855,6 +4852,40 @@ mod tests {
         assert!(DiffSource::Unstaged.mutable());
         assert!(DiffSource::Staged.mutable());
     }
+
+    #[test]
+    fn diff_26_1120_tab_starts_eight_pixels_inside_the_split_pane() {
+        use gpui::HeadlessAppContext;
+        let mut app = HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            Arc::new(theme::Assets),
+            || Ok(None),
+        );
+        app.update(|cx| cx.set_global(Theme::dark()));
+        for (width, height, left) in [(1280., 832., 668.5), (1440., 900., 784.05)] {
+            let window = app
+                .open_window(gpui::size(px(width), px(height)), |window, cx| {
+                    crate::screens::diff::build(window, cx)
+                        .downcast::<SplitScreen>()
+                        .ok()
+                        .unwrap()
+                })
+                .unwrap();
+            app.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            let tab = app
+                .debug_bounds(window.into(), "side-tab-0")
+                .unwrap()
+                .unwrap();
+            assert!((f32::from(tab.left()) - left).abs() < 0.1, "{tab:?}");
+            let row = app
+                .debug_bounds(window.into(), "worked-row")
+                .unwrap()
+                .unwrap();
+            assert_eq!(row.left(), px(367.5), "{row:?}");
+        }
+    }
+
     #[test]
     fn full_view_uses_workspace_width_for_auto_diff() {
         use gpui::{AppContext as _, HeadlessAppContext};
@@ -4994,5 +5025,39 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![vec![4..5], vec![4..5], vec![4..5], vec![4..5], vec![]]
         );
+    }
+
+    #[test]
+    fn relative_treats_macos_private_prefix_as_same_root() {
+        for root in ["/tmp", "/var", "/etc"] {
+            for base_prefix in ["", "/private"] {
+                for path_prefix in ["", "/private"] {
+                    let base = format!("{base_prefix}{root}/cgx-mac/proj");
+                    let child = format!("{path_prefix}{root}/cgx-mac/proj/src/math.py");
+                    let sibling = format!("{path_prefix}{root}/cgx-mac/other/a.py");
+                    assert_eq!(relative(&base, &child), "src/math.py");
+                    assert_eq!(relative(&base, &sibling), "../other/a.py");
+                }
+            }
+        }
+        assert_ne!(
+            relative("/tmpfoo/proj", "/private/tmpfoo/proj/a.py"),
+            "a.py"
+        );
+        assert_eq!(
+            relative(
+                "/private/tmp/cgx-mac/proj",
+                "/private/tmp/cgx-mac/proj\\src/math.py"
+            ),
+            "src/math.py"
+        );
+        let read: ThreadReadResponse = fixture::response("readback.jsonl", "thread/read", 1);
+        let panel = DiffPanel::last_turn(
+            "/tmp/cgx-mac/proj",
+            "/private/tmp/cgx-mac/proj",
+            &read.thread.turns,
+        );
+        assert_eq!(panel.files[0].dir, "src/");
+        assert_eq!(panel.files[0].name, "math.py");
     }
 }

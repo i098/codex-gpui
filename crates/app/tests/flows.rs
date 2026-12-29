@@ -134,7 +134,10 @@ const FLOWS: &[(&str, Flow)] = &[
             fx.wait_thread(SUBTRACT)?;
             // The thread column centers in the window; `at` reads the 1280 px reference.
             let (x, y) = fx.at("thread", "View changes")?;
-            fx.click((x + (fx.size.0 - 1280.) / 2., y))
+            fx.click((x + (fx.size.0 - 1280.) / 2., y))?;
+            fx.hover((fx.size.0 * 0.6, 6.))?;
+            fx.cx
+                .update_window(fx.window, |_, window, cx| window.blur(cx))
         })
     }),
     ("background_terminal_tab", background_terminal_tab),
@@ -255,7 +258,7 @@ fn checkout() -> Result<Option<std::path::PathBuf>> {
     }
     std::fs::create_dir_all(CWD)?;
     let status = std::process::Command::new("git")
-        .args(["init", "-q"])
+        .args(["init", "-q", "-b", "main"])
         .current_dir(CWD)
         .status()?;
     ensure!(status.success(), "git init {CWD}");
@@ -1394,8 +1397,8 @@ fn sidebar_section_collapse() -> Result<String> {
 
 /// Left edge of the side panel in a `w` px window (`ui::screens::diff::panel::panel_width`).
 fn panel_left(w: f32) -> f32 {
-    let main = w - 340. - 4.5;
-    w - 4. - 664.17f32.min((main - 320.).max(320.))
+    let main = w - 340.5;
+    w - 664.17f32.min((main - 320.).max(320.))
 }
 
 /// The tab strip's close button.
@@ -1520,8 +1523,19 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
             params: line["msg"]["params"].clone(),
         })
         .collect();
-    let mut events =
-        ui::screens::terminal::running_command_replay(ui::screens::terminal::FOLLOW_UP_AT);
+    let start = ui::screens::terminal::captured_follow_up_at(fx.size.0 as u32, fx.theme == "dark");
+    if let Some(thread) = fx.read(|r, _| r.thread().cloned()) {
+        thread.update(&mut fx.cx, |view, cx| {
+            view.set_clock(
+                ui::screens::thread::view::Clock {
+                    pinned_now: Some(start + 15),
+                    ..ui::screens::thread::CAPTURE_CLOCK
+                },
+                cx,
+            );
+        });
+    }
+    let mut events = ui::screens::terminal::running_command_replay(start);
     ensure!(status.len() == 2, "recorded active and idle statuses");
     events.insert(0, status[0].clone());
     events.push(status[1].clone());
@@ -1544,7 +1558,9 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
         );
     }
     fx.click_id("toggle-summary")?;
-    fx.click_id("background-process-0")?;
+    let command = fx.center_id("background-process-0")?;
+    let before = fx.read(|r, cx| r.sidebar().read(cx).unread.clone());
+    fx.click(command)?;
     ensure!(
         fx.read(|r, cx| {
             let view = r.thread().expect("open thread").read(cx);
@@ -1557,9 +1573,11 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
         }),
         "Terminal lost the open summary, running command, or recorded output"
     );
+    let after = fx.read(|r, cx| r.sidebar().read(cx).unread.clone());
+    let attention = fx.shell(|s| s.attention);
     ensure!(
-        fx.read(|r, cx| r.sidebar().read(cx).unread == [SUBTRACT]) && fx.shell(|s| s.attention),
-        "Opening Terminal cleared the selected unread thread or Home attention"
+        before == [SUBTRACT] && after == before && attention,
+        "Terminal at {command:?}: unread {before:?} -> {after:?}, Home attention {attention}"
     );
     Ok(())
 }

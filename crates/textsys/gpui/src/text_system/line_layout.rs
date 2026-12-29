@@ -229,7 +229,7 @@ impl LineLayout {
 
             // Here is very similar to `LineWrapper::wrap_line` to determine text wrapping,
             // but there are some differences, so we have to duplicate the code here.
-            if LineWrapper::is_word_char(ch) {
+            if LineWrapper::is_word_char(ch) || (ch == '(' && prev_ch.is_ascii_alphanumeric()) {
                 if prev_ch == ' ' && ch != ' ' && first_non_whitespace_ix.is_some() {
                     last_candidate_ix = Some(boundary);
                     last_candidate_x = x;
@@ -322,7 +322,10 @@ impl LineLayout {
             if ch == '\n' {
                 continue;
             }
-            let opportunity = if LineWrapper::is_word_char(ch) || ch == '?' {
+            let opportunity = if LineWrapper::is_word_char(ch)
+                || ch == '?'
+                || (ch == '(' && prev_ch.is_ascii_alphanumeric())
+            {
                 prev_ch == ' '
             } else {
                 ch != ' '
