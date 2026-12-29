@@ -3298,6 +3298,14 @@ impl Composer {
         cx.notify();
     }
 
+    fn card_surface(&self, t: &Theme) -> Hsla {
+        if self.docked {
+            t.composer_surface.opacity(0.95)
+        } else {
+            t.composer_surface
+        }
+    }
+
     /// The count behind the footer's `Review hooks` button; `0` hides it.
     pub fn set_hooks_to_review(&mut self, count: usize, cx: &mut Context<Self>) {
         self.hooks_to_review = count;
@@ -4006,7 +4014,10 @@ impl Render for Composer {
                         ..card_decoration(&t, narrow)
                     }
                 } else {
-                    card_decoration(&t, narrow)
+                    shapes::Decoration {
+                        fill: Some(self.card_surface(&t)),
+                        ..card_decoration(&t, narrow)
+                    }
                 }))
             })
             // shortcut: Chromium's blur of the 80 px shadow falls off faster at the card sides
@@ -4931,5 +4942,33 @@ mod tests {
             );
         })
         .unwrap();
+    }
+
+    #[gpui::test]
+    fn thread_composer_surface_is_52_and_home_is_54(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        fn div255(value: u32) -> u32 {
+            (value + ((value + 128) >> 8) + 128) >> 8
+        }
+        fn over_dark_surface(color: Hsla) -> u8 {
+            let c = gpui::Rgba::from(color);
+            let [r, _, _, a] = [c.r, c.g, c.b, c.a].map(|v| (v * 255.).round() as u32);
+            let src = div255(r * a);
+            (src + div255(24 * (255 - a))) as u8
+        }
+        let dark = Theme::dark();
+        let home = cx.new(|cx| Composer::new("Do anything", false, cx));
+        let thread = cx.new(|cx| Composer::new("Work with Codex", true, cx));
+        assert_eq!(
+            home.read_with(cx, |c, _| over_dark_surface(c.card_surface(&dark))),
+            54
+        );
+        assert_eq!(
+            thread.read_with(cx, |c, _| over_dark_surface(c.card_surface(&dark))),
+            52
+        );
+        let light = Theme::light();
+        let light_a = gpui::Rgba::from(thread.read_with(cx, |c, _| c.card_surface(&light))).a;
+        assert!((light_a - 0.95).abs() < 0.005);
     }
 }

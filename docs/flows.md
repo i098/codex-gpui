@@ -1185,6 +1185,8 @@ The Terminal helper sends all six recorded notifications through `Root::on_event
 The sequence starts with active status and ends with idle status after the completed turn.
 Completion marks the selected thread unread and shows Home attention, as the original renderer does.
 Opening or closing a side tab preserves both indicators.
+The Summary panel blocks clicks on covered thread buttons.
+In a Git chat on a branch, the Changes section shows the project and branch above Background processes.
 Opening the unread thread clears both indicators.
 `background_terminal_tab` checks these transitions, the open summary, the running command, and output `2\n`.
 The complete strict Terminal pixel gate still fails; the separate rail and capture repairs remain required.

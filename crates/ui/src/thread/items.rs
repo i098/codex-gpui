@@ -404,38 +404,30 @@ pub(super) fn disclosure(
     // label the row sits 1.3 px below its line box's top (the button's inline baseline).
     let line = markdown::line_width();
     let wraps = line > 0. && f32::from(width(window, &label, 14., 430., None)) + 4. + 14. > line;
-    div()
-        .flex()
-        .flex_col()
-        .child(
-            div().when(!wraps, |d| d.min_h(px(22.3)).pt(px(1.3))).child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(px(4.))
-                    .child(measured_with(
-                        window,
-                        label,
-                        14.,
-                        21.,
-                        430.,
-                        color,
-                        None,
-                        if tabular {
-                            crate::composer::tabular_features()
-                        } else {
-                            Default::default()
-                        },
-                    ))
-                    .children(chevron),
-            ),
-        )
-        .child(
+    div().flex().flex_col().child(
+        div().when(!wraps, |d| d.min_h(px(22.3)).pt(px(1.3))).child(
             div()
-                .pt(px(4.))
-                .child(div().h(px(1.)).bg(over(t.border, t.surface))),
-        )
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(4.))
+                .child(measured_with(
+                    window,
+                    label,
+                    14.,
+                    21.,
+                    430.,
+                    color,
+                    None,
+                    if tabular {
+                        crate::composer::tabular_features()
+                    } else {
+                        Default::default()
+                    },
+                ))
+                .children(chevron),
+        ),
+    )
 }
 
 /// `Edited math.py +4 -0` card with `Undo` and `View changes` for the file changes of turn
