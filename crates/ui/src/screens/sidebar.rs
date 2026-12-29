@@ -1971,6 +1971,7 @@ fn thread_row(
             cx,
         )
     };
+    let title_selector = format!("thread-title-{id}");
     focus::ring(
         div()
             .id(group.clone())
@@ -1995,7 +1996,7 @@ fn thread_row(
                     } else if focused {
                         56.
                     } else {
-                        8. + clip
+                        11. + clip
                     }))
                     .group_hover(group.clone(), |s| {
                         s.right(px(if activity { 85. } else { 56. }))
@@ -2008,7 +2009,8 @@ fn thread_row(
                         // fade over the track's padding, 16 px right fade), a masked layer in the
                         // sidebar's layer.
                         div()
-                            .id(SharedString::from(format!("thread-title-{id}")))
+                            .id(SharedString::from(title_selector.clone()))
+                            .debug_selector(move || title_selector.clone())
                             .relative()
                             .flex_1()
                             .min_w_0()
@@ -2923,6 +2925,7 @@ pub enum CommandMenuEvent {
     /// Starts the local and enabled cloud searches after the input debounce.
     Search(SearchRequest),
     RetryCloudSearch(SearchRequest),
+    RetrySpaceSearch(SearchRequest),
     OpenUrl(String),
     SearchFiles(String),
     OpenFile(String),
@@ -3778,6 +3781,21 @@ impl CommandMenu {
         cx.notify();
     }
 
+    pub fn set_space_search_failed(
+        &mut self,
+        request: &SearchRequest,
+        failed: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.current_search(request) {
+            return;
+        }
+        let selected = self.selected_key();
+        self.space_error = failed;
+        self.restore_selection(selected);
+        cx.notify();
+    }
+
     pub fn files(root: &str, recent: Vec<String>, query: &str, cx: &mut Context<Self>) -> Self {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
         let mut menu = Self::with_threads(&[], &[], true, query, cx);
@@ -4166,6 +4184,7 @@ impl CommandMenu {
         self.searching = false;
         self.cloud_searching = false;
         self.cloud_error = false;
+        self.space_error = false;
         let term: SharedString = self.query.trim().to_owned().into();
         if term.chars().count() < if files { 1 } else { SEARCH_MIN_CHARS } {
             return;
@@ -4484,8 +4503,17 @@ impl CommandMenu {
             self.retry_cloud_search(cx);
             return;
         }
-        // shortcut: no Space search in the port, so its Retry has nothing to rerun.
         if item.is_some_and(|item| std::ptr::eq(item, &self.space_item)) {
+            if self.space_error {
+                self.selected = 0;
+                self.retained_selection = None;
+            }
+            self.space_error = false;
+            cx.emit(CommandMenuEvent::RetrySpaceSearch(SearchRequest {
+                term: self.query.trim().to_owned().into(),
+                generation: self.search_gen,
+            }));
+            cx.notify();
             return;
         }
         let event = item.map(|item| match (&item.thread, &item.url) {
@@ -4737,7 +4765,8 @@ impl Render for CommandMenu {
                         .flex_col()
                         .children(items.into_iter().map(|item| {
                             let retry = std::ptr::eq(item, &self.retry_item);
-                            let error = retry || std::ptr::eq(item, &self.space_item);
+                            let space_error = std::ptr::eq(item, &self.space_item);
+                            let error = retry || space_error;
                             let selected = index == self.selected;
                             index += 1;
                             chat += usize::from(item.is_chat());
@@ -4753,6 +4782,10 @@ impl Render for CommandMenu {
                             .when(retry, |row| {
                                 row.role(gpui::Role::Button)
                                     .aria_label("Retry ChatGPT search")
+                            })
+                            .when(space_error, |row| {
+                                row.role(gpui::Role::Button)
+                                    .aria_label("Retry Space search")
                             })
                             .on_mouse_move(cx.listener(move |this, _, _, cx| {
                                 if this.selected != index - 1 {
@@ -5495,6 +5528,138 @@ mod tests {
             ] {
                 assert!(labels.iter().any(|candidate| candidate == label), "{label}");
             }
+        });
+    }
+
+    #[gpui::test]
+    fn recents_title_fade_viewport_ends_at_321px(cx: &mut gpui::TestAppContext) {
+        let window = cx.open_window(size(px(1440.), px(900.)), |_, cx| {
+            cx.set_global(Theme::dark());
+            let sidebar = home_sidebar(cx, None);
+            let main = cx.new(|_| crate::EmptyMain).into();
+            crate::Shell::new(sidebar, main)
+        });
+        let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
+        visual.run_until_parked();
+        let bounds = visual
+            .debug_bounds("thread-title-01a13de9-c48a-7b20-8382-db900881cb99")
+            .expect("recents title viewport bounds");
+        assert_eq!(bounds.left(), px(60.));
+        assert_eq!(bounds.right(), px(321.));
+        assert_eq!(bounds.size.height, px(20.));
+    }
+
+    #[gpui::test]
+    fn command_menu_space_error_follows_real_failure_state(cx: &mut gpui::TestAppContext) {
+        let labels = |menu: &gpui::Entity<CommandMenu>, cx: &gpui::App| -> Vec<String> {
+            menu.read(cx)
+                .describe()
+                .into_iter()
+                .flat_map(|(_, items)| items.into_iter().map(|(label, _)| label))
+                .collect()
+        };
+        let events = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let recorded = events.clone();
+        let (menu, _sub) = cx.update(|cx| {
+            let menu = cx.new(|cx| CommandMenu::with_threads(&[], &[], false, "", cx));
+            let sub = cx.subscribe(&menu, move |_, event, _| {
+                if let CommandMenuEvent::RetrySpaceSearch(req) = event {
+                    recorded
+                        .borrow_mut()
+                        .push((req.term.clone(), req.generation));
+                }
+            });
+            (menu, sub)
+        });
+        cx.update(|cx| {
+            let empty_req = SearchRequest {
+                term: "".into(),
+                generation: 0,
+            };
+            for failed in [false, true] {
+                menu.update(cx, |m, cx| {
+                    m.set_space_search_failed(&empty_req, failed, cx)
+                });
+                assert!(
+                    !labels(&menu, cx)
+                        .iter()
+                        .any(|label| label.contains("Could not search Space"))
+                );
+            }
+            menu.update(cx, |m, cx| m.replace_query(0..0, "math", cx));
+            assert!(
+                !labels(&menu, cx)
+                    .iter()
+                    .any(|label| label.contains("Could not search Space"))
+            );
+            let generation = menu.read(cx).search_gen;
+            let stale_gen = SearchRequest {
+                term: "math".into(),
+                generation: generation + 1,
+            };
+            let stale_term = SearchRequest {
+                term: "other".into(),
+                generation,
+            };
+            for stale in [&stale_gen, &stale_term] {
+                menu.update(cx, |m, cx| m.set_space_search_failed(stale, true, cx));
+                assert!(
+                    !labels(&menu, cx)
+                        .iter()
+                        .any(|label| label.contains("Could not search Space"))
+                );
+            }
+            let current = SearchRequest {
+                term: "math".into(),
+                generation,
+            };
+            menu.update(cx, |m, cx| m.set_space_search_failed(&current, true, cx));
+            let shown = labels(&menu, cx);
+            assert!(
+                shown.iter().any(
+                    |label| label.contains("Could not search Space") && label.contains("Retry")
+                )
+            );
+            let space_index = shown
+                .iter()
+                .position(|label| label.contains("Could not search Space"))
+                .unwrap();
+            menu.update(cx, |m, cx| {
+                m.select(space_index);
+                m.confirm(cx);
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|cx| {
+            let generation = menu.read(cx).search_gen;
+            let current = SearchRequest {
+                term: "math".into(),
+                generation,
+            };
+            assert_eq!(events.borrow().as_slice(), &[("math".into(), generation)]);
+            assert!(
+                !labels(&menu, cx)
+                    .iter()
+                    .any(|label| label.contains("Could not search Space"))
+            );
+            menu.update(cx, |m, cx| m.set_space_search_failed(&current, true, cx));
+            assert!(
+                labels(&menu, cx)
+                    .iter()
+                    .any(|label| label.contains("Could not search Space"))
+            );
+            menu.update(cx, |m, cx| m.replace_query(0..4, "diff", cx));
+            assert!(
+                !labels(&menu, cx)
+                    .iter()
+                    .any(|label| label.contains("Could not search Space"))
+            );
+            let fixture = cx.new(|cx| CommandMenu::new("math", cx));
+            assert!(
+                labels(&fixture, cx).iter().any(
+                    |label| label.contains("Could not search Space") && label.contains("Retry")
+                )
+            );
         });
     }
 }

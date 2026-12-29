@@ -2715,6 +2715,18 @@ impl Render for Shell {
                 ))
             })
             .child(self.rail(&t, window, cx))
+            .when(open, |d| {
+                d.child(
+                    div()
+                        .debug_selector(|| "rail-divider".into())
+                        .absolute()
+                        .left(RAIL_WIDTH)
+                        .top(Theme::TITLEBAR_HEIGHT + px(9.))
+                        .bottom(px(9.))
+                        .w(px(1. / scale))
+                        .bg(t.border),
+                )
+            })
             .child(self.titlebar(&t, window, cx))
             .child(skip_link)
             .when(self.profile_menu, |d| d.child(self.profile_menu(&t, cx)))
@@ -2805,5 +2817,24 @@ mod tests {
             wordmark_style("chatgpt-wordmark", 77.13, &dark),
             (18., 77.13 / 18., dark.text_default_nav)
         );
+    }
+
+    #[gpui::test]
+    fn rail_divider_matches_26_1120_geometry(cx: &mut gpui::TestAppContext) {
+        let window = cx.open_window(size(px(1440.), px(900.)), |_, cx| {
+            cx.set_global(Theme::dark());
+            let sidebar = cx.new(|_| EmptySidebar).into();
+            let main = cx.new(|_| EmptyMain).into();
+            Shell::new(sidebar, main)
+        });
+        let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
+        visual.run_until_parked();
+        let bounds = visual
+            .debug_bounds("rail-divider")
+            .expect("rail-divider bounds");
+        assert_eq!(bounds.left(), RAIL_WIDTH);
+        assert_eq!(bounds.top(), Theme::TITLEBAR_HEIGHT + px(9.));
+        assert_eq!(bounds.bottom(), px(891.));
+        assert!(bounds.size.width <= px(1.));
     }
 }
