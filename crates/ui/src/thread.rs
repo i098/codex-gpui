@@ -3264,7 +3264,7 @@ impl ThreadView {
         {
             return activity(items, hooks, running, self, window, t, cx);
         }
-        let mut column = div().flex().flex_col().gap(px(32.));
+        let mut column = div().flex().flex_col().gap(px(16.));
         let mut start = 0;
         for (index, item) in items.iter().enumerate() {
             if let ThreadItem::AgentMessage { id, text, .. } = item {
@@ -3810,7 +3810,7 @@ impl Render for ThreadView {
                     .child(
                         div()
                             .w_full()
-                            .px(px(10.))
+                            .px(px(11.))
                             .child(
                                 div()
                                     .mx_auto()
@@ -3820,7 +3820,7 @@ impl Render for ThreadView {
                                     .pb(px(32. + 12.))
                                     .flex()
                                     .flex_col()
-                                    .gap(px(12.))
+                                    .gap(px(32.))
                                     .when(self.worktree_missing, |d| {
                                         d.child(div().flex().gap(px(12.)).p(px(12.)).border_1().border_color(t.border)
                                             .child(text("Worktree cleaned up · Current working directory missing", 14., 20., 400., t.text))
