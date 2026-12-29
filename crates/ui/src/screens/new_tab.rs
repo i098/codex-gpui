@@ -136,6 +136,8 @@ pub enum NewTabPick {
     SideChat,
     /// A recent file, relative to the workspace.
     File(String),
+    /// `New page`: a new private Page, created and opened.
+    Page,
 }
 
 pub struct NewTabPage {
@@ -152,6 +154,8 @@ pub struct NewTabPage {
     width: Pixels,
     options: Bounds<Pixels>,
     menu: Option<ContextMenu>,
+    /// `New page` shows once the app knows Pages are on for the signed-in account.
+    pages: bool,
 }
 
 impl EventEmitter<NewTabPick> for NewTabPage {}
@@ -178,7 +182,14 @@ impl NewTabPage {
             width: px(0.),
             options: Bounds::default(),
             menu: None,
+            pages: false,
         }
+    }
+
+    /// Shows `New page` (the original's `pagesEnabled` with a space account).
+    pub fn show_pages(&mut self, cx: &mut Context<Self>) {
+        self.pages = true;
+        cx.notify();
     }
 
     /// `text-sm font-medium text-default`.
@@ -335,8 +346,8 @@ impl NewTabPage {
 impl Render for NewTabPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.theme().clone();
-        // The original's action order (files, side chat, browser, review, terminal), rows with
-        // a shortcut first. `New page` needs Pages, which the app does not have.
+        // The original's action order (files, side chat, browser, review, page, terminal), rows
+        // with a shortcut first.
         let mut tools = vec![
             (
                 "new-tab-files",
@@ -367,6 +378,13 @@ impl Render for NewTabPage {
                 NewTabPick::Changes,
             ),
             (
+                "new-tab-new-page",
+                "text-page-light-16",
+                "New page",
+                None,
+                NewTabPick::Page,
+            ),
+            (
                 "new-tab-terminal",
                 "thread-terminal",
                 "Terminal",
@@ -377,6 +395,7 @@ impl Render for NewTabPage {
         tools.retain(|tool| match tool.4 {
             NewTabPick::Files => self.files,
             NewTabPick::Changes => self.changes,
+            NewTabPick::Page => self.pages,
             _ => true,
         });
         tools.sort_by_key(|tool| tool.3.is_none());
