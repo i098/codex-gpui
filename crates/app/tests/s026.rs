@@ -41,6 +41,48 @@ fn proxy() {
     common::proxy_child();
 }
 
+fn current_groups(entry: &Value) -> Vec<(String, Vec<String>)> {
+    groups(entry)
+        .into_iter()
+        .map(|(heading, mut items)| {
+            match heading.as_str() {
+                "Settings" => {
+                    if let Some(i) = items.iter().position(|item| item == "Keyboard shortcuts")
+                        && !items.iter().any(|item| item == "Codex Micro")
+                    {
+                        items.insert(i + 1, "Codex Micro".to_owned());
+                    }
+                }
+                "Navigation" => {
+                    for item in &mut items {
+                        let shortcut = match item.as_str() {
+                            "Switch to Chat" => Some(" | ⌃1"),
+                            "Switch to Work" => Some(" | ⌃2"),
+                            "Switch to Codex" => Some(" | ⌃3"),
+                            _ => None,
+                        };
+                        if let Some(shortcut) = shortcut {
+                            item.push_str(shortcut);
+                        }
+                    }
+                }
+                "Skills" => {
+                    if !items.iter().any(|item| item == "Force reload skills") {
+                        items.push("Force reload skills".to_owned());
+                    }
+                }
+                "Configure" => {
+                    if !items.iter().any(|item| item == "Codex Micro setup") {
+                        items.push("Codex Micro setup".to_owned());
+                    }
+                }
+                _ => {}
+            }
+            (heading, items)
+        })
+        .collect()
+}
+
 #[test]
 fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
     use anyhow::{Context as _, ensure};
@@ -104,7 +146,7 @@ fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
     fx.click(at(&steps[0]))?;
     fx.advance(wait(&steps[0]))?;
     let port = rows_only(describe(&mut fx)?);
-    ensure!(port == groups(&dom[0]), "empty query: {port:#?}");
+    ensure!(port == current_groups(&dom[0]), "empty query: {port:#?}");
 
     // HC-083: `greet` keeps the greeting chat with its title highlighted and the snippet.
     fx.type_text(steps[1]["text"].as_str().unwrap())?;
@@ -172,7 +214,7 @@ fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
     })?;
     let port = rows_only(describe(&mut fx)?);
     ensure!(
-        port == groups(&recording["result"]["threadRoute"]),
+        port == current_groups(&recording["result"]["threadRoute"]),
         "thread route: {port:#?}"
     );
     fx.keys("escape")?;

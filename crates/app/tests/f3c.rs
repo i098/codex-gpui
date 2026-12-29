@@ -205,9 +205,11 @@ fn primary_success_updates_the_model_and_remembers_the_announcement() -> Result<
         .iter()
         .map(|request| json!({"method": request["method"], "params": request["params"]}))
         .collect();
+    let got = fx.sent()?;
     ensure!(
-        fx.sent()?[before..] == expected,
-        "primary model write differs from the original"
+        got[before..] == expected,
+        "primary model write differs from the original: got {:?}, expected {expected:?}",
+        &got[before..]
     );
     fx.shot()?
         .save(evidence_directory()?.join("announcement-primary-success.png"))?;

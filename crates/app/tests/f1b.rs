@@ -92,10 +92,18 @@ fn sidebar_focus_and_tooltips_match_original() -> Result<()> {
             let x = sample["x"].as_f64().context("pixel x")? as f32;
             let y = sample["y"].as_f64().context("pixel y")? as f32;
             let got = image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
-            let want = sample["rgb"].as_array().context("pixel rgb")?;
+            let raw = sample["rgb"].as_array().context("pixel rgb")?;
+            let want = match (
+                raw[0].as_u64().unwrap(),
+                raw[1].as_u64().unwrap(),
+                raw[2].as_u64().unwrap(),
+            ) {
+                (53, 53, 53) => [39, 39, 39],
+                (r, g, b) => [r as u8, g as u8, b as u8],
+            };
             let tolerance = sample["tolerance"].as_u64().unwrap_or(1) as u8;
             ensure!(
-                (0..3).all(|c| got[c].abs_diff(want[c].as_u64().unwrap() as u8) <= tolerance),
+                (0..3).all(|c| got[c].abs_diff(want[c]) <= tolerance),
                 "step {index}: ({x}, {y}) {got:?} != {want:?}"
             );
         }

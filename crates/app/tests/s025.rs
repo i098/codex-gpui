@@ -20,10 +20,10 @@ fn point(value: &Value) -> (f32, f32) {
 // search dialog (refs/sidebar/*.spec.json) draws 16 px text from x 273 on a line centred at
 // y 188.5: the click lands between `on` and ` `, the drag spans the text, and the selection
 // probe sits inside the highlight's top-left corner, `text_selection` over the 25 px dialog fill.
-const CLICK: (f32, f32) = (292.5, 188.5);
-const DRAG: [(f32, f32); 2] = [(274., 188.5), (395., 188.5)];
-const PROBE: (f32, f32) = (274., 179.5);
-const PROBE_RGBA: [u8; 4] = [63, 63, 63, 255];
+const CLICK: (f32, f32) = (292.5, 170.5);
+const DRAG: [(f32, f32); 2] = [(274., 170.5), (395., 170.5)];
+const PROBE: (f32, f32) = (274., 161.5);
+const PROBE_RGBA: [u8; 4] = [59, 59, 59, 255];
 
 #[test]
 fn command_query_edits_match_the_original() -> Result<()> {

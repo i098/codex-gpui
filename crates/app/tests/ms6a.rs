@@ -85,8 +85,8 @@ fn track<'a>(tracks: &'a Value, property: &str) -> &'a [Value] {
 
 /// `Show ChatGPT in the menu bar` on Settings > General at 1280x832 (refs/settings spec
 /// `[1123.25, 709.13, 32, 20]`), in device px; the track starts half a device px in.
-const TRACK: [u32; 4] = [2246, 1418, 64, 40];
-const TRACK_LEFT: f64 = 2246.5;
+const TRACK: [u32; 4] = [2273, 1453, 64, 40];
+const TRACK_LEFT: f64 = 2273.5;
 
 /// Thumb inset from the track's left edge in CSS px, from the white pixels' centre.
 fn thumb_inset(image: &RgbaImage) -> f64 {

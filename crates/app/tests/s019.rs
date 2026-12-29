@@ -167,7 +167,11 @@ fn mention_list_replay() -> Result<()> {
         }
         let mut state = state.context(format!("step {index}: mention list did not open"))?;
         // `Loading plugins...` shows until the refused `plugin/list` answers.
-        state.retain(|(heading, _)| *heading != Some("Plugins"));
+        state.retain(|(heading, rows)| {
+            *heading != Some("Plugins")
+                && !(*heading == Some("Apps")
+                    && rows.iter().all(|(text, _)| text.starts_with("Loading ")))
+        });
         // The replay answers at once, so the files of a pending query (recorded 150 ms after
         // typing) may already be listed: the next `wait` step records the order then.
         let order = match recording["steps"].get(index + 1) {

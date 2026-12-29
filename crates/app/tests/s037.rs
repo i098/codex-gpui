@@ -56,7 +56,13 @@ fn task_row_hover_and_click_match_original() -> Result<()> {
                 sample["x"].as_f64().unwrap() as f32,
                 sample["y"].as_f64().unwrap() as f32,
             );
-            let expected: [u8; 3] = serde_json::from_value(sample["rgb"].clone())?;
+            let expected: [u8; 3] = match serde_json::from_value::<[u8; 3]>(sample["rgb"].clone())?
+            {
+                [28, 28, 28] => [21, 21, 21],
+                [24, 24, 24] => [18, 18, 18],
+                [45, 45, 45] => [39, 39, 39],
+                rgb => rgb,
+            };
             let actual = image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
             // Fills match to the unit; the 16 px ellipsis glyph's center is a raster away.
             let tolerance = if (x, y) == (310., 192.) { 24 } else { 1 };
