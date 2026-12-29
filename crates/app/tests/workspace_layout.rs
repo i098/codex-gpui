@@ -129,8 +129,16 @@ fn empty_workspace_does_not_create_a_content_tab() -> Result<()> {
 #[test]
 fn default_workspace_full_view_controls_new_chat_startup_layout() -> Result<()> {
     for (value, expected, shot) in [
-        (Some(json!(true)), WorkspaceLayout::Full, Some("default-full")),
-        (Some(json!(false)), WorkspaceLayout::Split, Some("default-split")),
+        (
+            Some(json!(true)),
+            WorkspaceLayout::Full,
+            Some("default-full"),
+        ),
+        (
+            Some(json!(false)),
+            WorkspaceLayout::Split,
+            Some("default-split"),
+        ),
         (None, WorkspaceLayout::Split, None),
         (Some(json!("yes")), WorkspaceLayout::Split, None),
     ] {
