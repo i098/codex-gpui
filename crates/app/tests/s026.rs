@@ -251,10 +251,7 @@ fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
     let pixel = image
         .get_pixel((279. * scale) as u32, (245.07 * scale) as u32)
         .0;
-    ensure!(
-        pixel[..3] == [255, 255, 255],
-        "accent dot, got {pixel:?}"
-    );
+    ensure!(pixel[..3] == [255, 255, 255], "accent dot, got {pixel:?}");
     fx.keys("down")?;
     let faded = fx
         .shot()?
