@@ -3790,38 +3790,43 @@ impl Render for ThreadView {
                     }))
                     .child(
                         div()
-                            .mx_auto()
                             .w_full()
-                            .max_w(CONTENT_MAX_WIDTH)
-                            .px(px(16.))
-                            .pb(px(32. + 12.))
-                            .flex()
-                            .flex_col()
-                            .gap(px(12.))
-                            .when(self.worktree_missing, |d| {
-                                d.child(div().flex().gap(px(12.)).p(px(12.)).border_1().border_color(t.border)
-                                    .child(text("Worktree cleaned up · Current working directory missing", 14., 20., 400., t.text))
-                                    .child(div().id("restore-worktree").role(gpui::Role::Button).aria_label("Restore worktree").tab_index(0)
-                                        .child(text("Restore worktree", 14., 20., 500., t.text))
-                                        .on_click(cx.listener(|_, _, _, cx| cx.emit(GitAction::RestoreWorktree))))
-                                    .child(div().id("retry-worktree").role(gpui::Role::Button).aria_label("Retry").tab_index(0)
-                                        .child(text("Retry", 14., 20., 500., t.text))
-                                        .on_click(cx.listener(|_, _, _, cx| cx.emit(GitAction::Refresh)))))
-                            })
-                            .when_some(self.git_phase, |d, phase| d.child(text(phase, 14., 20., 400., t.text_secondary)))
-                            .when_some(self.worktree_status, |d, status| d.child(text(status, 14., 20., 400., t.text)))
-                            // The original draws no branch row in a checkout without a remote (refs/thread).
-                            .when_some(self.git_repository.as_ref().and_then(|result| result.as_ref().ok()).filter(|repo| repo.has_remote), |d, repo| {
-                                let label = if self.pull_request.is_some() { "View PR" } else { self.create_request_label() };
-                                d.child(div().id("thread-git-summary").role(gpui::Role::Button)
-                                    .aria_label(if self.gitlab { "Branch changes and merge request actions" } else { "Branch changes and pull request actions" })
-                                    .tab_index(0).flex().gap(px(12.)).p(px(8.)).rounded(px(8.)).border_1().border_color(t.border)
-                                    .child(text(format!("{} · {} files · +{} −{}", repo.branch.as_deref().unwrap_or("Detached HEAD"), repo.all.files, repo.all.additions, repo.all.deletions), 13., 20., 400., t.text_secondary))
-                                    .child(text(label, 13., 20., 500., t.text))
-                                    .on_click(cx.listener(|view, _, window, cx| view.open_git_actions(false, window, cx))))
-                            })
-                            .children(turns)
-                            .on_children_prepainted(measure),
+                            .px(px(10.))
+                            .child(
+                                div()
+                                    .mx_auto()
+                                    .w_full()
+                                    .max_w(CONTENT_MAX_WIDTH)
+                                    .px(px(16.))
+                                    .pb(px(32. + 12.))
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(12.))
+                                    .when(self.worktree_missing, |d| {
+                                        d.child(div().flex().gap(px(12.)).p(px(12.)).border_1().border_color(t.border)
+                                            .child(text("Worktree cleaned up · Current working directory missing", 14., 20., 400., t.text))
+                                            .child(div().id("restore-worktree").role(gpui::Role::Button).aria_label("Restore worktree").tab_index(0)
+                                                .child(text("Restore worktree", 14., 20., 500., t.text))
+                                                .on_click(cx.listener(|_, _, _, cx| cx.emit(GitAction::RestoreWorktree))))
+                                            .child(div().id("retry-worktree").role(gpui::Role::Button).aria_label("Retry").tab_index(0)
+                                                .child(text("Retry", 14., 20., 500., t.text))
+                                                .on_click(cx.listener(|_, _, _, cx| cx.emit(GitAction::Refresh)))))
+                                    })
+                                    .when_some(self.git_phase, |d, phase| d.child(text(phase, 14., 20., 400., t.text_secondary)))
+                                    .when_some(self.worktree_status, |d, status| d.child(text(status, 14., 20., 400., t.text)))
+                                    // The original draws no branch row in a checkout without a remote (refs/thread).
+                                    .when_some(self.git_repository.as_ref().and_then(|result| result.as_ref().ok()).filter(|repo| repo.has_remote), |d, repo| {
+                                        let label = if self.pull_request.is_some() { "View PR" } else { self.create_request_label() };
+                                        d.child(div().id("thread-git-summary").role(gpui::Role::Button)
+                                            .aria_label(if self.gitlab { "Branch changes and merge request actions" } else { "Branch changes and pull request actions" })
+                                            .tab_index(0).flex().gap(px(12.)).p(px(8.)).rounded(px(8.)).border_1().border_color(t.border)
+                                            .child(text(format!("{} · {} files · +{} −{}", repo.branch.as_deref().unwrap_or("Detached HEAD"), repo.all.files, repo.all.additions, repo.all.deletions), 13., 20., 400., t.text_secondary))
+                                            .child(text(label, 13., 20., 500., t.text))
+                                            .on_click(cx.listener(|view, _, window, cx| view.open_git_actions(false, window, cx))))
+                                    })
+                                    .children(turns)
+                                    .on_children_prepainted(measure),
+                            ),
                     )
                     .children(self.voice_card(window, cx))
                     // Room for the docked composer.
