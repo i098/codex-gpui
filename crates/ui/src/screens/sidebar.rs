@@ -2185,6 +2185,7 @@ fn awaiting_approval_pill(t: &Theme) -> Div {
         .flex_none()
         .items_center()
         .max_w(px(150.))
+        .h(px(22.571_428))
         .ml(px(8.))
         .overflow_hidden()
         .py(px(2.))
