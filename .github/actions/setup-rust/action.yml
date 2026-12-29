@@ -1,7 +1,8 @@
 name: Set up Rust
 description: >
-  The one setup step for every job that builds Rust: free disk space, the Ubuntu build packages,
-  sccache, the toolchain that rust-toolchain.toml pins, and the Cargo cache. Run it after
+  The one setup step for every job that builds Rust: hosted Linux and macOS disk cleanup,
+  the Ubuntu build packages, macOS Homebrew PATH and Metal check, sccache, the toolchain that
+  rust-toolchain.toml pins, and the Cargo cache with an optional shared key. Run it after
   actions/checkout, which puts this action and rust-toolchain.toml in the workspace.
 inputs:
   apt-packages:
@@ -13,6 +14,9 @@ inputs:
   rust-cache:
     description: Cache Cargo files with Swatinem/rust-cache
     default: "false"
+  rust-cache-key:
+    description: Shared key for Swatinem/rust-cache so jobs reuse one cache; empty uses the job name
+    default: ""
   targets:
     description: Extra target triples for the pinned toolchain, separated by spaces
     default: ""
@@ -25,6 +29,39 @@ runs:
       run: |
         sudo rm -rf -- /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
         df -h "$GITHUB_WORKSPACE"
+    - name: Free space for Rust build artifacts (macOS)
+      if: runner.os == 'macOS' && runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        echo '== disk before'
+        df -h /
+        current=$(xcode-select -p)
+        current_app=$(cd "${current%%/Contents/Developer}" && pwd -P)
+        for app in /Applications/Xcode*.app; do
+          [ -d "$app" ] || continue
+          app_real=$(cd "$app" && pwd -P)
+          if [ "$app_real" != "$current_app" ]; then
+            echo "Removing $app"
+            sudo rm -rf -- "$app"
+          fi
+        done
+        sudo rm -rf -- \
+          /Library/Developer/CoreSimulator \
+          /Library/Developer/Xcode/DerivedData \
+          "$HOME/Library/Developer/CoreSimulator" \
+          "$HOME/Library/Developer/Xcode/DerivedData" \
+          /usr/local/lib/android \
+          /usr/local/share/dotnet \
+          /usr/local/.ghcup \
+          /opt/ghc \
+          "/Applications/Android Studio.app" \
+          "$HOME/Library/Caches/Homebrew" \
+          "$HOME/Library/Caches/CocoaPods" \
+          "$HOME/.cocoapods" \
+          "$HOME/Library/Caches/pip" \
+          "$HOME/.cache/pip"
+        echo '== disk after'
+        df -h /
     - name: Install the Rust build packages
       if: runner.os == 'Linux'
       shell: bash
@@ -45,6 +82,17 @@ runs:
           libfontconfig-dev libfreetype-dev libasound2-dev libxkbcommon-dev \
           libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev \
           libvulkan-dev "${extra[@]}"
+    - name: Add Homebrew to PATH
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        if [[ -d /opt/homebrew/bin ]]; then
+          echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+        fi
+    - name: Check the Metal compiler
+      if: runner.os == 'macOS'
+      shell: bash
+      run: xcrun --find metal || { echo "::error::The runner has no Metal compiler (gpui_apple needs full Xcode, not only Command Line Tools)"; exit 1; }
     - name: Install sccache (best effort)
       if: inputs.sccache == 'true'
       continue-on-error: true
@@ -97,3 +145,5 @@ runs:
     - name: Cache Cargo files
       if: inputs.rust-cache == 'true'
       uses: Swatinem/rust-cache@v2
+      with:
+        shared-key: ${{ inputs.rust-cache-key }}
