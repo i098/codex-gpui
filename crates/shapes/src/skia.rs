@@ -2839,7 +2839,9 @@ struct IconPath {
     color: Option<Rgba>,
     opacity: f32,
     layer: f32,
-    mask: Vec<(Path, Matrix, bool)>,
+    /// A white `<mask>`'s paths (`mask="url(#…)"`): Chromium draws the element into a layer
+    /// and the mask's paths into a `DstIn` layer over it.
+    mask: Vec<(Path, Matrix)>,
 }
 
 impl IconPath {
@@ -3142,32 +3144,13 @@ fn circle_path(tag: &str) -> Option<Path> {
     })
 }
 
-fn rect_path(tag: &str) -> Option<Path> {
-    if attr(tag, "rx").is_some() || attr(tag, "ry").is_some() {
-        return None;
-    }
-    let scalar = |name, default| {
-        attr(tag, name)
-            .or(default)
-            .and_then(|value| value.parse::<f32>().ok())
-            .filter(|value| value.is_finite())
-    };
-    let (x, y) = (scalar("x", Some("0"))?, scalar("y", Some("0"))?);
-    let (width, height) = (scalar("width", None)?, scalar("height", None)?);
-    if width < 0. || height < 0. {
-        return None;
-    }
-    Some(if width == 0. || height == 0. {
-        Path::default()
-    } else {
-        Path::rect(Rect::from_xywh(x, y, width, height), None)
-    })
-}
-
+/// The subset of SVG the icon assets use: nested `<g transform>`, `<path>` and `<circle>`
+/// with fill/stroke attributes inherited from `<svg>`/`<g>`, and a `mask` of white paths.
+/// `None` for anything else.
 fn parse_icon(src: &str) -> Option<IconSvg> {
     let mut view_box = None;
     let mut paths = Vec::new();
-    let mut masks: std::collections::HashMap<&str, Vec<(Path, Matrix, bool)>> = Default::default();
+    let mut masks: std::collections::HashMap<&str, Vec<(Path, Matrix)>> = Default::default();
     let mut in_mask = None;
     // Inherited (transform, fill, stroke, stroke-width, linecap, linejoin) per open element.
     type Style<'a> = (
@@ -3213,31 +3196,24 @@ fn parse_icon(src: &str) -> Option<IconSvg> {
             "svg" => view_box = Some(numbers(attr(tag, "viewBox")?)),
             "g" => {}
             "mask" => in_mask = Some(attr(tag, "id")?),
-            "path" | "circle" | "rect" => {
+            "path" | "circle" => {
                 if attr(tag, "clip-path").is_some() {
                     return None;
                 }
-                if name == "rect" && in_mask.is_none() {
-                    return None;
-                }
-                let mut path = match name {
-                    "circle" => circle_path(tag)?,
-                    "rect" => rect_path(tag)?,
-                    _ => Path::from_svg(attr(tag, "d")?)?,
+                let mut path = if name == "circle" {
+                    circle_path(tag)?
+                } else {
+                    Path::from_svg(attr(tag, "d")?)?
                 };
                 if attr(tag, "fill-rule") == Some("evenodd") {
                     path.set_fill_type(PathFillType::EvenOdd);
                 }
                 if let Some(id) = in_mask {
-                    let keep = match style.1 {
-                        Some("white") => true,
-                        Some("black") => false,
-                        _ => return None,
-                    };
-                    if style.2.is_some_and(|s| s != "none") {
+                    // A white mask path's coverage is the mask's alpha.
+                    if style.1 != Some("white") || style.2.is_some_and(|s| s != "none") {
                         return None;
                     }
-                    masks.entry(id).or_default().push((path, style.0, keep));
+                    masks.entry(id).or_default().push((path, style.0));
                     continue;
                 }
                 let mask = match attr(tag, "mask") {
@@ -3451,13 +3427,10 @@ pub(crate) fn paint_icon(
         let mut dst_in = Paint::default();
         dst_in.set_blend_mode(BlendMode::DstIn);
         c.save_layer(&skia_safe::canvas::SaveLayerRec::default().paint(&dst_in));
-        let white = fill_paint(Color4f::new(1., 1., 1., 1.));
-        let mut clear = Paint::default();
-        clear.set_blend_mode(BlendMode::Clear).set_anti_alias(true);
-        for (path, transform, keep) in &p.mask {
+        for (path, transform) in &p.mask {
             c.save();
             c.concat(transform);
-            c.draw_path(path, if *keep { &white } else { &clear });
+            c.draw_path(path, &fill_paint(Color4f::new(1., 1., 1., 1.)));
             c.restore();
         }
         c.restore();
@@ -4637,22 +4610,6 @@ mod tests {
         let masked = parse_icon(r#"<svg viewBox="0 0 20 20"><mask id="m" fill="white"><path d="M0 0H9V9Z"></path></mask><path d="M0 0L2 2Z" fill="black" mask="url(#m)"></path></svg>"#).unwrap();
         assert_eq!(masked.paths.len(), 1);
         assert_eq!(masked.paths[0].mask.len(), 1);
-        assert!(masked.paths[0].mask[0].2);
-        let scheduled =
-            parse_icon(include_str!("../../../assets/icons/scheduled-landing.svg")).unwrap();
-        assert_eq!(scheduled.paths.len(), 2);
-        assert_eq!(
-            scheduled.paths[0]
-                .mask
-                .iter()
-                .map(|entry| entry.2)
-                .collect::<Vec<_>>(),
-            vec![true, false]
-        );
-        assert!(
-            parse_icon(r#"<svg viewBox="0 0 20 20"><rect width="4" height="4"/></svg>"#).is_none()
-        );
-        assert!(parse_icon(r#"<svg viewBox="0 0 20 20"><mask id="m"><rect width="4" height="4" rx="1" fill="white"/></mask></svg>"#).is_none());
     }
 
     #[test]
