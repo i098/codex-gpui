@@ -4774,8 +4774,6 @@ impl Render for CommandMenu {
                                 430.,
                                 t.text_tertiary,
                             ))
-                            // The list's own transparent tile, blended into the dialog's layer.
-                            .saved_layer()
                             .when(searching, |d| {
                                 d.child(icon("sidebar-cmd-spinner", 12., t.text_tertiary))
                             }),
@@ -4896,6 +4894,7 @@ impl Render for CommandMenu {
                     .min_h_0()
                     .when(has_input, |list| list.mt(px(-4.)))
                     .overflow_y_scroll()
+                    .layer()
                     .flex()
                     .flex_col()
                     .children(groups)
@@ -5202,15 +5201,12 @@ fn menu_row(
         .flex()
         .items_center()
         .gap(px(8.))
-        // The selected row's highlight and content share the list's transparent tile (a saved
-        // layer here), which Chromium blends into the dialog's layer: `primary-ghost-hover`.
         .when(selected, |d| {
-            d.saved_layer()
-                .child(shapes::decoration(shapes::Decoration {
-                    radius: Corners::all(px(10.)),
-                    fill: Some(t.ghost_hover),
-                    ..Default::default()
-                }))
+            d.child(shapes::decoration(shapes::Decoration {
+                radius: Corners::all(px(10.)),
+                fill: Some(t.ghost_hover),
+                ..Default::default()
+            }))
         })
         // The original draws no slot for icon-less commands.
         .when(
@@ -5247,8 +5243,6 @@ fn menu_row(
             div()
                 .flex_1()
                 .min_w_0()
-                // Chromium rasterizes it in the list's transparent tile, as the icons above.
-                .when(!selected, |d| d.saved_layer())
                 .flex()
                 .flex_col()
                 .child(line)
