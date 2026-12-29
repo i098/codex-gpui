@@ -1,8 +1,7 @@
 //! Settings ▸ Code Review through the real `Root` against a stateful fake of the ChatGPT
 //! backend's `/wham/settings` review service: turn on automatic review, open a repository and
 //! turn off its automatic review.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, Identity, Request};

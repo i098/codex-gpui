@@ -1,7 +1,7 @@
 //! Composer footer focus order and tooltips, from `refs/interactions/f1c.json` steps 29-39
 //! and the original's `composer.*.tooltip` messages. f1c checks the ring pixels on macOS.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::Fx;

@@ -1,6 +1,5 @@
 #[cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::{diff_content::read_full_file, host::LocalHost};

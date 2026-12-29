@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use common::{Fx, GREETING, exchange, proxy_child, recorded_thread, script};

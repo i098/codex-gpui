@@ -1,8 +1,7 @@
 //! Rail `Sites` (docs/flows.md section 14.1 row 7) through the real `Root`: the click opens
 //! `/sites` and the page lists `GET /websites?limit=20` from the host; a row opens
 //! `/sites/:projectId` from `GET /websites/{project_id}`.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::Route;

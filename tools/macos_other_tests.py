@@ -141,7 +141,7 @@ def last_passed_count(output):
 
 
 def verify_target(target, output, expected, skipped):
-    statuses = guarded.parse_results(output)
+    statuses = guarded.parse_results(output, target)
     errors, wanted = guarded.status_errors(target, statuses, expected, skipped)
     counts = last_passed_count(output)
     if counts is None:
@@ -162,10 +162,8 @@ def exclusion_records(skip, entries=None):
 
 
 def build_targets(root, targets, timeout):
-    command = ["cargo", "test", "--locked", "-p", "app", "--no-run"]
-    for target in targets:
-        command.extend(["--test", target])
-    print(f"== build {len(targets)} targets", flush=True)
+    command = ["cargo", "test", "--locked", "-p", "app", "--test", "app_tests", "--no-run"]
+    print(f"== build app_tests for {len(targets)} targets", flush=True)
     with subprocess.Popen(
         command,
         cwd=root,
@@ -198,7 +196,7 @@ def rerun_missing(root, target, names, timeout, log_dir):
         if rerun_timeout:
             statuses[name] = "timed out"
             continue
-        rerun_status = guarded.parse_results(rerun_output).get(name)
+        rerun_status = guarded.parse_results(rerun_output, target).get(name)
         notices = SKIP_NOTICE.findall(rerun_output)
         if rerun_status == "ok" and notices:
             statuses[name] = "returned early with skip_unless_macos"
@@ -269,8 +267,12 @@ def run_suite(
                 }
                 if timed_out:
                     errors.append(f"{target}: timed out after {timeout}s")
-                    statuses = guarded.parse_results(output)
+                    statuses = guarded.parse_results(output, target)
                     running = set(re.findall(r"^test (\S+) \.\.\.\s*$", output, re.M))
+                    running = {
+                        name[len(target) + 2:] if name.startswith(f"{target}::") else name
+                        for name in running
+                    }
                     missing = [
                         name for name in wants if name not in statuses and name not in skipped_names
                     ]
@@ -285,7 +287,7 @@ def run_suite(
                         guarded.cleanup_target(root, target)
                         continue
                 elif returncode != 0:
-                    statuses = guarded.parse_results(output)
+                    statuses = guarded.parse_results(output, target)
                     missing = [
                         name for name in wants if name not in statuses and name not in skipped_names
                     ]

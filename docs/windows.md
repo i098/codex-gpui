@@ -70,8 +70,8 @@ If the task store cannot be read, the warning includes the error and still offer
 
 Run the geometry regression with `cargo test -p app --lib windows::tests`.
 Run `cargo test -p bridge concurrent_windows_initialize_the_shared_server_once` for concurrent initialization.
-Run `cargo test -p app --test quit_guard` for a Quit action from a primary window with an active scheduled task.
-Run `cargo test -p app --test fullscreen` on macOS for fullscreen control placement and history navigation.
+Run `cargo test -p app --test app_tests -- quit_guard::` for a Quit action from a primary window with an active scheduled task.
+Run `cargo test -p app --test app_tests -- fullscreen::` on macOS for fullscreen control placement and history navigation.
 Run `native_windows` on macOS with `CODEX_GPUI_QA=1` and an owned recorded `CODEX_BIN` executable.
 Pass `--qa-smoke-profile /tmp/cgx-qa-smoke-<owned-name>` to isolate all profile state.
 The smoke opens two actual native primary windows, checks independent drafts, closes one, hides the last, and restores it without activation.
@@ -85,7 +85,7 @@ The separate page owners still owe their original-versus-native appearance check
 Command-click on Thread summary ▸ `Plan` opens the latest finished plan in a `Page` window.
 The window draws the plan with the thread's assistant-message markdown inside a `Plan` card.
 A plain click still opens the `Plan` side panel tab.
-Run `cargo test -p app --test plan_panel` for the window check.
+Run `cargo test -p app --test app_tests -- plan_panel::` for the window check.
 
 Run `CODEX_GPUI_QA=1 cargo build -p app --example native_lifecycle` on macOS for App shell rows 10–12.
 This check creates visible native windows; do not run it on an occupied desktop.

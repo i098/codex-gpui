@@ -1,7 +1,7 @@
 //! Replays S014 (TH-092 grouped activity summary, TH-095 reasoning toggle) from the original
 //! renderer recording `refs/interactions/s014.json`.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use bridge::types::ThreadItem;

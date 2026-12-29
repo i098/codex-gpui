@@ -1,5 +1,4 @@
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{Fx, GREETING, SUBTRACT, exchange, recorded_thread, script};

@@ -1,6 +1,6 @@
 //! PANEL-25: a file link to an artifact opens an artifact tab, not a file tab. A PDF there
 //! takes region annotations, and Cmd+Enter sends them as one `artifact-direct-comment` turn.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::SidePanel;

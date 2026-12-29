@@ -27,8 +27,7 @@ impl Host for Fixture {
 }
 
 #[cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 #[cfg(target_os = "macos")]
 #[test]

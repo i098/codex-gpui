@@ -2,8 +2,7 @@
 //! recorder (`ComputerUseIPCSkysight*Request`): the off state, the consent dialog, turning it on
 //! with all apps allowed, the on state with History read from the memory-summary files, and
 //! the permissions dialog.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, Request};

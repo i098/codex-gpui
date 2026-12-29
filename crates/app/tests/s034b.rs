@@ -1,7 +1,7 @@
 //! Recorded browser login, copied-link fallback, and completion.
 
 #[cfg(target_os = "macos")]
-mod common;
+use crate::common;
 
 #[test]
 #[cfg(target_os = "macos")]

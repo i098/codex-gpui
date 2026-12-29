@@ -2,7 +2,7 @@
 //! banners and the account access error page. Set `HOME_CAPTURE_DIR` to
 //! save each state as a PNG.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use app::host::{Host, Identity, LocalHost, Request};

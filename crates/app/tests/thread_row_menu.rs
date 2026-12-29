@@ -1,7 +1,7 @@
 //! Flows §14.2 row 13: every item of the Recents row context menu (refs/interactions/s002.json)
 //! runs its action on the row's thread, picked by keyboard as the menu supports.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::Route;

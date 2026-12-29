@@ -54,8 +54,7 @@ fn cloud_identity_comes_from_the_token_claims() -> Result<()> {
 }
 
 #[cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 #[cfg(target_os = "macos")]
 #[test]

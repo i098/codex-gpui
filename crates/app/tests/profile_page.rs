@@ -1,7 +1,6 @@
 //! The native `/profile` page (the original's `appRoute: "/profile"`) through the real
 //! `Root`: opened from Settings, it reads `GET /profiles/me/page`, and Back returns there.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::Route;

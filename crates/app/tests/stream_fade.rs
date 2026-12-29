@@ -1,7 +1,7 @@
 // Linux uses a no-op text system. Glyph alpha requires the Mac renderer.
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::Result;
 use bridge::Event;

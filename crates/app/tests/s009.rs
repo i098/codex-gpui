@@ -3,7 +3,7 @@
 //! offline (`Could not open file`); the port replays both outcomes: the fixture file on the
 //! Mac (`/tmp/cgx-mac/proj/src/math.py`, the subtract session's result) fills the viewer, a
 //! missing file shows the message and the toast.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::SidePanel;

@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use anyhow::Result;
 use bridge::Event;
@@ -68,7 +68,10 @@ fn normal_profile_keeps_existing_state_and_settings() -> Result<()> {
         let status = std::process::Command::new(std::env::current_exe()?)
             .args([
                 "--exact",
-                "normal_profile_keeps_existing_state_and_settings",
+                &common::exact_test_name(
+                    module_path!(),
+                    "normal_profile_keeps_existing_state_and_settings",
+                ),
                 "--nocapture",
             ])
             .env("HOME", directory.path())
@@ -122,7 +125,7 @@ fn skip_signin_obeys_compile_time_qa_flag() -> Result<()> {
         let status = std::process::Command::new(std::env::current_exe()?)
             .args([
                 "--exact",
-                "skip_signin_obeys_compile_time_qa_flag",
+                &common::exact_test_name(module_path!(), "skip_signin_obeys_compile_time_qa_flag"),
                 "--nocapture",
             ])
             .env("QA_SKIP_CHILD", "1")

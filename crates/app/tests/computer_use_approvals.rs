@@ -1,5 +1,5 @@
 #[cfg(target_os = "macos")]
-mod common;
+use crate::common;
 
 #[cfg(target_os = "macos")]
 #[test]

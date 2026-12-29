@@ -1,6 +1,5 @@
 #![cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::{host::LocalHost, host_settings::Settings};

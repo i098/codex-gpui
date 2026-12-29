@@ -1,7 +1,6 @@
 //! Explore ▸ `Maps` (docs/flows.md section 14.1 row 5) through the real `Root`: the menu item
 //! opens `/maps` and the page reads `GET /local/home` from the host.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::Route;

@@ -18,7 +18,7 @@ Apply and Revert use a temporary Git index, so they do not change the user's sta
 The result dialog lists applied, conflicted, and skipped paths.
 `Root::open_remote_task` and `Root::remote_page` provide the same page to native window hosts.
 This route is separate from the durable `codex_cloud` thread service.
-Run `cargo test -p app -p ui --lib cloud` and `cargo test -p app --test host` for the protocol and native state checks.
+Run `cargo test -p app -p ui --lib cloud` and `cargo test -p app --test app_tests -- host::` for the protocol and native state checks.
 Live-account and strict pixel validation remain pending for this page.
 
 ## Release bundle
@@ -59,7 +59,7 @@ The app reads the `in_app_updates` policy through `experimentalFeature/list`.
 A disabled policy removes the update action and shows the read-only `Managed` row in General settings.
 Sparkle dialogs show check progress, no-update results, and update errors.
 Run `cargo test -p app --lib updater` on macOS for the feed and managed-policy checks.
-Run `cargo test -p app --test updater -- --test-threads=1` for native rail visibility and input checks.
+Run `cargo test -p app --test app_tests -- updater:: --test-threads=1` for native rail visibility and input checks.
 
 The app icon is the original icon from `ChatGPT.app/Contents/Resources/Assets.car`.
 To make `assets/app/AppIcon.icns` again, run this on the Mac:

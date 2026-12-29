@@ -66,8 +66,7 @@ fn untracked_limit_keeps_tracked_changes_and_never_changes_the_worktree() -> Res
 }
 
 #[cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 #[cfg(target_os = "macos")]
 fn choose(fx: &mut common::Fx, label: &str) -> Result<()> {

@@ -1,7 +1,7 @@
 //! Replays S001b (RS-087 Pin click) against the original renderer's recording.
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::Route;

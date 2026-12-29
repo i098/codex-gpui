@@ -1,7 +1,7 @@
 //! A pasted image with a text-only model (`inputModalities` without `image`) blocks the send
 //! with the original's `composer.submit.imageInputsUnsupported` reason.
 
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use common::{Fx, exchange, proxy_child, script};

@@ -2,7 +2,7 @@
 //! paste goes to the app-server as the recorded `fs/createDirectory`, `fs/writeFile` (file) and
 //! `fs/writeFile` (registry) requests; an image paste saves its bytes on the selected host.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};

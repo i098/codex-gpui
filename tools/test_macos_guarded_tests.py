@@ -40,16 +40,16 @@ class Inventory(unittest.TestCase):
 
 class Verification(unittest.TestCase):
     def test_passes_when_every_listed_test_reports_ok(self):
-        output = cargo_output({"a": "ok", "b": "ok"}, 2, 0, 0)
+        output = cargo_output({"demo::a": "ok", "demo::b": "ok"}, 2, 0, 0)
         self.assertEqual(mg.verify_target("demo", output, ["a", "b"], set()), [])
 
     def test_fails_when_a_listed_test_did_not_run(self):
-        output = cargo_output({"a": "ok"}, 1, 0, 0)
+        output = cargo_output({"demo::a": "ok"}, 1, 0, 0)
         errors = mg.verify_target("demo", output, ["a", "b"], set())
         self.assertIn("demo::b: did not run", errors)
 
     def test_fails_when_a_listed_test_is_ignored_or_failed(self):
-        output = cargo_output({"a": "ignored", "b": "FAILED"}, 0, 1, 1)
+        output = cargo_output({"demo::a": "ignored", "demo::b": "FAILED"}, 0, 1, 1)
         errors = mg.verify_target("demo", output, ["a", "b"], set())
         self.assertIn("demo::a: ignored", errors)
         self.assertIn("demo::b: FAILED", errors)
@@ -57,7 +57,7 @@ class Verification(unittest.TestCase):
         self.assertIn("demo: 1 failed", errors)
 
     def test_fails_when_a_panicking_test_stops_the_target_process(self):
-        output = "test a ... ok\ntest b ... panicked at demo.rs:1:1:\n"
+        output = "test demo::a ... ok\ntest demo::b ... panicked at demo.rs:1:1:\n"
         errors = mg.verify_target("demo", output, ["a", "b"], set())
         self.assertIn("demo::b: panicked", errors)
 
@@ -68,13 +68,13 @@ class Verification(unittest.TestCase):
         self.assertIn("demo: expected 1 passed, got 0", errors)
 
     def test_fails_when_cargo_prints_no_summary(self):
-        errors = mg.verify_target("demo", "test a ... ok\n", ["a"], set())
+        errors = mg.verify_target("demo", "test demo::a ... ok\n", ["a"], set())
         self.assertIn("demo: no cargo test result summary", errors)
 
     def test_tracked_skip_must_be_listed_and_not_run(self):
-        output = cargo_output({"a": "ok"}, 1, 0, 0)
+        output = cargo_output({"demo::a": "ok"}, 1, 0, 0)
         self.assertEqual(mg.verify_target("demo", output, ["a", "b"], {"demo::b"}), [])
-        ran = cargo_output({"a": "ok", "b": "ok"}, 2, 0, 0)
+        ran = cargo_output({"demo::a": "ok", "demo::b": "ok"}, 2, 0, 0)
         errors = mg.verify_target("demo", ran, ["a", "b"], {"demo::b"})
         self.assertIn("demo::b: excluded but reported ok", errors)
 
@@ -161,7 +161,7 @@ class EndToEnd(unittest.TestCase):
                 tmp,
                 'case "$*" in\n'
                 '  *--test\\ flows*) echo "PASS launch (0.0 s) "; echo "1 flows, 1 passed, 0 failed" ;;\n'
-                '  *) echo "test a ... ok"; echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *) echo "test demo::a ... ok"; echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
                 'esac\n',
             )
             env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
@@ -184,8 +184,8 @@ class EndToEnd(unittest.TestCase):
                 tmp,
                 'case "$*" in\n'
                 '  *--test\\ flows*) echo "PASS launch (0.0 s) "; echo "1 flows, 1 passed, 0 failed" ;;\n'
-                '  *--exact*) echo "test c ... ok"; echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s" ;;\n'
-                '  *) echo "test a ... ok"; echo "test b ... panicked at demo.rs:1:1:"; exit 101 ;;\n'
+                '  *--exact*) echo "test demo::c ... ok"; echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s" ;;\n'
+                '  *) echo "test demo::a ... ok"; echo "test demo::b ... panicked at demo.rs:1:1:"; exit 101 ;;\n'
                 'esac\n',
             )
             env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
@@ -203,7 +203,7 @@ class EndToEnd(unittest.TestCase):
                 tmp,
                 'case "$*" in\n'
                 '  *--test\\ flows*) echo "PASS launch (0.0 s) "; echo "1 flows, 1 passed, 0 failed" ;;\n'
-                '  *) echo "test a ... ok"; echo "test b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *) echo "test demo::a ... ok"; echo "test demo::b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
                 'esac\n',
             )
             env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}

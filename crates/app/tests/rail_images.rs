@@ -1,7 +1,6 @@
 //! Explore ▸ `Images` through the real `Root`: the menu item opens `/images` and the page reads
 //! the Library's image nodes from the host.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::Route;

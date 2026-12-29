@@ -3,8 +3,7 @@
 //! collaboration mode, a resumed chat keeps the mode `thread/resume` reports, and the plan
 //! notifications (`item/plan/delta`, `turn/plan/updated`) reach the transcript.
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use bridge::{Event, types::ThreadItem};

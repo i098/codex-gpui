@@ -1,7 +1,7 @@
 //! The cloud setup route's terminal over a scripted durable app-server: the `command/exec`
 //! messages are the original's (`terminal-tab`, `createEnvironmentBackend`), not a recording.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::{Route, terminal::CloudTarget};

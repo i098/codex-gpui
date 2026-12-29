@@ -38,7 +38,7 @@ fn host_write_persists_and_failed_write_keeps_the_previous_value() -> anyhow::Re
 }
 
 #[cfg(target_os = "macos")]
-mod common;
+use crate::common;
 
 #[test]
 #[cfg(target_os = "macos")]

@@ -1,6 +1,6 @@
 //! S005 replays user-message hover and copy from the original renderer.
 //! Run on macOS: cargo test -p app --test s005 -- --nocapture.
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use common::*;

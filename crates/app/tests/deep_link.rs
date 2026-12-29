@@ -1,7 +1,7 @@
 //! Deep-link navigation (SH-151..154): a `codex://` link navigates the primary window
 //! like the original's deep-link flush, and a prompt prefill focuses the composer.
 
-mod common;
+use crate::common;
 
 use anyhow::Result;
 use common::{Fx, GREETING, SUBTRACT};

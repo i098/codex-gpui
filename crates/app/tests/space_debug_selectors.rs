@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use app::host::{Host, Request};

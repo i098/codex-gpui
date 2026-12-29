@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use anyhow::Result;
 use app::{Root, Route, State};

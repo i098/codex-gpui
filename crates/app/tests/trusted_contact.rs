@@ -1,7 +1,6 @@
 //! Settings ▸ Trusted contact through the real `Root` against a stateful fake of the ChatGPT
 //! backend's `/trusted_contact` service: invite, pending status, resend and remove.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, Request};

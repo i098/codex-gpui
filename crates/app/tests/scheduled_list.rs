@@ -1,8 +1,7 @@
 //! Scheduled task list (issue 281): a cold `?automationId=` link selects its task, the
 //! selected cron task lists its previous runs, and search, `Filter by` and the load states
 //! act on the list, through the real `Root` on a local host.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::host::LocalHost;

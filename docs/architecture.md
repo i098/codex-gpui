@@ -21,7 +21,7 @@ Shared RPC handlers and state remain on `Root` in `lib.rs`.
 It refreshes default and science ambient suggestions only when a known list gains its first enabled, accessible app.
 The host requests run off the UI thread; a failed request does not stop the other domain.
 The plugins slice owns the caller; this hook does not change the plugins page.
-Run `cargo test -p app --test first_app_connected -- --test-threads=1` on macOS for the native hook checks.
+Run `cargo test -p app --test app_tests -- first_app_connected:: --test-threads=1` on macOS for the native hook checks.
 
 Opening an unloaded chat reads its history and resumes the thread before showing it.
 The composer restores that thread's returned model, reasoning effort, and permissions instead of using startup defaults.
@@ -36,7 +36,7 @@ Hiding tabs keeps their selected content; opening the same file, terminal, or Ch
 Full view focuses the content pane and does not send typed text to the hidden composer.
 Find in full view searches the visible Changes panel, not the hidden chat.
 These commands do not create a browser tab when no content tab is open.
-Run `cargo test -p app --test workspace_layout -- --test-threads=1` for the native interaction checks.
+Run `cargo test -p app --test app_tests -- workspace_layout:: --test-threads=1` for the native interaction checks.
 
 `LocalHost` serves `native-desktop-apps` and `native-desktop-app-by-bundle-id` through the desktop fetch boundary.
 On macOS, the adapter reads Spotlight metadata, applies the original app exclusions, and supports usage or display-name ordering.

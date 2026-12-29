@@ -39,7 +39,7 @@ Repeated Stop actions send one interrupt while the turn stops.
 LCU and the trusted app-server hooks own cleanup, including reset; the native app does not send another `turn_ended`.
 An in-flight JavaScript call can delay Interrupt cleanup; the original hook can report a timeout before cleanup completes.
 
-Run `cargo test -p app --test computer_use_lifecycle` on macOS for native Stop and thread-projection regression checks.
+Run `cargo test -p app --test app_tests -- computer_use_lifecycle::` on macOS for native Stop and thread-projection regression checks.
 
 ## SSH connection discovery
 
@@ -54,7 +54,7 @@ Run `cargo test -p app --lib --test host ssh_discovery` for the parser and host-
 Thread reads, changes, and events use that connection, with separate thread caches for each window.
 Child widgets keep their connection when another window becomes active.
 Remote windows reject local desktop storage requests.
-Run `cargo test -p app --test thread_hosts` for the two-host native check.
+Run `cargo test -p app --test app_tests -- thread_hosts::` for the two-host native check.
 
 ## Terminals
 
@@ -69,7 +69,7 @@ Both terminal views support ANSI colors, text selection, copy, scrollback, HTTP(
 Like the original app, the views keep 1,000 scrollback rows plus the visible screen.
 Output follows the bottom only while the view is already at the bottom.
 The recorded PTY stream in `fixtures/sessions/terminal-shell.jsonl` comes from the bundled macOS app-server.
-Run `cargo test -p app --test terminal_states` on macOS for native terminal checks.
+Run `cargo test -p app --test app_tests -- terminal_states::` on macOS for native terminal checks.
 
 Command details include agent input from `item/commandExecution/terminalInteraction`.
 The input remains in the output after the command completes.
@@ -103,7 +103,7 @@ Health, Plaid, and mobile app-specific-password callback URLs remain gated as ex
 OS URL delivery and scheme registration belong to the window-shell family; this module provides the in-process callback lifecycle.
 
 Run `cargo test -p app --lib oauth::model::tests` for URL and identity boundaries.
-Run `cargo test -p app --test oauth -- --test-threads=1` for native root lifecycle checks with schema-level responses.
+Run `cargo test -p app --test app_tests -- oauth:: --test-threads=1` for native root lifecycle checks with schema-level responses.
 These checks do not sign in or change a real provider account.
 
 ## Connector mentions
@@ -115,7 +115,7 @@ If metadata cannot load, the menu uses the connector's installed runtime name.
 Selecting a connector inserts its `[$name](app://id)` reference into the prompt.
 Changing the thread, host connection, or account discards the previous connector list and pending replies.
 
-Run `cargo test -p app --test plugin_mentions -- --test-threads=1` for the fixture-driven native flow.
+Run `cargo test -p app --test app_tests -- plugin_mentions:: --test-threads=1` for the fixture-driven native flow.
 It checks thread-specific requests, filtering, keyboard selection, Add-menu refresh, metadata failures, and late replies.
 
 ## ACP backend

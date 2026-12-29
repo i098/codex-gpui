@@ -1,7 +1,7 @@
 //! Space ▸ `Files`: the Library lists, opens folders, toggles Favorites, moves files
 //! through Trash, previews, organizes, searches, filters, multi-selects, and shares.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use app::host::{Host, Request};

@@ -1,7 +1,7 @@
 //! TH-066: replay the original Markdown message and its disabled task checkbox.
 //! The recorded white-pixel mask checks heading sizes, emphasis, list markers, nesting,
 //! quote indentation, and task states. Linux and Metal may shift glyph edges by one CSS pixel.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::*;

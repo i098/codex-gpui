@@ -1,6 +1,6 @@
 //! Replays CP-110 from the original renderer recording.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result};
 use bridge::types::TurnStatus;

@@ -1,5 +1,4 @@
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Result, bail, ensure};
 use common::{Fx, SUBTRACT};

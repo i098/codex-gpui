@@ -5,7 +5,7 @@
 //! src/matrix.rs and docs/notes.md.
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{Fx, script};

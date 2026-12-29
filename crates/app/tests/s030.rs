@@ -3,7 +3,7 @@
 //! refs/interactions/s030.json (edge `left`: the panel width is the width at press minus the
 //! pointer travel; the stored width is clamped to the window's maximum, so the recording
 //! shrinks the panel first).
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::SidePanel;

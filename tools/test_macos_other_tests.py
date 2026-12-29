@@ -79,15 +79,15 @@ class Inventory(unittest.TestCase):
 
 class Verification(unittest.TestCase):
     def test_passes_when_every_listed_test_reports_ok(self):
-        output = cargo_output({"a": "ok", "b": "ok"}, 2, 0, 0)
+        output = cargo_output({"demo::a": "ok", "demo::b": "ok"}, 2, 0, 0)
         self.assertEqual(mo.verify_target("demo", output, ["a", "b"], set()), [])
 
     def test_uses_the_last_test_result_when_a_test_runs_a_nested_runner(self):
         output = (
             "running 2 tests\n"
-            "test a ... ok\n"
-            "test b ... ok\n"
-            "running 1 test\ntest b ... ok\n"
+            "test demo::a ... ok\n"
+            "test demo::b ... ok\n"
+            "running 1 test\ntest demo::b ... ok\n"
             "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s\n"
             "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n"
         )
@@ -100,12 +100,12 @@ class Verification(unittest.TestCase):
         self.assertIn("demo: expected 1 passed, got 0", errors)
 
     def test_fails_when_a_test_returns_early_on_macos(self):
-        output = cargo_output({"a": "ok"}, 1, 0, 0) + "skipped demo: the Metal replay requires macOS\n"
+        output = cargo_output({"demo::a": "ok"}, 1, 0, 0) + "skipped demo: the Metal replay requires macOS\n"
         errors = mo.verify_target("demo", output, ["a"], set())
         self.assertIn("demo: demo returned early with skip_unless_macos", errors)
 
     def test_fails_when_a_listed_test_is_ignored_or_failed(self):
-        output = cargo_output({"a": "ignored", "b": "FAILED"}, 0, 1, 1)
+        output = cargo_output({"demo::a": "ignored", "demo::b": "FAILED"}, 0, 1, 1)
         errors = mo.verify_target("demo", output, ["a", "b"], set())
         self.assertIn("demo::a: ignored", errors)
         self.assertIn("demo::b: FAILED", errors)
@@ -156,8 +156,8 @@ class EndToEnd(unittest.TestCase):
             bin_dir = self.fake_cargo(
                 tmp,
                 'case "$*" in\n'
-                '  *--test\\ skip_demo*) echo "test a ... ok"; echo "test b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
-                '  *--test\\ crate_demo*) echo "test c ... ok"; echo "test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *" skip_demo::"*) echo "test skip_demo::a ... ok"; echo "test skip_demo::b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *" crate_demo::"*) echo "test crate_demo::c ... ok"; echo "test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
                 '  *empty_demo*) echo "UNEXPECTED empty_demo run"; exit 2 ;;\n'
                 'esac\n',
             )
@@ -175,8 +175,8 @@ class EndToEnd(unittest.TestCase):
             bin_dir = self.fake_cargo(
                 tmp,
                 'case "$*" in\n'
-                '  *--test\\ skip_demo*) echo "test a ... ok"; echo "test b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
-                '  *--test\\ crate_demo*) echo "test c ... ok"; echo "test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *" skip_demo::"*) echo "test skip_demo::a ... ok"; echo "test skip_demo::b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *" crate_demo::"*) echo "test crate_demo::c ... ok"; echo "test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
                 'esac\n',
             )
             env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
@@ -192,8 +192,8 @@ class EndToEnd(unittest.TestCase):
             bin_dir = self.fake_cargo(
                 tmp,
                 'case "$*" in\n'
-                '  *--test\\ skip_demo*) echo "skipped skip_demo: the Metal replay requires macOS" >&2; echo "test a ... ok"; echo "test b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
-                '  *--test\\ crate_demo*) echo "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *" skip_demo::"*) echo "skipped skip_demo: the Metal replay requires macOS" >&2; echo "test skip_demo::a ... ok"; echo "test skip_demo::b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *" crate_demo::"*) echo "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
                 'esac\n',
             )
             env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
@@ -211,8 +211,8 @@ class EndToEnd(unittest.TestCase):
                 tmp,
                 'case "$*" in\n'
                 '  *--exact*) echo "UNEXPECTED PER-TEST RERUN"; exit 2 ;;\n'
-                '  *--test\\ crate_demo*) echo "error[E0425]: cannot find value" >&2; exit 101 ;;\n'
-                '  *) echo "test a ... ok"; echo "test b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *" crate_demo::"*) echo "error[E0425]: cannot find value" >&2; exit 101 ;;\n'
+                '  *) echo "test skip_demo::a ... ok"; echo "test skip_demo::b ... ok"; echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
                 'esac\n',
             )
             env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
@@ -235,8 +235,8 @@ class EndToEnd(unittest.TestCase):
             bin_dir = self.fake_cargo(
                 tmp,
                 'case "$*" in\n'
-                '  *--exact*) echo "test c ... ok"; echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s" ;;\n'
-                '  *) echo "test a ... ok"; echo "test b ... panicked at demo.rs:1:1:"; exit 101 ;;\n'
+                '  *--exact*) echo "test demo::c ... ok"; echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s" ;;\n'
+                '  *) echo "test demo::a ... ok"; echo "test demo::b ... panicked at demo.rs:1:1:"; exit 101 ;;\n'
                 'esac\n',
             )
             env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
@@ -275,9 +275,9 @@ class EndToEnd(unittest.TestCase):
             bin_dir = self.fake_cargo(
                 tmp,
                 'case "$*" in\n'
-                '  *" b --exact"*) echo "test b ... ok"; echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
-                '  *" c --exact"*) echo "test c ... "; sleep 5 ;;\n'
-                '  *) echo "test a ... ok"; echo "test b ... "; sleep 5 ;;\n'
+                '  *" demo::b --exact"*) echo "test demo::b ... ok"; echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *" demo::c --exact"*) echo "test demo::c ... "; sleep 5 ;;\n'
+                '  *) echo "test demo::a ... ok"; echo "test demo::b ... "; sleep 5 ;;\n'
                 'esac\n',
             )
             env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}

@@ -3,7 +3,7 @@
 //! drives Edit ▸ Cut, Copy and Paste on the focused composer (SH-098: not recordable in
 //! route1, the menu lives in Electron's main process).
 
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use common::Fx;

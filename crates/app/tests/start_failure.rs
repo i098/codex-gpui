@@ -2,7 +2,7 @@
 //! its exact text, its attachment and the chosen project. Sending again starts the chat in
 //! that project with the attachment.
 
-mod common;
+use crate::common;
 
 use anyhow::Result;
 use app::{Root, Route, host::LocalHost};
