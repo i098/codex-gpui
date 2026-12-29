@@ -180,8 +180,7 @@ impl Root {
     }
 
     /// `New page`: creates a private Page and opens it with the cursor in its title.
-    // shortcut: the Page opens in the Space screen, not in the side panel as in the original;
-    // a side-panel Page tab needs the Page view to move out of `SpacePage`.
+    // shortcut: the Page opens in the Space screen, not in the side panel as in the original.
     pub(crate) fn new_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.creating_page, true) {
             return;
