@@ -21,6 +21,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - Settings follows Codex 26.1120: the nav groups are Account, App, Data & Privacy and Integrations, the General page is one flat list with a subtitle, and switches are black and white (#1638).
 
 ### Fixed
+- The Changes panel and thread transcript match Codex 26.1120: the watch-limited banner uses a 20 px surface pill with primary text and a 24 px bordered Refresh button, the 1280 px panel fills the full right edge, and the transcript reserves a 10 px scrollbar gutter on each side so the narrow chat turn card clips to `E` and `+4`.
 - The Terminal screen no longer paints pixel patches captured from Codex 26.1029 over the current interface (#1556).
 - The command menu and the Changes screen no longer paint pixel patches captured from Codex 26.1029 over the current interface (#1556).
 - The navigation rail matches Codex 26.1120: Home, Space, Scheduled, Plugins, Explore, Code Review and Sites use the 26.1120 glyphs and the selected item uses an 8 px rounded fill (#1803).

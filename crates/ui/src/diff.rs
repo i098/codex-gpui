@@ -149,10 +149,10 @@ pub fn panel_width(window: &Window, cx: &App) -> Pixels {
     stored.clamp(px(MIN_CHAT), panel_max(window))
 }
 
-/// The widest panel: the main panel's inner width (window minus sidebar, the main panel's
-/// 0.5 px hairline and 4 px inset) less the chat's `MIN_CHAT`.
+/// The widest panel: the main panel's inner width (window minus sidebar and the main panel's
+/// 0.5 px hairline) less the chat's `MIN_CHAT`.
 fn panel_max(window: &Window) -> Pixels {
-    let main = window.viewport_size().width - Theme::SIDEBAR_WIDTH - px(4.5);
+    let main = window.viewport_size().width - Theme::SIDEBAR_WIDTH - px(0.5);
     (main - px(MIN_CHAT)).max(px(MIN_CHAT))
 }
 
@@ -422,15 +422,15 @@ impl DiffPanel {
         cx.notify();
     }
 
-    /// The subtract session as the reference shows it: the 26.1029 capture reports every
-    /// path under the canonical `/private/tmp`, so the workspace root is the thread cwd.
-    /// Opened by `View changes`: the file is open but the panel is not "all expanded".
+    /// The subtract session as the 26.1120 reference shows it, with the file open,
+    /// `files_expanded` off, and the watcher notice banner visible.
     pub fn subtract() -> Self {
         let start: ThreadStartResponse =
             fixture::response("sessions/subtract.jsonl", "thread/start", 0);
         let read: ThreadReadResponse = fixture::response("readback.jsonl", "thread/read", 1);
         let mut panel = Self::last_turn(&start.cwd, &start.cwd, &read.thread.turns);
         panel.files_expanded = false;
+        panel.watch_limited = true;
         panel
     }
 
@@ -793,6 +793,9 @@ impl DiffPanel {
             self.turn_files = self.unfiltered_files();
         }
         self.source = source;
+        if matches!(source, DiffSource::LastTurn | DiffSource::Cloud) {
+            self.watch_limited = false;
+        }
         if source == DiffSource::LastTurn && source != previous {
             let files = std::mem::take(&mut self.turn_files);
             self.replace_files(files);
