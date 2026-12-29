@@ -42,12 +42,10 @@ fn profile_opens_from_settings_and_goes_back() -> Result<()> {
     let host = Arc::new(host()?);
     fx.root
         .update(&mut fx.cx, |root, cx| root.set_host(host, cx));
+    fx.cx.update(ui::screens::settings::fixture_profile);
     fx.keys("cmd-,")?;
     fx.capture_evidence("CGX_PROFILE_EVIDENCE", "settings")?;
-    // 26.1120 has no Settings ▸ Profile row; the command menu's `Profile` dispatches this.
-    fx.cx.update_window(fx.window, |_, window, cx| {
-        window.dispatch_action(Box::new(ui::screens::profile::OpenProfile), cx)
-    })?;
+    fx.click(fx.settings_nav("Profile for Demo User")?)?;
     ensure!(fx.route() == Route::Profile, "route {:?}", fx.route());
     fx.wait("profile page", |fx| {
         matches!(load(fx), Some(Load::Ready(_)))
@@ -60,5 +58,27 @@ fn profile_opens_from_settings_and_goes_back() -> Result<()> {
     ensure!(page.summary.is_some() && page.insights.is_some());
     fx.click_id("back")?;
     ensure!(fx.route() == Route::Settings, "Back: {:?}", fx.route());
+    Ok(())
+}
+
+#[test]
+fn settings_search_matches_the_current_profile_name() -> Result<()> {
+    use ui::screens::{computer_use::Load, settings::account};
+
+    let mut fx = Fx::new()?;
+    fx.cx.update(|cx| {
+        cx.global_mut::<account::State>().profile = Load::Ready(account::Profile {
+            name: format!("{} Rivera", "李".repeat(300)),
+            ..Default::default()
+        });
+    });
+    fx.keys("cmd-,")?;
+    fx.capture_evidence("CGX_PROFILE_EVIDENCE", "long-name")?;
+    fx.click_id("settings-search")?;
+    fx.type_text("rivera")?;
+    ensure!(fx.visible_id("settings-nav-Profile"));
+    ensure!(!fx.visible_id("settings-nav-Account"));
+    fx.type_text("x")?;
+    ensure!(!fx.visible_id("settings-nav-Profile"));
     Ok(())
 }

@@ -336,10 +336,20 @@ pub struct AppServer(pub Arc<Bridge>);
 
 impl Global for AppServer {}
 
+pub fn fixture_profile(cx: &mut App) {
+    cx.default_global::<account::State>().profile = computer_use::Load::Ready(account::Profile {
+        name: "Demo User".into(),
+        ..Default::default()
+    });
+}
+
 pub fn build(_: &mut Window, cx: &mut App) -> AnyView {
     let account: AccountReadResponse = fixture::response("readback.jsonl", "account/read", 0);
     if account.account.is_none() {
         return cx.new(Login::new).into();
+    }
+    if !cx.has_global::<account::State>() {
+        fixture_profile(cx);
     }
     if !cx.has_global::<imports::ImportState>() {
         cx.set_global(imports::ImportState {
@@ -459,7 +469,6 @@ pub fn shell(
 }
 
 /// Settings navigation (`eF` groups in 26.1120's settings nav): `(heading, [(label, icon)])`.
-/// The `profile` group's `/profile` row is not listed: 26.1120 shows no Profile row.
 const NAV: &[(&str, &[(&str, &str)])] = &[
     (
         "Account",
@@ -967,14 +976,21 @@ impl SettingsNav {
     fn item(
         &self,
         label: &'static str,
-        glyph: &'static str,
-        selected: bool,
+        title: SharedString,
+        leading: impl IntoElement,
         t: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let focus = focus::handle(label, 0, window, cx);
         let fill = over(t.list_hover, sidebar_color(t));
+        let selected = self.page.read(cx).section == label;
+        let is_profile = label == "Profile";
+        let aria = if is_profile && title.as_ref() != label {
+            format!("Profile for {title}").into()
+        } else {
+            title.clone()
+        };
         let row = div()
             .id(label)
             .h(px(30.))
@@ -991,17 +1007,19 @@ impl SettingsNav {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(icon(
-                        glyph,
-                        16.,
-                        if selected { t.icon_primary } else { t.text },
-                    ))
-                    .child(text(nav_label(label), 14., 21., 400., t.text)),
-            );
+                    .child(leading)
+                    .child(
+                        text(title, 14., 21., 400., t.text)
+                            .when(is_profile, |d| d.min_w_0().truncate()),
+                    ),
+            )
+            .when(is_profile, |d| {
+                d.child(icon("arrow-up-right", 16., t.text_secondary).opacity(0.5))
+            });
         let control = div()
             .id((gpui::ElementId::from("settings-nav-item"), label))
             .role(gpui::Role::Button)
-            .aria_label(nav_label(label))
+            .aria_label(aria)
             .relative()
             .flex()
             .flex_col()
@@ -1016,6 +1034,10 @@ impl SettingsNav {
     }
 
     fn open(&mut self, label: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        if label == "Profile" {
+            window.dispatch_action(Box::new(super::profile::OpenProfile), cx);
+            return;
+        }
         if self.page.read(cx).subtree.is_some() {
             window.dispatch_action(
                 Box::new(subtrees::OpenSection {
@@ -1098,9 +1120,12 @@ impl Render for SettingsNav {
             || matches!(&integrations.servers, computer_use::Load::Ready(servers)
                 if !file_type_handlers::viewers(servers).is_empty());
         let teams_visible = teams::available(cx) || section == "Teams";
-        let agreements_visible = section == "Agreements"
-            || matches!(&cx.try_global::<account::State>().map(|s| &s.profile),
-                Some(computer_use::Load::Ready(p)) if p.agreements());
+        let profile = match cx.try_global::<account::State>().map(|s| &s.profile) {
+            Some(computer_use::Load::Ready(profile)) => Some(profile),
+            _ => None,
+        };
+        let agreements_visible =
+            section == "Agreements" || profile.is_some_and(account::Profile::agreements);
         let visible = |label: &str| match label {
             "Import" => import_visible,
             "Cloud computer" => false,
@@ -1119,13 +1144,36 @@ impl Render for SettingsNav {
             _ => true,
         };
         let mut sections = Vec::new();
+        let name = profile
+            .map(|p| p.name.trim())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Profile");
+        if "profile".contains(&needle) || name.to_lowercase().contains(&needle) {
+            let avatar = div().flex_none().size(px(20.)).relative().child(deco(
+                &self.list,
+                10.,
+                Round,
+                gpui::rgb(0x8b8f98).into(),
+                None,
+            ));
+            let row = self.item("Profile", name.to_owned().into(), avatar, &t, window, cx);
+            sections.push(sidebar_section("Profile", row, cx));
+        }
         for (heading, items) in NAV {
             let rows: Vec<_> = items
                 .iter()
                 .filter(|(label, _)| {
                     nav_label(label).to_lowercase().contains(&needle) && visible(label)
                 })
-                .map(|&(label, glyph)| self.item(label, glyph, label == section, &t, window, cx))
+                .map(|&(label, glyph)| {
+                    let color = if label == section {
+                        t.icon_primary
+                    } else {
+                        t.text
+                    };
+                    let leading = icon(glyph, 16., color);
+                    self.item(label, nav_label(label).into(), leading, &t, window, cx)
+                })
                 .collect();
             if rows.is_empty() {
                 continue;
@@ -2646,6 +2694,7 @@ mod tests {
         app.update(|cx| {
             cx.set_global(theme::Theme::dark());
             theme::load_fonts(cx);
+            super::fixture_profile(cx);
         });
         let window = app
             .open_window(size(px(1440.), px(900.)), |_, cx| {
@@ -2670,9 +2719,20 @@ mod tests {
             .expect("settings-nav-General bounds");
         assert_eq!(f32::from(search.origin.y), ref_search[1], "search y");
         assert_eq!(f32::from(search.size.height), ref_search[3], "search h");
-        let expected_general_y = ref_general[1] - (ref_account[1] - ref_profile[1]);
-        assert_eq!(f32::from(general.origin.y), expected_general_y, "general y");
+        assert_eq!(f32::from(general.origin.y), ref_general[1], "general y");
         assert_eq!(f32::from(general.size.height), ref_general[3], "general h");
+        for (label, expected) in [("Profile", ref_profile), ("Account", ref_account)] {
+            let bounds = app
+                .debug_bounds(window.into(), &format!("settings-nav-{label}"))
+                .unwrap()
+                .expect("sidebar row bounds");
+            let [x, y, w, h] = expected.map(px);
+            assert_eq!(
+                bounds,
+                gpui::Bounds::new(gpui::point(x, y), size(w, h)),
+                "{label} bounds"
+            );
+        }
         for t in [theme::Theme::dark(), theme::Theme::light()] {
             let deco = super::SettingsNav::search_decoration(&t);
             assert!(deco.fill.is_none());
