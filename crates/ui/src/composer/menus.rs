@@ -510,6 +510,7 @@ impl Composer {
                                 .child(
                                     div()
                                         .id("effort-thumb-ring")
+                                        .debug_selector(|| "effort-thumb".into())
                                         .absolute()
                                         .left(px(3.))
                                         .top(px(3.))

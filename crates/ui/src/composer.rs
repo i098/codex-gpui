@@ -4889,6 +4889,36 @@ mod tests {
         }
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn focused_effort_thumb_and_show_tabs_match_composer_reference() {
+        for (theme, ring, tabs) in [
+            (Theme::light(), [0, 0, 0], [26, 28, 31]),
+            (Theme::dark(), [255, 255, 255], [255, 255, 255]),
+        ] {
+            let (mut app, window, composer) = open_home_composer_window(1440., 900.);
+            app.update(|cx| {
+                cx.set_global(theme);
+                cx.set_global(crate::screens::home::FinishedAnimation(window));
+            });
+            app.update_window(window, |_, window, cx| {
+                composer.update(cx, |c, cx| c.open_model_picker(window, cx));
+                window.draw(cx).clear(cx);
+            })
+            .unwrap();
+            let thumb = app.debug_bounds(window, "effort-thumb").unwrap().unwrap();
+            let image = app.capture_screenshot(window).unwrap();
+            let x = (f32::from(thumb.center().x) * 2.) as u32;
+            let y = (f32::from(thumb.top()) * 2.) as u32 - 2;
+            assert_eq!(image.get_pixel(x, y).0[..3], ring, "effort outline");
+            assert_eq!(
+                image.get_pixel(2838, 46).0[..3],
+                tabs,
+                "Show tabs inner stroke"
+            );
+        }
+    }
+
     #[test]
     fn slider_ring_hidden_on_mouse_click_and_shown_on_keyboard() {
         let (mut app, window, composer) = open_home_composer_window(1440., 900.);
