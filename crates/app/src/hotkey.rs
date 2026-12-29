@@ -1080,6 +1080,7 @@ pub(crate) fn command(
         event,
         CommandMenuEvent::Search(_)
             | CommandMenuEvent::RetryCloudSearch(_)
+            | CommandMenuEvent::RetrySpaceSearch(_)
             | CommandMenuEvent::SearchFiles(_)
     ) {
         return false;
