@@ -2069,6 +2069,7 @@ impl SpacePage {
             } else {
                 div()
                     .id("library-tabs")
+                    .debug_selector(|| "library-tabs".into())
                     .flex()
                     .gap(px(4.))
                     .role(gpui::Role::TabList)
@@ -2121,6 +2122,7 @@ impl SpacePage {
             .collect();
         div()
             .id("library-filter-menu")
+            .debug_selector(|| "library-filter-menu".into())
             .occlude()
             .role(gpui::Role::Menu)
             .aria_label("Filters")
@@ -2245,6 +2247,7 @@ impl SpacePage {
             let count = library.selected.len();
             let bar = div()
                 .id("library-selection-bar")
+                .debug_selector(|| "library-selection-bar".into())
                 .h(px(36.))
                 .mb(px(8.))
                 .px(px(10.))
@@ -2371,6 +2374,7 @@ impl SpacePage {
         div().flex().flex_col().children(selection_bar).child(
             div()
                 .id("library-list")
+                .debug_selector(|| "library-list".into())
                 .flex()
                 .flex_col()
                 .gap(px(2.))
@@ -2753,6 +2757,7 @@ impl SpacePage {
         }
         let menu = div()
             .id("library-actions-menu")
+            .debug_selector(|| "library-actions-menu".into())
             .occlude()
             .role(gpui::Role::Menu)
             .aria_label("Library item actions")
@@ -3001,6 +3006,7 @@ impl SpacePage {
         let close_item = item.clone();
         let card = div()
             .id("library-share-panel")
+            .debug_selector(|| "library-share-panel".into())
             .role(gpui::Role::Dialog)
             .aria_label(format!("Share {}", item.name))
             .w_full()
@@ -3039,6 +3045,7 @@ impl SpacePage {
                             px(2.),
                             cx,
                         )
+                        .debug_selector(|| "library-share-close".into())
                         .on_click(cx.listener(move |page, _, _, cx| {
                             let _ = &close_item;
                             page.close_sharing(cx);
@@ -3260,6 +3267,7 @@ impl SpacePage {
                             let folder = folder.clone();
                             let id =
                                 SharedString::from(format!("library-move-folder-{}", folder.id));
+                            let selector = id.to_string();
                             let focus = focus::handle(id.clone(), 0, window, cx);
                             focus::ring(
                                 div()
@@ -3280,6 +3288,7 @@ impl SpacePage {
                                 px(2.),
                                 cx,
                             )
+                            .debug_selector(move || selector)
                             .on_click(cx.listener(move |page, _, _, cx| {
                                 page.enter_move_folder(&folder, cx);
                             }))
@@ -3401,6 +3410,7 @@ impl SpacePage {
         };
         let card = div()
             .id("library-dialog")
+            .debug_selector(|| "library-dialog".into())
             .role(gpui::Role::Dialog)
             .aria_label("Library dialog")
             .capture_key_down(cx.listener(|page, event: &KeyDownEvent, _, cx| {
