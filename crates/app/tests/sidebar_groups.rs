@@ -338,6 +338,7 @@ fn a_started_turn_lists_its_chat_first_and_a_stale_list_keeps_it_there() -> Resu
 #[cfg(target_os = "macos")]
 fn unread_dots_have_the_reference_place_and_colour() -> Result<()> {
     const ROUNDING: u8 = 1;
+    const BELL_TO_DOT: [u32; 2] = [4, 5];
     for theme in ["dark", "light"] {
         let mut fx = Fx::open(theme, (1280., 832.), script(None, |_| {})?)?;
         fx.wait("three chats", |fx| ids(fx).len() == 3)?;
@@ -351,11 +352,22 @@ fn unread_dots_have_the_reference_place_and_colour() -> Result<()> {
         let original = image::open(original)?.into_rgba8();
         ensure!(native.dimensions() == original.dimensions());
         let scale = original.width() / 1280;
-        let dots = spec_nodes(&format!("terminal/{theme}@1280x832"), "bg-accent")?;
+        let centres = |class: &str| -> Result<Vec<[u32; 2]>> {
+            let nodes = spec_nodes(&format!("terminal/{theme}@1280x832"), class)?;
+            let centre = |node: &serde_json::Value| -> Result<[u32; 2]> {
+                let [x, y, width, height]: [u32; 4] = serde_json::from_value(node["rect"].clone())?;
+                Ok([x + width / 2, y + height / 2])
+            };
+            nodes.iter().map(centre).collect()
+        };
+        let mut dots = centres("bg-accent")?;
         ensure!(dots.len() == 3, "{} reference dots", dots.len());
-        for dot in dots {
-            let [x, y, width, height]: [u32; 4] = serde_json::from_value(dot["rect"].clone())?;
-            let (x, y) = ((x + width / 2) * scale, (y + height / 2) * scale);
+        for [x, y] in centres("[--accent-icon:var(--color-accent)]")? {
+            dots.push([x + BELL_TO_DOT[0], y - BELL_TO_DOT[1]]);
+        }
+        ensure!(dots.len() == 4, "no reference bell dot");
+        for [x, y] in dots {
+            let (x, y) = (x * scale, y * scale);
             let (native, original) = (native.get_pixel(x, y).0, original.get_pixel(x, y).0);
             ensure!(
                 std::iter::zip(native, original).all(|(a, b)| a.abs_diff(b) <= ROUNDING),

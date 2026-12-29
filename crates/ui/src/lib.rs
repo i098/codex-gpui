@@ -16,7 +16,7 @@ use gpui::{
 use std::cell::RefCell;
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
-use theme::{ActiveTheme as _, Theme};
+use theme::{ActiveTheme as _, Appearance, Theme};
 use tooltip::{Side, tooltip};
 
 pub mod browser;
@@ -1093,7 +1093,7 @@ fn wordmark_style(name: &str, width: f32, t: &Theme) -> (f32, f32, Hsla) {
 }
 
 /// Top of the Home sidebar: `Codex ⌄` mode switch, activity bell and search, then the
-/// `New chat` and `Your dot` rows. With `unread` chats the bell carries the blue dot.
+/// `New chat` and `Your dot` rows. With `unread` chats the bell carries the unread dot.
 pub fn home_sidebar_header(
     unread: bool,
     activity: bool,
@@ -1240,7 +1240,11 @@ pub fn home_sidebar_header(
                             })
                             .child(motion::ButtonVisual {
                                 glyph: icon::icon(
-                                    if unread { "bell-unread" } else { "bell" },
+                                    match (unread, t.appearance) {
+                                        (false, _) => "bell",
+                                        (true, Appearance::Dark) => "bell-unread-dark",
+                                        (true, Appearance::Light) => "bell-unread-light",
+                                    },
                                     16.,
                                     if activity {
                                         t.info_solid
