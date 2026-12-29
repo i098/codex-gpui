@@ -66,7 +66,7 @@ COLORS = [
     ("warning_surface", "var(--color-background-warning-surface)", "Warning callout fill."),
     # Text
     ("text", "var(--color-text)", "Primary text."),
-    ("text_default_nav", "color-mix(in oklab, var(--color-text) 85%, transparent)", "Sidebar nav rows and header title."),
+    ("text_default_nav", "color-mix(in oklab, var(--color-text) 80%, transparent)", "Sidebar nav rows and header title."),
     ("text_secondary", "var(--color-token-text-secondary)", ""),
     ("text_description", "var(--lightningcss-light,#5d5d5d)var(--lightningcss-dark,var(--color-text-secondary))", "Suggestion card description (`_description_or5n7`)."),
     ("text_tertiary", "var(--color-text-tertiary)", "Muted labels, placeholders."),
@@ -235,7 +235,28 @@ FLOAT_OVERRIDES = {
     ("dark", "text_alpha_5"): "white_mix_fill(0.05)",
     ("dark", "text_alpha_10"): "white_mix_fill(0.1)",
     ("dark", "text_alpha_60"): "white_mix(0.6)",
-    ("dark", "text_default_nav"): "white_mix(0.85)",
+    ("dark", "text_default_nav"): "white_mix(0.8)",
+    ("dark", "text_secondary"): """
+            #[cfg(target_os = "macos")]
+            text_secondary: white_mix(0.65),
+            #[cfg(not(target_os = "macos"))]
+            text_secondary: rgba(0xffffffa6).into(),""",
+    ("dark", "text_description"): """
+            #[cfg(target_os = "macos")]
+            text_description: white_mix(0.65),
+            #[cfg(not(target_os = "macos"))]
+            text_description: rgba(0xffffffa6).into(),""",
+    ("dark", "text_tertiary"): """
+            #[cfg(target_os = "macos")]
+            text_tertiary: white_mix(0.498039),
+            #[cfg(not(target_os = "macos"))]
+            text_tertiary: rgba(0xffffff7f).into(),""",
+    ("dark", "text_disabled"): """
+            #[cfg(target_os = "macos")]
+            text_disabled: white_mix(0.498039),
+            #[cfg(not(target_os = "macos"))]
+            text_disabled: rgba(0xffffff7f).into(),""",
+    ("light", "text_default_nav"): "rgba(0x1a1c1fcc).into()",
     ("dark", "switch_track"): "white_mix(0.1)",
     # Darker than the original on purpose (captain 2026-11-10): a darker neutral window and a
     # more see-through sidebar over the macOS vibrancy. Light keeps the original values.
