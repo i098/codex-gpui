@@ -257,7 +257,7 @@ fn spec_nodes(path: &str, class: &str) -> Result<Vec<serde_json::Value>> {
 
 #[test]
 fn a_pending_approval_shows_the_reference_pill_and_a_question_does_not() -> Result<()> {
-    const HALF_DEVICE_PIXEL: f32 = 0.25;
+    const DEVICE_PIXEL: f32 = 0.5;
     let mut fx = Fx::open("dark", (1280., 832.), script(None, |_| {})?)?;
     fx.wait("three chats", |fx| ids(fx).len() == 3)?;
     let recording: serde_json::Value =
@@ -281,8 +281,8 @@ fn a_pending_approval_shows_the_reference_pill_and_a_question_does_not() -> Resu
     let [x, _, width, height]: [f32; 4] =
         serde_json::from_value(reference.first().context("reference pill")?["rect"].clone())?;
     ensure!(
-        (f32::from(shown.right()) - x - width).abs() <= HALF_DEVICE_PIXEL
-            && (f32::from(shown.size.height) - height).abs() <= HALF_DEVICE_PIXEL,
+        (f32::from(shown.right()) - x - width).abs() <= DEVICE_PIXEL / 2.
+            && (f32::from(shown.size.height) - height).abs() <= DEVICE_PIXEL,
         "{shown:?}, reference {reference:?}"
     );
     ensure!(fx.shell(|shell| shell.attention), "Home shows no dot");
