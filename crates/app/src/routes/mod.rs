@@ -293,7 +293,9 @@ impl Root {
             self.load_suggestions(cx);
         }
         if let Some(page) = &self.page {
+            let rail_fades = self.shell.read(cx).rail_fades.clone();
             page.update(cx, |shell, cx| {
+                shell.rail_fades = rail_fades;
                 shell.can_go_back = can_back;
                 shell.can_go_forward = can_forward;
                 shell.unread_destinations = self.unread_destinations.clone();

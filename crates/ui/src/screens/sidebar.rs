@@ -1981,6 +1981,7 @@ fn thread_row(
                     hover: t.ghost_hover,
                     foreground: t.text.opacity(0.85),
                     selected: false,
+                    state: None,
                 }),
             if id == "pin-chat" {
                 handles[1]

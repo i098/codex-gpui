@@ -389,6 +389,9 @@ const PRIVACY_CENTER_URL: &str = "https://chatgpt.com/privacy-center";
 
 pub struct Shell {
     pub sidebar_open: bool,
+    pub rail_fades: std::rc::Rc<
+        RefCell<std::collections::HashMap<&'static str, gpui::Entity<motion::ButtonFade>>>,
+    >,
     /// Below the sidebar breakpoint the panel floats over the main surface instead of docking.
     pub overlay: bool,
     /// The toggle's spring: its start and the progress it left from
@@ -518,6 +521,7 @@ impl Shell {
     pub fn new(sidebar: AnyView, main: AnyView) -> Self {
         Self {
             sidebar_open: true,
+            rail_fades: std::rc::Rc::default(),
             overlay: false,
             sidebar_motion: None,
             sidebar_width: Theme::SIDEBAR_WIDTH,
@@ -919,6 +923,7 @@ pub fn icon_button(
             hover: t.ghost_hover,
             foreground: t.text.opacity(0.85),
             selected: false,
+            state: None,
         })
 }
 
@@ -1237,6 +1242,7 @@ pub fn home_sidebar_header(
                                     t.text.opacity(0.85)
                                 },
                                 selected: activity,
+                                state: None,
                             })
                             .tab_index(0)
                             .role(gpui::Role::Button)
@@ -1388,6 +1394,17 @@ impl Shell {
                         hover: hover_bg,
                         foreground: hover_fg,
                         selected: on,
+                        state: Some(
+                            self.rail_fades
+                                .borrow_mut()
+                                .entry(name)
+                                .or_insert_with(|| {
+                                    cx.new(|cx| {
+                                        motion::ButtonFade::new(cx.background_executor().now())
+                                    })
+                                })
+                                .clone(),
+                        ),
                     }),
                 &focus,
                 RADIUS_RAIL,
@@ -1583,6 +1600,7 @@ impl Shell {
                     hover: hover_bg,
                     foreground: hover_fg,
                     selected: false,
+                    state: None,
                 }),
             )
     }
