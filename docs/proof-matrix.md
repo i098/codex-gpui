@@ -113,7 +113,7 @@ The command does not modify the handed-off target, tracked references, or normal
 
 ```sh
 CARGO_TARGET_DIR=<handed-off-Linux-target> \
-  cargo test -p app --test proof_matrix regions_keep_diagonal_text_and_geometry_counts
+  cargo test -p app --test app_tests -- proof_matrix::regions_keep_diagonal_text_and_geometry_counts
 ```
 
 This test checks difference-region bounds and text/geometry counts.

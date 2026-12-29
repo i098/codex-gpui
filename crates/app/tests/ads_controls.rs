@@ -1,7 +1,6 @@
 //! Settings ▸ Ads controls through the real `Root` against a stateful fake of the ChatGPT
 //! backend: the paged ads history, personalized ads, and delete all ads data.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, Request};

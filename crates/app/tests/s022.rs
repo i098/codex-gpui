@@ -3,7 +3,7 @@
 //! copy, cut and paste (CP-018) and the editor's right-click menu (SH-126), replayed from
 //! refs/interactions/s022.json on the port.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use bridge::Event;

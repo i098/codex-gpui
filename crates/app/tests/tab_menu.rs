@@ -2,7 +2,7 @@
 //! panel to the left pane and back, as the original's `tab-context-menu` does. The menu's
 //! `Close other tabs` and `Close tabs to the right` close through `close_side`, so `⌘⇧T`
 //! brings the tabs back.
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::SidePanel;

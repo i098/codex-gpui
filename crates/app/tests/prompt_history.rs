@@ -1,6 +1,6 @@
 //! Up in an empty composer recalls the last sent prompt, as the original's `prompt-history`.
 
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use common::{Fx, script};

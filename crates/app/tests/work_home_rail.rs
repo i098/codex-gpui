@@ -1,6 +1,6 @@
 //! The Work home rail's `Files`, `Plugins` and run-location controls through the real `Root`:
 //! the Library reads and download use the original's requests, plugin picks become chips.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use app::Route;

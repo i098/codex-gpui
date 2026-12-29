@@ -2,7 +2,7 @@
 //! allow, with the original's `Disabled by requirements.toml` tooltip, and leaves only
 //! `Managed` (tooltip `Managed by enterprise policy`) when no preset is allowed.
 
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use common::{Fx, exchange, script};

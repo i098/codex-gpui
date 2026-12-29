@@ -1,6 +1,6 @@
 #![cfg(not(target_os = "macos"))]
 
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::{

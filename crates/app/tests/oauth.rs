@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use anyhow::{Result, bail, ensure};
 use app::host::{Host, Identity, Request};

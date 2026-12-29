@@ -1,7 +1,7 @@
 //! CP-039/CP-040: the Add trigger shares the mention list without inserting `@`.
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::Fx;

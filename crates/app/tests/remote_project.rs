@@ -1,6 +1,6 @@
 //! `File > New Project...` on a connected SSH host through the real `Root`: the remote folder
 //! picker lists the host's folders over `fs/readDirectory`, and `Choose` adds the folder.
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use bridge::Bridge;

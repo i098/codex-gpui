@@ -11,7 +11,7 @@
 //! Needs the Metal headless renderer: macOS only.
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::{Root, State, ThemeSetting};

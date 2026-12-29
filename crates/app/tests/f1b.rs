@@ -1,7 +1,7 @@
 //! Replays F1b on the real Root through the shared app-server capture helper.
 //! Release outside cancels the row click before the Tab sequence.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{Fx, ROOT, script};

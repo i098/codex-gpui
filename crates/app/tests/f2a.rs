@@ -5,7 +5,7 @@ use common::Fx;
 use serde_json::Value;
 use ui::composer::Permission;
 
-mod common;
+use crate::common;
 
 #[test]
 fn proxy() {

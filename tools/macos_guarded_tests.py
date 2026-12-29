@@ -135,12 +135,18 @@ def exclusion_records(skip, excluded, test_entries=None, flow_entries=None):
     return records
 
 
-def parse_results(output):
+def parse_results(output, target=None):
+    prefix = f"{target}::" if target and target != "flows" else ""
     statuses = {}
     for line in output.splitlines():
         match = re.match(r"^test (\S+) \.\.\. (ok|FAILED|ignored|panicked)", line)
         if match:
-            statuses[match.group(1)] = match.group(2)
+            name = match.group(1)
+            if prefix:
+                if not name.startswith(prefix):
+                    continue
+                name = name[len(prefix):]
+            statuses[name] = match.group(2)
     return statuses
 
 
@@ -172,7 +178,7 @@ def status_errors(target, statuses, expected, skipped):
 
 
 def verify_target(target, output, expected, skipped):
-    statuses = parse_results(output)
+    statuses = parse_results(output, target)
     errors, wanted = status_errors(target, statuses, expected, skipped)
     counts = passed_count(output)
     if counts is None:
@@ -242,11 +248,14 @@ class DiskMonitor:
 
 
 def run_target(root, target, skip, flows_exclude, timeout, log_dir):
-    command = ["cargo", "test", "--locked", "-p", "app", "--test", target, "--", "--test-threads=1"]
+    if target == "flows":
+        command = ["cargo", "test", "--locked", "-p", "app", "--test", "flows", "--", "--test-threads=1"]
+    else:
+        command = ["cargo", "test", "--locked", "-p", "app", "--test", "app_tests", "--", f"{target}::", "--test-threads=1"]
     for key in skip:
         target_name, _, test_name = key.partition("::")
         if target_name == target and test_name:
-            command.extend(["--skip", test_name])
+            command.extend(["--skip", f"{target}::{test_name}" if target != "flows" else test_name])
     env = os.environ.copy()
     if target == "flows":
         env["FLOWS_EXCLUDE"] = flows_exclude
@@ -280,6 +289,8 @@ def run_target(root, target, skip, flows_exclude, timeout, log_dir):
 
 
 def cleanup_target(root, target):
+    if target != "flows":
+        return
     target_dir = Path(os.environ.get("CARGO_TARGET_DIR", root / "target"))
     for artifact in (target_dir / "debug" / "deps").glob(f"{target}-*"):
         artifact.unlink(missing_ok=True)
@@ -294,9 +305,9 @@ def run_single_test(root, target, name, timeout, log_dir):
         "-p",
         "app",
         "--test",
-        target,
+        "app_tests",
         "--",
-        name,
+        f"{target}::{name}",
         "--exact",
         "--test-threads=1",
     ]
@@ -370,7 +381,7 @@ def run_suite(root, skip=None, flows_exclude=None, timeout=900, log_dir=None):
             if not wants:
                 errors.append(f"{target}: no listed macOS tests")
             if returncode != 0 and not timed_out:
-                statuses = parse_results(output)
+                statuses = parse_results(output, target)
                 skipped_names = {
                     key.partition("::")[2] for key in skipped if key.startswith(target + "::")
                 }
@@ -385,7 +396,7 @@ def run_suite(root, skip=None, flows_exclude=None, timeout=900, log_dir=None):
                         if rerun_timeout:
                             statuses[name] = "timed out"
                             continue
-                        rerun_status = parse_results(rerun_output).get(name)
+                        rerun_status = parse_results(rerun_output, target).get(name)
                         if rerun_status == "ok" and passed_count(rerun_output) is None:
                             statuses[name] = "no cargo test result summary"
                         elif rerun_status is not None:

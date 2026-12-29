@@ -2,7 +2,7 @@
 //! step shows the pairing code, a failed pairing start keeps the step with its error, and a
 //! claimed code opens the connected step and records the setup.
 
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use common::*;

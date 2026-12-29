@@ -1,6 +1,6 @@
 //! Rail `Space` opens `/space` and lists the account's Spaces from `GET /spaces/v2`.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context, Result, bail, ensure};
 use app::Route;

@@ -3,7 +3,7 @@
 //! (`electronBridge.showContextMenu`) that the recorder answered with `nativeMenuPick`; the
 //! port draws the menu, so the pick is a click on its `Rename` row.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::Route;

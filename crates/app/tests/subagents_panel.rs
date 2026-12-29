@@ -2,7 +2,7 @@
 //! and the `Subagents` row opens the `Subagents` side panel tab, as the original's
 //! `local-conversation-subagents-panel-tab`. The items follow the original bundle's schema;
 //! no recording has them.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::SidePanel;

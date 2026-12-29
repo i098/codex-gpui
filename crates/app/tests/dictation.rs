@@ -1,6 +1,6 @@
 #![cfg(feature = "test-support")]
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{CloudHost, Credentials, Host, LocalHost};

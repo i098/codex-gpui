@@ -1,6 +1,6 @@
 //! Replays the original composer's Escape, permission, and Tab interactions.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use common::{Fx, exchange, proxy_child, recorded_thread, script};

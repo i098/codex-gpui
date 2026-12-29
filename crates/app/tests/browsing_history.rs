@@ -1,7 +1,6 @@
 //! Settings ▸ Browser ▸ Browsing history through the real `Root`: open from the Browser page,
 //! search, the Agent filter, remove one visit, remove a selection and clear all.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::Fx;

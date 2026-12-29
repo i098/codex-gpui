@@ -2,7 +2,7 @@
 //! switching chats stores the text, chips and attachments of the one left and puts back the
 //! draft of the one opened; `state.json` keeps the text for a restart.
 
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use common::{EXPLAIN, Fx, SUBTRACT, script};

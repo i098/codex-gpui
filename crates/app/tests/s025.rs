@@ -1,8 +1,7 @@
 //! HC-053: native command-query editing, recorded on the background Mac renderer.
 #![cfg(target_os = "macos")]
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use gpui::{ClipboardItem, EntityInputHandler as _, Focusable as _};

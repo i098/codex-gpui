@@ -1,5 +1,5 @@
 #[cfg(target_os = "macos")]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host as _, LocalHost, Request, json_body};

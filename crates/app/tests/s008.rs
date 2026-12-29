@@ -1,5 +1,5 @@
 //! TH-067, TH-068, TH-072: replay the original code block, copy, and URL interactions.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::*;

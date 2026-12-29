@@ -73,13 +73,13 @@ def pin_assets(webview):
 def build(env, output):
     with (output / "build.log").open("w") as log:
         result = run(["cargo", "test", "--locked", "--offline", "-p", "app", "--test",
-                      "proof_matrix", "--no-run", "--message-format=json"],
+                      "app_tests", "--no-run", "--message-format=json"],
                      cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=log, timeout=900)
     for line in result.stdout.splitlines():
         message = json.loads(line)
-        if message.get("executable") and message.get("target", {}).get("name") == "proof_matrix":
+        if message.get("executable") and message.get("target", {}).get("name") == "app_tests":
             return message["executable"]
-    raise RuntimeError("Cargo returned no proof_matrix executable")
+    raise RuntimeError("Cargo returned no app_tests executable")
 
 
 def capture_original(args, env, output):
@@ -153,7 +153,7 @@ def worker(args):
                CGX_PROOF_THEME=args.theme, CGX_PROOF_WIDTH=str(args.width),
                CGX_PROOF_HEIGHT=str(args.height), CGX_PROOF_OUT=str(output))
     with (output / "native.log").open("w") as native_log:
-        result = subprocess.run([binary, "--ignored", "--exact", "capture_cell", "--nocapture"],
+        result = subprocess.run([binary, "--ignored", "--exact", "proof_matrix::capture_cell", "--nocapture"],
                                 cwd=ROOT, env=env, stdout=native_log,
                                 stderr=subprocess.STDOUT, timeout=180)
     return result.returncode

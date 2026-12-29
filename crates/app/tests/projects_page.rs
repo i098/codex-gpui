@@ -1,8 +1,7 @@
 //! Explore ▸ `Projects` (`/projects`, issue #1090) through the real `Root`: the page lists the
 //! app-server's `project/list` newest first, `Edit project` ▸ `Save` sends `project/update`
 //! and stays on the page, and `Start new chat in project` opens Home in that project.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::Route;

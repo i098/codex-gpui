@@ -2,7 +2,7 @@
 //! Pin click remains deferred under firstmate instruction 001.
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use app::Route;

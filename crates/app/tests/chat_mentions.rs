@@ -4,7 +4,7 @@
 //! `## Referenced chats with Codex:` before `## My request:`.
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{Fx, GREETING, SUBTRACT, exchange, recorded_thread, script};

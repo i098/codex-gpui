@@ -1,8 +1,7 @@
 //! Settings ▸ Agreements and the Account page's medical credentials through the real `Root`
 //! against a stateful fake of the ChatGPT backend: agree to the BAA of a HIPAA `quorum`
 //! workspace, then fill in and save the CME profile.
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use app::host::{Host, Identity, Request};

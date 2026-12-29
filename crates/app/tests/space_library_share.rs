@@ -1,7 +1,7 @@
 //! A `https://chatgpt.com/library/share/*` link opened in the app reaches the invitation card;
 //! Accept opens the shared folder and Decline returns to the Library.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use app::host::{Host, Request};

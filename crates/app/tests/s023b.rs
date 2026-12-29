@@ -1,7 +1,7 @@
 //! Queue submission and row actions through the real Root, bridge, and native input.
 //! The S023b recording supplies the original running-turn and queue protocol contract.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result};
 use bridge::{Event, types::TurnStatus};
@@ -15,8 +15,7 @@ use std::{
     sync::Arc,
 };
 
-#[test]
-fn proxy() {
+pub(crate) fn maybe_run_queue_proxy() {
     if let (Ok(path), Ok(log)) = (
         std::env::var("CGX_PROXY_SCRIPT"),
         std::env::var("CGX_PROXY_LOG"),
@@ -29,6 +28,11 @@ fn proxy() {
             std::process::exit(0);
         }
     }
+}
+
+#[test]
+fn proxy() {
+    maybe_run_queue_proxy();
     proxy_child();
 }
 

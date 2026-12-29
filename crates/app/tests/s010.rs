@@ -1,5 +1,5 @@
 //! S010: the selected transcript menu, using the original native rows and S011 selection.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::*;

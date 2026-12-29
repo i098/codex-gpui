@@ -1,7 +1,6 @@
 #![cfg(target_os = "macos")]
 
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::Fx;
@@ -270,7 +269,10 @@ fn project_menu_opens_and_dismisses_without_creating_a_project() -> Result<()> {
     let status = std::process::Command::new(std::env::current_exe()?)
         .args([
             "--exact",
-            "project_menu_opens_and_dismisses_without_creating_a_project",
+            &common::exact_test_name(
+                module_path!(),
+                "project_menu_opens_and_dismisses_without_creating_a_project",
+            ),
             "--nocapture",
         ])
         .env("CGX_WORKSPACE_MENU_CHILD", "1")

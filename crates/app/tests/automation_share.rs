@@ -21,8 +21,7 @@ fn link_is_the_originals_scheduled_url_with_the_id_encoded() -> Result<()> {
 }
 
 #[cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 /// The headless platform keeps its clipboard in memory: the user's pasteboard is untouched.
 #[cfg(target_os = "macos")]

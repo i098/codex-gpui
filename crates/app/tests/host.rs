@@ -737,8 +737,7 @@ fn cloud_errors_retry_once_after_401_and_never_expose_the_token() -> Result<()> 
 }
 
 #[cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 #[cfg(target_os = "macos")]
 #[test]

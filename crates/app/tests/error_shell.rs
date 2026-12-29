@@ -2,7 +2,7 @@
 //! Error shell (SH-145, SH-147): the crash page when a spawned app-server dies or cannot
 //! start, and the startup loader until the first answers arrive.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::Fx;

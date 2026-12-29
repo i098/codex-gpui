@@ -1,6 +1,6 @@
 //! PANEL-18: a file link to an image or PDF opens the Files tab on a preview of it, as the
 //! original's image and PDF preview panels do, instead of the text viewer's lines.
-mod common;
+use crate::common;
 
 use anyhow::{Result, ensure};
 use common::*;

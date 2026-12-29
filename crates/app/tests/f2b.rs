@@ -5,7 +5,7 @@ use common::Fx;
 use serde_json::Value;
 use std::time::Duration;
 
-mod common;
+use crate::common;
 
 #[test]
 fn proxy() {

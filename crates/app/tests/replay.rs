@@ -4,7 +4,7 @@
 //! `REPLAY=<stem>` selects one exact recording; unset or empty checks every recording.
 //! Unknown contracts and failed adapters fail the combined result.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use app::Route;

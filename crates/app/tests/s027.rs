@@ -1,5 +1,5 @@
 #![cfg(unix)] // shell-script fixtures and Unix permission bits
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::Fx;

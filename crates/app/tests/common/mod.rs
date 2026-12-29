@@ -1215,6 +1215,13 @@ fn block_on<T>(f: impl Future<Output = T>) -> T {
 /// [`Fx::open`], and appends each client message (but for the barrier) to the log file.
 // ponytail: stands in for a request log in `Bridge` itself (another crate); replace with
 // `Bridge::sent()` when one exists and delete this proxy.
+pub fn exact_test_name(module_path: &str, name: &str) -> String {
+    match module_path.split_once("::") {
+        Some((_, module)) => format!("{module}::{name}"),
+        None => name.to_owned(),
+    }
+}
+
 pub fn proxy_child() {
     #[cfg(target_os = "macos")]
     install_panic_hook();

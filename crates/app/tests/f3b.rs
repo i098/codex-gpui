@@ -3,7 +3,7 @@
 //! Close confirmation returns a native-host response; it sends no app-server request.
 //! The port keeps the close preference in its persisted window state.
 #![cfg(target_os = "macos")]
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::*;

@@ -29,8 +29,7 @@ fn recording_holds_the_dialog_facts() -> Result<()> {
 }
 
 #[cfg(target_os = "macos")]
-#[path = "common/mod.rs"]
-mod common;
+use crate::common;
 
 /// The app-server of [`common::Fx::captured`].
 #[cfg(target_os = "macos")]

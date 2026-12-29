@@ -1,6 +1,6 @@
 //! Constructed protocol fixtures, not recorded original Cloud account data.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use app::host::{Host, Identity, LocalHost, Request};

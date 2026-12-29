@@ -6,7 +6,7 @@
 //! with `CGX_RIG_OUT` (screenshot folder), `CGX_RIG_CMDS` (command file) and `CGX_RIG_USER`
 //! (ChatGPT user id). Commands come one per line: `newtab`, `live`, `click x y`, `keys k`,
 //! `type text`, `wait ms`, `refresh`, `shot name`, `state`, `quit`.
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, bail};
 use app::host::{Host, Request};

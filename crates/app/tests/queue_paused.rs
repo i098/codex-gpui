@@ -3,7 +3,7 @@
 //! and `pausedQueueSubmit` dialog do. The app-server holds the queue after `turn/interrupt`
 //! until `thread/queue/start` or a new turn (checked against codex-cli 0.158.0).
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use bridge::types::{QueuedSubmission, TurnStatus};

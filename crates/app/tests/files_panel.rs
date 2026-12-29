@@ -3,7 +3,7 @@
 //! menu, each at 0 px outside the text boxes. Metal and the Mac's fonts: macOS only.
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::*;

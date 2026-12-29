@@ -48,7 +48,7 @@ The S034 replay checks the menu-bar switch, its saved values, and Back navigatio
 The local `get-global-state` host request reads a named value from `.codex-global-state.json` without changing the profile.
 Missing files and keys return `{"value": null}`; malformed files and invalid requests return errors.
 Thread replies retain the optional rollout `path` for archived-chat search.
-Run `cargo test -p app --test host global_state` for the filesystem and request checks.
+Run `cargo test -p app --test app_tests -- host::global_state` for the filesystem and request checks.
 
 `Confirmation::settings_dialog` selects the settings dialog style without changing confirmation or focus behavior.
 
@@ -56,13 +56,13 @@ Settings > Archived chats lists local archives and account-authorized cloud task
 Search, project filters, and sorting keep the archive on one page.
 Unarchive offers View; local deletion asks for confirmation.
 Delete all uses the current local archived inventory, regardless of the active search or type filter.
-Run `cargo test -p app --test archived_chats -- --test-threads=1` for restore, View, Retry, and individual, project, and bulk deletion.
+Run `cargo test -p app --test app_tests -- archived_chats:: --test-threads=1` for restore, View, Retry, and individual, project, and bulk deletion.
 
 Settings > Git stores branch, merge, push, draft, and pull request instruction preferences in `host-settings.json`.
 Review delivery uses the existing app-server config store.
 Branch prefix saves on blur or Enter; multiline instructions save after three idle seconds or when the page closes.
 Save and Command-S also write pending instructions.
-The native `cargo test -p app --test git_settings -- --test-threads=1` replay checks autosave, write recovery, shutdown flush, and confirmed worktree preferences.
+The native `cargo test -p app --test app_tests -- git_settings:: --test-threads=1` replay checks autosave, write recovery, shutdown flush, and confirmed worktree preferences.
 PR watch preference changes update active PR heartbeat instructions; paused automations remain unchanged.
 Worktree starts show creating and attaching notices, then a thread status after creation.
 Setup failures show a separate error notice.
@@ -78,13 +78,13 @@ Downloads stream audio bytes and never replace an existing file.
 Retry transcription buffers at most 128 MiB; larger saved recordings remain available for download.
 Account dictionaries, voice selection, language selection, and retry transcription use the existing authenticated host.
 The shared keyboard service owns global shortcut storage and registration.
-Run `cargo test -p app --test voice_settings` for recording, preference, gate, and binary HTTP checks.
+Run `cargo test -p app --test app_tests -- voice_settings::` for recording, preference, gate, and binary HTTP checks.
 Changes > Load full files reads Git objects and working files when their rows enter the view.
 Expand a context separator to show 20 more lines in either direction or the complete gap.
 The view checks full content against the displayed patch and preserves the patch when a read fails.
 Partial updates without a previous object ID keep their recorded hunks instead of guessing a previous revision.
 Line wrapping, word differences, and full-file loading use the existing host settings store.
-Run `cargo test -p app --test diff_file_reads` for file boundaries and `cargo test -p app --test diff_context` on macOS for expansion and retry.
+Run `cargo test -p app --test app_tests -- diff_file_reads::` for file boundaries and `cargo test -p app --test app_tests -- diff_context::` on macOS for expansion and retry.
 Image and PDF previews read bytes from each selected Git version or working file.
 PDF previews use macOS rendering and keep separate page controls for each side.
 The controls appear when the pointer or keyboard focus enters the PDF preview.
@@ -94,7 +94,7 @@ Large-diff notices clip their fill and controls together while painting the oute
 The header capsule shadows continue into the notice area, as in the original.
 Stage and Unstage actions apply only to the separate Unstaged and Staged sources, not the combined Uncommitted view.
 Use the Rich preview option to switch SVG files between rendered previews and text.
-Run `cargo test -p app --test diff_preview` on macOS for image version and PDF page checks.
+Run `cargo test -p app --test app_tests -- diff_preview::` on macOS for image version and PDF page checks.
 
 The desktop host exposes `git-review-patch` for complete, binary-capable patches from the selected review source.
 The response uses `contentsBase64` to preserve patch bytes, including non-UTF-8 text.
@@ -102,7 +102,7 @@ The response uses `contentsBase64` to preserve patch bytes, including non-UTF-8 
 Stage, Unstage, and Revert accept the same filter while retaining hidden whitespace edits and the stale-snapshot check.
 Revision exports use `beforeRef` and `afterRef`; staged and working-tree exports retain their separate Git states.
 Raw export omits untracked files above the original 256-file limit but keeps tracked changes. This does not limit the existing Changes list.
-Run `cargo test -p app --test diff_file_reads` for real Git apply round trips and source-boundary checks.
+Run `cargo test -p app --test app_tests -- diff_file_reads::` for real Git apply round trips and source-boundary checks.
 
 `ui::screens::diff::panel::word::changes` returns removed and added UTF-8 byte ranges for the original `word-alt` comparison.
 It ignores a final LF or CRLF and returns no highlights above 1,000 UTF-16 units per line.
@@ -124,7 +124,7 @@ Run `cargo test -p ui --lib screens::diff::panel::patch` for its boundary checks
 
 `Host::review_repositories(thread, cwd)` reads the assigned project roots and worktrees owned by that thread.
 It returns each repository root, working directory, and display name without changing a rendered control.
-Run `cargo test -p app --test diff_repositories` for the real-Git ownership and path checks.
+Run `cargo test -p app --test app_tests -- diff_repositories::` for the real-Git ownership and path checks.
 
 The local host lists managed worktrees and saves tracked and untracked files in `refs/codex/snapshots` before targeted deletion.
 It rejects deletion of initialized nested Git repositories.
@@ -135,7 +135,7 @@ Identical saves succeed without replacing the file; stale saves preserve externa
 Workspace selection preserves unrelated state and distinguishes a disabled selection from an unset selection.
 These trusted native operations accept explicit absolute config paths; they are not model-callable tools.
 The `git-pr-watch-update` host operation changes only active PR heartbeat instructions.
-Run `cargo test -p app --test settings_git_family` for these file and Git operations.
+Run `cargo test -p app --test app_tests -- settings_git_family::` for these file and Git operations.
 Settings > Import uses the original feature gates and the app-server's external-agent import methods.
 It shows detected providers and recorded import history.
 Automatic sync keeps the source selection and runs at the original 12-hour interval.
@@ -170,7 +170,7 @@ Run `cargo test -p ui --test settings_kit` for the keyboard and locked-choice ch
 `app::diff_content::read_full_file` loads typed before/after data through the existing Git object host.
 It preserves line endings and the host's working-file fallback policy, with a 5 MiB object limit.
 Missing or oversized objects return `FullError::Unavailable`; invalid disk-fallback paths or reply structures return `FullError::Failed`.
-Run `cargo test -p app --test diff_content` for real Git object and repository-boundary checks.
+Run `cargo test -p app --test app_tests -- diff_content::` for real Git object and repository-boundary checks.
 Thread and standalone Changes views load visible full files according to the saved `load-full-files` preference.
 They validate full text against the displayed patch and discard replies from an older content generation.
 Restored patches without object IDs use the HEAD file for the before version and apply the same patch validation.
@@ -194,7 +194,7 @@ New skill prepares an editable draft without sending a turn.
 App connections open the original browser setup flow; Check connection reads the app list again.
 Manage opens Settings > Plugins, which owns the management tabs and marketplace controls.
 The existing 36 reference frames do not cover these routes.
-Run `cargo test -p app --test plugins -- --test-threads=1` on macOS for the native failure and draft checks.
+Run `cargo test -p app --test app_tests -- plugins:: --test-threads=1` on macOS for the native failure and draft checks.
 
 Settings > Usage & billing reads plan limits and reset credits from the app-server.
 It keeps the original account gates for credit controls, enterprise usage requests, analytics, and balance history.
@@ -246,7 +246,7 @@ Saved hourly and minute schedules show their interval in the task list.
 `Previous runs` shows local stored history and read state for the selected task.
 Its actions mark completed runs as read or archive them after confirmation.
 Bulk actions skip running, archived, and account-owned runs and report partial archive failures.
-Run `cargo test -p app --test scheduled_history -- --test-threads=1` on macOS to check these actions and the existing View route.
+Run `cargo test -p app --test app_tests -- scheduled_history:: --test-threads=1` on macOS to check these actions and the existing View route.
 The row menu's `Run now` sends `automation-run-now`; the host starts one `codex app-server` thread and turn per task folder.
 It runs tasks with project folders or a project target (the project's first root from `.codex-global-state.json`), in a new Git worktree for the original default environment or in the folder for the local one.
 For a project target, the host saves the new thread's local project assignment before it starts the turn.
@@ -271,7 +271,7 @@ Completed automation runs update the Scheduled unread dot from saved run state.
 Opening a run clears its unread mark; opening Scheduled does not.
 Desktop notifications follow the saved turn mode and task policy without moving focus.
 Run `cargo test -p app --lib automation_notifications -- --test-threads=1` on macOS for completion, duplicate, focus, and notification-click checks.
-Run `cargo test -p app --test task_create -- --test-threads=1` on macOS for the native creation and reload proof.
+Run `cargo test -p app --test app_tests -- task_create:: --test-threads=1` on macOS for the native creation and reload proof.
 The New task options menu also opens the full manual editor or a new chat with the original task setup prompt.
 The manual editor saves Name, multiline Prompt, Interval, Daily, Weekdays, Weekly, Monthly, and Custom schedules.
 Name and time controls use single-line inputs; Prompt accepts multiple lines.
@@ -288,8 +288,8 @@ Switching an existing-chat task back to new-chat execution supplies its current 
 Model and effort choices come from app-server `model/list` and `config/read`; existing chats come from `thread/list`.
 Inherited model and effort values follow the original automation catalog precedence, not ordinary chat defaults.
 The editor saves those choices atomically through `automation-create` or `automation-update` and retains unrelated definition fields.
-Run `cargo test -p app --test task_create editor:: -- --test-threads=1` on macOS for the native editor, schedule, and Create menu checks.
-Run `cargo test -p app --test automation_run_now` for the `Run now` requests over a stdio app-server stub.
+Run `cargo test -p app --test app_tests -- task_create::editor:: -- --test-threads=1` on macOS for the native editor, schedule, and Create menu checks.
+Run `cargo test -p app --test app_tests -- automation_run_now::` for the `Run now` requests over a stdio app-server stub.
 Use `-- --include-ignored` on macOS to check the installed adapter.
 
 Cloud automation storage uses `cloud-list-automations`, `cloud-read-automation`, and the `cloud-automation-*` mutation endpoints.
@@ -297,7 +297,7 @@ These endpoints use the signed-in account's original `/automations` and `/automa
 Mutation requests carry the loaded task's `expectedIdentity`; account changes reject the write.
 Cloud edits keep schedule, timezone, notification, and model fields that the editor does not change.
 Local endpoints reject `automationSource: "cloud"` instead of reading or changing a matching local task.
-Run `cargo test -p app --test host cloud_automation_` for source isolation and account-change checks.
+Run `cargo test -p app --test app_tests -- host::cloud_automation_` for source isolation and account-change checks.
 
 ### Legacy Codex Cloud threads
 
@@ -311,8 +311,8 @@ Apply and Revert use a temporary Git index, so they do not change the user's sta
 The result dialog lists applied, conflicted, and skipped paths.
 `Root::open_remote_task` and `Root::remote_page` provide the same page to native window hosts.
 This route is separate from the durable `codex_cloud` thread service.
-Run `cargo test -p app -p ui --lib cloud` and `cargo test -p app --test host` for the protocol and native state checks.
-Run `cargo test -p app --test cloud_task_native -- --test-threads=1` on macOS for the native state and action checks.
+Run `cargo test -p app -p ui --lib cloud` and `cargo test -p app --test app_tests -- host::` for the protocol and native state checks.
+Run `cargo test -p app --test app_tests -- cloud_task_native:: --test-threads=1` on macOS for the native state and action checks.
 Those checks use constructed responses from the original schema and exercise real Git apply and revert operations.
 They do not certify live Cloud access or original pixel parity.
 

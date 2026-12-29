@@ -2,7 +2,7 @@
 //! `FileDropEvent`s: the `Drop to attach` overlay and the drag-active card surface while a
 //! file is over the page column, nothing once it leaves, and the dropped files attached.
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use base64::Engine as _;

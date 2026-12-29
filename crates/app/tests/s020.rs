@@ -3,7 +3,7 @@
 //! route1 refuses sends, so its final editor stays filled; the port's replay accepts them.
 #![cfg(target_os = "macos")]
 
-mod common;
+use crate::common;
 
 use anyhow::{Context as _, Result, ensure};
 use common::{Fx, script};

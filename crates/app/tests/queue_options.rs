@@ -6,7 +6,7 @@
 //! that fails. `Turn off queueing` / `Turn on queueing` writes `desktop.followUpQueueMode`,
 //! which the next submit follows.
 
-mod common;
+use crate::common;
 
 use anyhow::Result;
 use app::SidePanel;

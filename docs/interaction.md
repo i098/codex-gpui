@@ -9,7 +9,7 @@ The existing port menu has different dimensions, so the replay maps hover target
 Submenu arrows and model-trigger recording remain outside this replay.
 
 ```sh
-tools/mac.sh -l f2b 'cargo test -p app --test f2b -- --test-threads=1'
+tools/mac.sh -l f2b 'cargo test -p app --test app_tests -- f2b:: --test-threads=1'
 ```
 
 ## Command-menu actions
@@ -59,7 +59,7 @@ The shortcuts use `codex-command-keybindings` overrides and never change Screen 
 Run `cargo test -p app --lib screenshot:: -- --test-threads=1` for isolated capture, attachment, and macOS image-edge checks.
 
 ```sh
-tools/mac.sh -l cgx-command-dispatch 'cargo test -p app --test command_dispatch --test s025 --test s025_rank --test s026 -- --test-threads=1'
+tools/mac.sh -l cgx-command-dispatch 'cargo test -p app --test app_tests -- command_dispatch:: s025:: s025_rank:: s026:: --test-threads=1'
 ```
 `⌥⌘P` toggles the open chat's pin, `⌥⌘R` renames it and `⌘F` finds in it, all through the keymap. `⌥⌘L` copies the open chat's `codex://threads/{id}` link.
 `Next tab`/`Previous tab` and `⌥⌘W` (close other tabs) apply when focus is inside a side tab. `⌘W` closes the open side tab first; a `closeWindow`-only key closes the window.
@@ -87,5 +87,5 @@ The Scheduled button and new tasks use local storage.
 `codex://connector/oauth_callback` returns to the window that owns the pending OAuth state.
 Excluded product links do not open a native page.
 
-Run `cargo test -p app --lib deep_link` and `cargo test -p app --test deep_link --test thread_hosts --test oauth --test automation_share`.
+Run `cargo test -p app --lib deep_link` and `cargo test -p app --test app_tests -- deep_link:: thread_hosts:: oauth:: automation_share::`.
 
