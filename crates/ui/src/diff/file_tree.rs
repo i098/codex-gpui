@@ -18,6 +18,7 @@ pub enum FileTreeRequest {
     },
     Open(String),
     PinPreview,
+    AddToChat(String),
     /// Write the edited text; answer with [`FileView::saved`]. `mtime` is the read's
     /// `mtimeMs`, which the file must still have.
     Save {
