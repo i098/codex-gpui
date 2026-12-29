@@ -998,10 +998,6 @@ impl Composer {
                     .flex_1()
                     .min_w_0()
                     .justify_end()
-                    .py(px(2.))
-                    .my(px(-2.))
-                    .pr(px(2.))
-                    .mr(px(-2.))
                     .overflow_hidden()
                     .children(self.context_donut(t))
                     .map(|d| {
