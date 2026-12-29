@@ -227,8 +227,8 @@ fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
     );
     fx.keys("escape")?;
 
-    // The unread dot [INFERENCE: 8 px `info-solid` dot centred in the leading slot; the
-    // route1 stack has no unread thread to record]: an unread chat's row carries it.
+    // The unread dot [26.1120 draws the sidebar row's 8 px `bg-accent` dot; INFERENCE:
+    // centred in the leading slot, since the route1 stack has no unread thread to record].
     fx.read(|root, _| root.sidebar().clone())
         .update(&mut fx.cx, |sidebar, _| {
             sidebar.unread = vec![GREETING.into()]
@@ -252,8 +252,8 @@ fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
         .get_pixel((279. * scale) as u32, (245.07 * scale) as u32)
         .0;
     ensure!(
-        pixel[2] > pixel[0].saturating_add(60),
-        "info-solid dot, got {pixel:?}"
+        pixel[..3] == [255, 255, 255],
+        "accent dot, got {pixel:?}"
     );
     fx.keys("down")?;
     let faded = fx
@@ -261,7 +261,7 @@ fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
         .get_pixel((279. * scale) as u32, (245.07 * scale) as u32)
         .0;
     ensure!(
-        faded[2] < pixel[2] && faded[2] > faded[0].saturating_add(60),
+        (191..255).contains(&faded[0]),
         "the unread dot follows the unselected row opacity: {faded:?}"
     );
     fx.keys("escape")?;

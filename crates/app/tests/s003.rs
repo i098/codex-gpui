@@ -130,8 +130,8 @@ fn projects_and_row_status_follow_the_original() -> Result<()> {
             );
             assert_eq!(
                 &image.get_pixel(628, 664).0[..3],
-                &[58, 131, 247],
-                "Unread dot color differs from the recording"
+                &[255, 255, 255],
+                "Unread dot color differs from 26.1120"
             );
             image.save(format!("{}/s003-unread.png", env!("CARGO_TARGET_TMPDIR")))?;
         }

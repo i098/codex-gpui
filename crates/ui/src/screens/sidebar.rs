@@ -5229,7 +5229,7 @@ fn menu_row(
             |d| {
                 d.child(div().size(px(16.)).flex_none().map(|slot| {
                     if item.unread {
-                        // `size-5` box with a `scale-50` `icon-xs` dot: 8 px `bg-accent`, centred.
+                        // `h-5 min-w-5` box with a `size-2` `bg-accent` dot, centred.
                         slot.flex()
                             .items_center()
                             .justify_center()
