@@ -8,7 +8,7 @@ use common::*;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ui::screens::diff::panel::OpenFile;
 
@@ -146,8 +146,6 @@ struct NewPageHost {
     bootstrap_calls: AtomicUsize,
     page_posts: Mutex<Vec<Value>>,
     post_status: u16,
-    post_entered: Option<mpsc::Sender<()>>,
-    post_release: Option<Mutex<mpsc::Receiver<()>>>,
 }
 
 impl NewPageHost {
@@ -157,8 +155,6 @@ impl NewPageHost {
             bootstrap_calls: AtomicUsize::new(0),
             page_posts: Mutex::new(Vec::new()),
             post_status,
-            post_entered: None,
-            post_release: None,
         })
     }
 }
@@ -177,12 +173,6 @@ impl app::host::Host for NewPageHost {
         }
         if http["method"] == "POST" && url == "/pages" {
             self.page_posts.lock().unwrap().push(http.clone());
-            if let Some(entered) = &self.post_entered {
-                let _ = entered.send(());
-            }
-            if let Some(release) = &self.post_release {
-                let _ = release.lock().unwrap().recv();
-            }
             let body = if self.post_status == 200 {
                 r#"{"metadata":{"page_id":"new-page-1","document_type":"page"}}"#
             } else {
@@ -293,40 +283,41 @@ fn new_page_is_shown_when_gate_is_on_and_posts_exact_body() -> Result<()> {
 
 #[test]
 fn new_page_double_click_creates_only_one_page() -> Result<()> {
-    let (entered_tx, entered_rx) = mpsc::channel();
-    let (release_tx, release_rx) = mpsc::channel();
-    let host = Arc::new(NewPageHost {
-        pages_gate: true,
-        bootstrap_calls: AtomicUsize::new(0),
-        page_posts: Mutex::new(Vec::new()),
-        post_status: 200,
-        post_entered: Some(entered_tx),
-        post_release: Some(Mutex::new(release_rx)),
-    });
+    let host = NewPageHost::new(true, 200);
     let mut fx = new_page_fx(host.clone())?;
     open_new_page_tab(&mut fx)?;
     fx.wait("New page entry", |fx| {
         fx.advance(Duration::ZERO).is_ok() && fx.visible_id("new-tab-new-page")
     })?;
-    click_left(&mut fx, "new-tab-new-page")?;
-    entered_rx
-        .recv_timeout(Duration::from_secs(30))
-        .context("first POST /pages never started")?;
-
-    open_new_page_tab(&mut fx)?;
-    fx.wait("second New page entry", |fx| {
-        fx.advance(Duration::ZERO).is_ok() && fx.visible_id("new-tab-new-page")
+    let row = fx.require_bounds_id("new-tab-new-page")?;
+    let position = gpui::point(row.origin.x + gpui::px(20.), row.center().y);
+    fx.cx.update_window(fx.window, |_, window, cx| {
+        for click_count in [1, 2] {
+            window.dispatch_event(
+                gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                    button: gpui::MouseButton::Left,
+                    position,
+                    modifiers: gpui::Modifiers::default(),
+                    click_count,
+                    first_mouse: false,
+                }),
+                cx,
+            );
+            window.dispatch_event(
+                gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+                    button: gpui::MouseButton::Left,
+                    position,
+                    modifiers: gpui::Modifiers::default(),
+                    click_count,
+                }),
+                cx,
+            );
+        }
     })?;
-    click_left(&mut fx, "new-tab-new-page")?;
-    fx.cx.run_until_parked();
-    let _ = release_tx.send(());
-
     fx.wait("created Space page", |fx| fx.route() == Route::Space)?;
     fx.cx.run_until_parked();
-    ensure!(
-        host.page_posts.lock().unwrap().len() == 1,
-        "expected one POST /pages"
-    );
+    let count = host.page_posts.lock().unwrap().len();
+    ensure!(count == 1, "expected one POST /pages, got {count}");
     Ok(())
 }
 
