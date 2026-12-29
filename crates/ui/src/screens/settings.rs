@@ -1630,12 +1630,16 @@ impl SettingsPane {
                     row(
                         "Default file open destination",
                         Some("Where files and folders open by default"),
-                        select(
+                        select_with(
                             "Default app",
                             430.,
-                            Some(default_app_icon(t)),
+                            Some(icon("settings-default-app", 20., t.text).into_any_element()),
                             false,
                             false,
+                            TriggerStyle {
+                                padding: (4., 13.),
+                                ..Default::default()
+                            },
                             t,
                         )
                         .into_any_element(),
@@ -2074,6 +2078,7 @@ impl Render for SettingsPane {
                     .id("settings-page")
                     .flex_1()
                     .overflow_y_scroll()
+                    .scrollbar_width(px(11.))
                     .layer()
                     .child(probe(&self.layer))
                     .child(
@@ -2380,7 +2385,7 @@ pub(crate) fn button(
         .flex()
         .items_center()
         .relative()
-        .child(on_card(12.5, Squircle, fill, border))
+        .child(on_card(10., Round, fill, border))
         .child(text(label, 13., 18., 430., t.text))
 }
 /// Dropdown trigger: value (with an optional leading app icon) at `weight`, and a chevron.
@@ -2449,7 +2454,7 @@ pub(crate) fn select_with(
         .justify_between()
         .gap(px(4.))
         .relative()
-        .child(on_card(12.5, Squircle, fill, Some(t.border)))
+        .child(on_card(10., Round, fill, Some(t.border)))
         .when(disabled, |d| d.opacity(0.4))
         .child(
             div()
@@ -2460,32 +2465,6 @@ pub(crate) fn select_with(
                 .child(text(label, style.size, style.line_height, weight, t.text)),
         )
         .child(icon("chevron-down", 14., t.text_tertiary))
-}
-
-/// The `Default app` target's `<img>`: macOS's generic application icon, which the host
-/// resolves to a 1024 px image the app does not ship. Drawn from a straight-alpha image fitted
-/// to each theme's ref over its bilinear footprint (a 20 px box 1 px around the 18 px one),
-/// keyed by the theme's text color.
-// shortcut: only the 2x images at the refs' subpixel phase exist, so other scales show no
-// icon; ship the system icon (NSWorkspace) once the host resolves target icons.
-fn default_app_icon(t: &Theme) -> AnyElement {
-    div()
-        .size(px(18.))
-        .flex_none()
-        .relative()
-        .child(
-            div()
-                .absolute()
-                .left(px(-1.))
-                .top(px(-1.))
-                .child(crate::icon::icon_sized(
-                    "settings-default-app",
-                    20.,
-                    20.,
-                    t.text,
-                )),
-        )
-        .into_any_element()
 }
 
 /// An app icon `<img>` (`path`, e.g. the app's 64 px `apps/zed.png`, in an 18 px box) at

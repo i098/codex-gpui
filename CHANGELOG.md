@@ -23,6 +23,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - Settings follows Codex 26.1120: select your name above Account to open Profile. The App, Data & Privacy and Integrations groups follow Account. General has one flat list with a subtitle, and switches are black and white (#1638).
 
 ### Fixed
+- Center Settings rows beside the scrollbar and match the Codex 26.1120 effort menu, slider focus ring, main panel edge and Show tabs icon (#1638, #1665).
 - Align the composer effort menu's right edge with its trigger, hide the effort slider focus ring after a mouse click, and match the Settings sidebar search box height, clear fill, and border (#1638, #1665).
 - Make the ChatGPT model picker and Internal models submenu opaque, and flip or clamp the submenu to keep it inside the window.
 - Find in file shows the current result and a selection toolbar. Add to chat copies the match into the draft. Edit selects it in the file editor.
