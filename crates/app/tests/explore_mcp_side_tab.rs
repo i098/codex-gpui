@@ -8,7 +8,10 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 #[cfg(target_os = "macos")]
 use {
-    app::SidePanel, std::path::Path, std::time::Duration, ui::screens::diff::panel::CloseSideTab,
+    app::{Route, SidePanel},
+    std::path::Path,
+    std::time::Duration,
+    ui::screens::diff::panel::CloseSideTab,
 };
 
 #[cfg(target_os = "macos")]
@@ -261,6 +264,11 @@ fn explore_connected_apps_open_and_reuse_mcp_side_tabs() -> Result<()> {
         })?;
 
         click_connected_app(&mut fx, "Linear", Some("explore-menu"))?;
+        ensure!(
+            fx.route() == Route::Thread(SUBTRACT.into()),
+            "clicking Linear must keep the active thread open: {:?}",
+            fx.route()
+        );
         fx.wait("Linear side tab opened", |fx| {
             fx.read(|root, cx| {
                 let Some(SidePanel::McpApp(key)) = root.side_panel() else {

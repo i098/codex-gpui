@@ -1760,45 +1760,50 @@ impl Shell {
         let has_connected = !connected_apps.is_empty();
         let divider_color = t.border;
         let section_color = t.text_tertiary;
-        div()
-            .absolute()
-            .left(RAIL_WIDTH)
-            .top(Theme::TITLEBAR_HEIGHT + px(180. + offset_y))
-            .opacity(opacity)
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                if !this.explore_hovered {
-                    this.customizing_sidebar = false;
-                    this.set_explore_menu(false, cx);
-                }
-            }))
-            .child(composer::opaque_popover(
-                t,
-                if editing { 280. } else { 220. },
-                |d| {
-                    d.children(rows)
-                        .when(has_connected, |d| {
-                            d.child(div().w_full().h(px(1.)).bg(divider_color).my(px(4.)))
-                                .child(div().px(px(8.)).py(px(4.)).child(text(
-                                    "Connected apps",
-                                    12.,
-                                    16.,
-                                    430.,
-                                    section_color,
-                                )))
-                                .children(connected_apps)
-                                .child(div().w_full().h(px(1.)).bg(divider_color).my(px(4.)))
-                        })
-                        .child(mode.on_click(cx.listener(|this, _, _, cx| {
-                            if this.customizing_sidebar {
-                                this.customizing_sidebar = false;
-                                this.set_explore_menu(false, cx);
-                            } else {
-                                this.customizing_sidebar = true;
-                                cx.notify();
-                            }
-                        })))
-                },
-            ))
+        gpui::deferred(
+            div()
+                .absolute()
+                .left(RAIL_WIDTH)
+                .top(Theme::TITLEBAR_HEIGHT + px(180. + offset_y))
+                .opacity(opacity)
+                .top_layer()
+                .when(self.explore_menu, |d| d.occlude())
+                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                    if !this.explore_hovered {
+                        this.customizing_sidebar = false;
+                        this.set_explore_menu(false, cx);
+                    }
+                }))
+                .child(composer::opaque_popover(
+                    t,
+                    if editing { 280. } else { 220. },
+                    |d| {
+                        d.children(rows)
+                            .when(has_connected, |d| {
+                                d.child(div().w_full().h(px(1.)).bg(divider_color).my(px(4.)))
+                                    .child(div().px(px(8.)).py(px(4.)).child(text(
+                                        "Connected apps",
+                                        12.,
+                                        16.,
+                                        430.,
+                                        section_color,
+                                    )))
+                                    .children(connected_apps)
+                                    .child(div().w_full().h(px(1.)).bg(divider_color).my(px(4.)))
+                            })
+                            .child(mode.on_click(cx.listener(|this, _, _, cx| {
+                                if this.customizing_sidebar {
+                                    this.customizing_sidebar = false;
+                                    this.set_explore_menu(false, cx);
+                                } else {
+                                    this.customizing_sidebar = true;
+                                    cx.notify();
+                                }
+                            })))
+                    },
+                )),
+        )
+        .with_priority(3)
     }
 
     /// Profile avatar menu (`codex.profileDropdown`, 26.1120 `profile-menu`): the account header,
