@@ -1459,8 +1459,6 @@ fn utility_bar(
             .px(px(6.))
             .pb(px(4.))
             .relative()
-            // Both the rail and its item clip and round the fill, and the rail's box runs 16 px
-            // lower: its bottom corners never touch the fill.
             .child(crate::rounded_clip(
                 px(16.),
                 shapes::Corner::Round,

@@ -5044,12 +5044,11 @@ fn rule(t: &Theme) -> Div {
 }
 
 /// A command menu row. CSS dims unselected rows with `opacity: .75` and the `kbd` with `.8`.
-/// The `kbd` fill and glyphs share one layer per opacity: apart, the glyphs would blend over
-/// the fill already on the row. Lone icons take the alpha in their color (Chromium folds a
-/// lone draw's opacity). Query matches show in the text color, the rest of a filtered title
-/// in the description color. A chat matching by content shows its snippet under the title, a
-/// command whose title does not match its matching description. `(id, chat, show_keys)`: the
-/// row's element id, its `⌃n` ordinal among the chats and whether chats show it.
+/// Icons take the alpha in their color (Chromium folds a lone draw's opacity). Query matches
+/// show in the text color, the rest of a filtered title in the description color. A chat
+/// matching by content shows its snippet under the title, a command whose title does not
+/// match its matching description. `(id, chat, show_keys)`: the row's element id, its `⌃n`
+/// ordinal among the chats and whether chats show it.
 fn menu_row(
     item: &Item,
     query: &str,
@@ -5383,8 +5382,6 @@ mod tests {
         assert_eq!(titles, ["😀🚀 status", "Release 🚀"]);
     }
 
-    // `opacity-80` around `bg-current/10` (`refs/sidebar`), in rows at `opacity-75` unless
-    // selected.
     #[cfg(not(target_os = "macos"))]
     #[gpui::test]
     fn shortcut_badges_fade_with_their_row(cx: &mut gpui::TestAppContext) {

@@ -1229,8 +1229,17 @@ fn raster(
         ([26, 128, 230], [252, 36, 128]),
         ([200, 60, 100], [24, 200, 246]),
     ];
+    let white = Probe {
+        fg: [255; 3],
+        a: alpha,
+        bg: [0; 3],
+    };
+    let translucent_layer = fixed == Some(LAYER) && !wide && alpha < 255;
     let modes: &[u8] = match fixed {
-        Some(_) => &[],
+        Some(_) => {
+            probes.extend(translucent_layer.then_some(white));
+            &[]
+        }
         None => {
             probes.extend(pairs.map(|(f, bg)| Probe {
                 fg: fg(f),
@@ -1240,11 +1249,7 @@ fn raster(
             if alpha == 255 {
                 &[MASK, ARGB32, FAST_INTERP]
             } else {
-                probes.push(Probe {
-                    fg: [255; 3],
-                    a: alpha,
-                    bg: [0; 3],
-                });
+                probes.push(white);
                 &[MASK, ARGB32, PIPELINE]
             }
         }
@@ -1328,7 +1333,16 @@ fn raster(
                     }
                     continue;
                 }
+                let translucent = || {
+                    let v = px[px.len() - 1][0];
+                    let fit = |c: &u8| blend(MASK, 255, alpha, 0, *c) == v;
+                    (0..=255).filter(fit).min_by_key(|c| c.abs_diff(m))
+                };
                 let blits = match (fixed, last) {
+                    (Some(_), Some((prev, b))) if prev == buf => b,
+                    (Some(mode), _) if translucent_layer => {
+                        [translucent().unwrap_or(m), mode, 0, MASK]
+                    }
                     (Some(mode), _) => [m, mode, 0, MASK],
                     (None, Some((prev, b))) if prev == buf => b,
                     (None, _) => INVERSE_BLITS.with_borrow_mut(|cache| {
@@ -1341,11 +1355,9 @@ fn raster(
                             // opaque probe's: one `blitAntiH` (as under an AA clip, which forces
                             // AAA's run blitter) of the coverage the translucent white probe shows,
                             // the nearest to the opaque one.
-                            let v = px[px.len() - 1][0];
-                            let fit = |c: &u8| blend(MASK, 255, alpha, 0, *c) == v;
-                            let rle = (0..=255).filter(fit).min_by_key(|c| c.abs_diff(m));
+                            let rle = (alpha < 255).then(translucent).flatten();
                             [
-                                if alpha == 255 { m } else { rle.unwrap_or(m) },
+                                rle.unwrap_or(m),
                                 MASK,
                                 0,
                                 MASK,
@@ -4286,6 +4298,56 @@ mod tests {
             })
             .collect();
         assert_eq!(tiles, vec![([768, 0], (512, 320)), ([1278, 0], (512, 320))]);
+    }
+
+    #[test]
+    fn composited_translucent_fill_matches_original_corner() -> anyhow::Result<()> {
+        use gpui::{AppContext, IntoElement, ParentElement, Render, Styled};
+
+        std::panic::set_hook(Box::new(|info| {
+            eprintln!("{info}");
+            std::process::exit(101);
+        }));
+        struct RailItem;
+        impl Render for RailItem {
+            fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+                let fill = Decoration {
+                    radius: gpui::Corners::all(px(8.)),
+                    fill: Some(gpui::rgba(0x1a1c1f0e).into()),
+                    ..Default::default()
+                };
+                gpui::div().size_full().bg(gpui::rgb(0xfafafa)).child(
+                    gpui::canvas(
+                        |_, _, _| {},
+                        move |bounds, (), window, cx| {
+                            shapes::paint(&fill, Some(point(px(6.), px(49.))), bounds, window, cx)
+                        },
+                    )
+                    .absolute()
+                    .left(px(8.))
+                    .top(px(51.))
+                    .size(px(36.)),
+                )
+            }
+        }
+        let mut cx = gpui::HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            Arc::new(()),
+            gpui_platform::current_headless_renderer,
+        );
+        let window = cx.open_window(size(px(1280.), px(832.)), |_, cx| cx.new(|_| RailItem))?;
+        cx.run_until_parked();
+        let image = cx.capture_screenshot(window.into())?;
+        for (x, y, expected) in [
+            (81, 169, 237),
+            (82, 169, 238),
+            (83, 169, 248),
+            (83, 168, 238),
+            (84, 168, 249),
+        ] {
+            assert_eq!(image.get_pixel(x, y).0[0], expected, "corner ({x}, {y})");
+        }
+        Ok(())
     }
 
     #[test]
