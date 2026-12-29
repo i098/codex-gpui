@@ -5,6 +5,7 @@ use crate::*;
 use anyhow::bail;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use std::collections::BTreeSet;
 use yrs::updates::decoder::Decode as _;
 use yrs::{
     Array as _, ArrayRef, GetString as _, Map as _, MapPrelim, MapRef, Out, Text as _, TextPrelim,
@@ -80,15 +81,30 @@ fn token(host: &dyn host::Host, page_id: &str, scope: &str) -> Result<Value> {
     host::json_body(&host.fetch(&request)?)
 }
 
-fn send_document_update(room: &bridge::Room, update: String) -> Result<()> {
-    room.send(
+fn send_document_update(
+    room: &bridge::Room,
+    document: &mut Document,
+    update: String,
+) -> Result<()> {
+    send_document_update_with(document, update, |frame| room.send(frame))
+}
+
+fn send_document_update_with(
+    document: &mut Document,
+    update: String,
+    send: impl FnOnce(String) -> Result<()>,
+) -> Result<()> {
+    let client_update_id = uuid::Uuid::new_v4().to_string();
+    send(
         json!({
             "type": "document_update",
-            "client_update_id": uuid::Uuid::new_v4().to_string(),
+            "client_update_id": client_update_id,
             "update": update,
         })
         .to_string(),
-    )
+    )?;
+    document.track_update(client_update_id);
+    Ok(())
 }
 
 fn ready_content(document: &Document, edit: Option<async_channel::Sender<Edit>>) -> Content {
@@ -181,7 +197,9 @@ pub(super) fn open(root: &Root, page: Entity<SpacePage>, id: String, cx: &mut Co
                             }
                         };
                         match update {
-                            Some(update) => send_document_update(&room, update).map(|()| refresh),
+                            Some(update) => {
+                                send_document_update(&room, &mut document, update).map(|()| refresh)
+                            }
                             None => Ok(false),
                         }
                     }
@@ -209,6 +227,8 @@ pub(crate) struct Document {
     order: ArrayRef,
     blocks: MapRef,
     sequence: Option<u64>,
+    pending_updates: HashSet<String>,
+    acked_sequences: BTreeSet<u64>,
 }
 
 impl Default for Document {
@@ -220,6 +240,8 @@ impl Default for Document {
             blocks: doc.get_or_insert_map("blocksById"),
             doc,
             sequence: None,
+            pending_updates: HashSet::new(),
+            acked_sequences: BTreeSet::new(),
         }
     }
 }
@@ -248,6 +270,19 @@ fn replace_diff(text: &TextRef, txn: &mut TransactionMut, value: &str) {
 }
 
 impl Document {
+    fn track_update(&mut self, client_update_id: String) {
+        self.pending_updates.insert(client_update_id);
+    }
+
+    fn advance_acked(&mut self) {
+        while let Some(next) = self.sequence.and_then(|seq| seq.checked_add(1)) {
+            if !self.acked_sequences.remove(&next) {
+                break;
+            }
+            self.sequence = Some(next);
+        }
+    }
+
     pub(crate) fn receive(&mut self, frame: &str) -> Result<bool> {
         let frame: Value = serde_json::from_str(frame)?;
         match frame["type"].as_str() {
@@ -259,6 +294,8 @@ impl Document {
                 );
                 self.apply(&frame)?;
                 self.sequence = Some(sequence(&frame["committed_sequence"])?);
+                self.pending_updates.clear();
+                self.acked_sequences.clear();
                 Ok(true)
             }
             Some("committed_update") => {
@@ -269,10 +306,32 @@ impl Document {
                 if next <= current {
                     return Ok(false);
                 }
-                ensure!(next == current + 1, "resync_required");
+                ensure!(current.checked_add(1) == Some(next), "resync_required");
                 self.apply(&frame)?;
                 self.sequence = Some(next);
+                self.advance_acked();
                 Ok(true)
+            }
+            Some("ack") => {
+                let Some(current) = self.sequence else {
+                    return Ok(false);
+                };
+                let Some(id) = frame["client_update_id"].as_str() else {
+                    return Ok(false);
+                };
+                if !self.pending_updates.remove(id) {
+                    return Ok(false);
+                }
+                let next = sequence(&frame["sequence"])?;
+                if next > current {
+                    if current.checked_add(1) == Some(next) {
+                        self.sequence = Some(next);
+                        self.advance_acked();
+                    } else {
+                        self.acked_sequences.insert(next);
+                    }
+                }
+                Ok(false)
             }
             Some("resync_required") => bail!("resync_required"),
             Some("error") => bail!("{}", frame["code"].as_str().unwrap_or("error")),
@@ -580,6 +639,253 @@ mod tests {
             .receive(r#"{"type":"error","code":"page_read_forbidden"}"#)
             .unwrap_err();
         assert_eq!(error.to_string(), "page_read_forbidden");
+    }
+
+    #[test]
+    fn ack_matches_pending_update_and_ignores_duplicate_stale_and_unknown_receipts() -> Result<()> {
+        let server = Server(Doc::new());
+        let first = server.update(|txn| {
+            txn.get_or_insert_text("title").insert(txn, 0, "Plan");
+            Server::add_block(txn, "b1", "## Goals");
+        });
+        let mut page = Document::default();
+        page.track_update("pre".into());
+        assert!(!page.receive(
+            &json!({"type": "ack", "client_update_id": "pre", "sequence": 1}).to_string()
+        )?);
+        assert_eq!(page.sequence, None);
+        assert!(page.pending_updates.contains("pre"));
+
+        assert!(page.receive(
+            &json!({"type": "sync_step_2", "committed_sequence": 4, "update": first}).to_string()
+        )?);
+        assert!(page.pending_updates.is_empty());
+
+        for id in ["u1", "u2", "u3", "u4", "u5"] {
+            page.track_update(id.into());
+        }
+        let expected_blocks = vec![Block {
+            id: "b1".into(),
+            kind: "markdown".into(),
+            markdown: "## Goals".into(),
+        }];
+        let ack = |id: &str, sequence: Value| {
+            json!({"type": "ack", "client_update_id": id, "sequence": sequence}).to_string()
+        };
+
+        assert!(!page.receive(&ack("unknown", json!(5)))?);
+        assert!(!page.receive(&json!({"type": "ack", "sequence": 5}).to_string())?);
+        assert!(!page.receive(&ack("unknown", json!("bad")))?);
+        assert_eq!(page.sequence, Some(4));
+        assert_eq!(page.pending_updates.len(), 5);
+
+        assert!(!page.receive(&ack("u1", json!(5)))?);
+        assert_eq!(page.sequence, Some(5));
+        assert!(!page.pending_updates.contains("u1"));
+        assert!(!page.receive(&ack("u1", json!(5)))?);
+        assert!(!page.receive(&ack("u1", json!(9)))?);
+        assert_eq!(page.sequence, Some(5));
+        assert!(page.acked_sequences.is_empty());
+
+        assert!(!page.receive(&ack("u2", json!(4)))?);
+        assert!(!page.receive(&ack("u3", json!(5)))?);
+        assert_eq!(page.sequence, Some(5));
+        assert!(!page.pending_updates.contains("u2"));
+        assert!(!page.pending_updates.contains("u3"));
+        assert_eq!(page.title(), "Plan");
+        assert_eq!(page.blocks(), expected_blocks);
+
+        assert!(!page.receive(&ack("u5", json!(7)))?);
+        assert_eq!(page.sequence, Some(5));
+        assert!(page.acked_sequences.contains(&7));
+
+        let second = server.update(|txn| Server::add_block(txn, "b2", "- ship"));
+        assert!(page.receive(
+            &json!({"type": "committed_update", "sequence": 6, "update": second}).to_string()
+        )?);
+        assert_eq!(page.sequence, Some(7));
+        assert!(page.acked_sequences.is_empty());
+        assert!(!page.receive(
+            &json!({"type": "committed_update", "sequence": 7, "update": second}).to_string()
+        )?);
+        assert_eq!(page.blocks().len(), 2);
+
+        let err = page.receive(&ack("u4", json!("bad"))).unwrap_err();
+        assert!(err.to_string().contains("invalid_page_schema"), "{err:#}");
+
+        let empty = BASE64.encode(
+            Doc::new()
+                .transact()
+                .encode_state_as_update_v1(&StateVector::default()),
+        );
+        page.receive(
+            &json!({"type": "sync_step_2", "committed_sequence": u64::MAX - 1, "update": empty})
+                .to_string(),
+        )?;
+        page.track_update("max".into());
+        assert!(!page.receive(&ack("max", json!(u64::MAX)))?);
+        assert_eq!(page.sequence, Some(u64::MAX));
+        Ok(())
+    }
+
+    #[test]
+    fn send_document_update_tracks_only_sent_ids() -> Result<()> {
+        let mut page = Document::default();
+        let mut sent = Vec::new();
+        assert!(send_document_update_with(&mut page, "AQ==".into(), |_| bail!("closed")).is_err());
+        assert!(page.pending_updates.is_empty());
+
+        send_document_update_with(&mut page, "AQ==".into(), |frame| {
+            sent.push(frame);
+            Ok(())
+        })?;
+        assert_eq!(sent.len(), 1);
+        let payload: Value = serde_json::from_str(&sent[0])?;
+        assert_eq!(payload["type"], "document_update");
+        assert_eq!(payload["update"], "AQ==");
+        let id = payload["client_update_id"].as_str().unwrap();
+        uuid::Uuid::parse_str(id)?;
+        assert_eq!(page.pending_updates, HashSet::from([id.to_owned()]));
+        Ok(())
+    }
+
+    #[test]
+    fn ack_receipts_preserve_sequence_invariants_across_event_orders() -> Result<()> {
+        let empty = BASE64.encode(
+            Doc::new()
+                .transact()
+                .encode_state_as_update_v1(&StateVector::default()),
+        );
+        let mut seed = 0x1722_0001_u64;
+        let mut next_u64 = || {
+            seed ^= seed >> 12;
+            seed ^= seed << 25;
+            seed ^= seed >> 27;
+            seed.wrapping_mul(0x2545_f491_4f6c_dd1d)
+        };
+        let expected_sequence = |base: Option<u64>, confirmed: &BTreeSet<u64>| {
+            let mut seq = base?;
+            while let Some(next) = seq.checked_add(1) {
+                if !confirmed.contains(&next) {
+                    break;
+                }
+                seq = next;
+            }
+            Some(seq)
+        };
+        for case in 0..1000 {
+            let mut page = Document::default();
+            let mut base_seq = None;
+            let mut confirmed = BTreeSet::new();
+            let mut pending = HashSet::new();
+            let mut pending_list = Vec::new();
+            let mut acked_ids = Vec::new();
+            let mut next_id = 0_u64;
+            for step in 0..24 {
+                let previous = page.sequence;
+                let choice = next_u64() % 10;
+                match choice {
+                    0 if step == 0 || next_u64() % 6 == 0 => {
+                        let seq = next_u64() % 10;
+                        let frame = json!({
+                            "type": "sync_step_2",
+                            "committed_sequence": seq,
+                            "update": empty,
+                        });
+                        assert!(page.receive(&frame.to_string())?);
+                        base_seq = Some(seq);
+                        confirmed.clear();
+                        pending.clear();
+                        pending_list.clear();
+                    }
+                    1 | 2 => {
+                        let id = format!("u-{case}-{next_id}");
+                        next_id += 1;
+                        page.track_update(id.clone());
+                        pending.insert(id.clone());
+                        pending_list.push(id);
+                    }
+                    3..=5 if !pending_list.is_empty() => {
+                        let ix = (next_u64() as usize) % pending_list.len();
+                        let id = pending_list[ix].clone();
+                        let anchor = expected_sequence(base_seq, &confirmed).unwrap_or(0);
+                        let offset = next_u64() % 5;
+                        let seq = match offset {
+                            0 => anchor.saturating_sub(1),
+                            1 => anchor,
+                            2 => anchor.saturating_add(1),
+                            3 => anchor.saturating_add(2),
+                            _ => anchor.saturating_add(3),
+                        };
+                        let frame = json!({"type": "ack", "client_update_id": id, "sequence": seq});
+                        let redraw = page.receive(&frame.to_string())?;
+                        assert!(!redraw);
+                        if base_seq.is_some() {
+                            pending.remove(&id);
+                            pending_list.swap_remove(ix);
+                            acked_ids.push(id);
+                            confirmed.insert(seq);
+                        }
+                    }
+                    6 if !acked_ids.is_empty() => {
+                        let id = &acked_ids[(next_u64() as usize) % acked_ids.len()];
+                        let seq = expected_sequence(base_seq, &confirmed)
+                            .unwrap_or(0)
+                            .saturating_add(next_u64() % 4);
+                        let frame = json!({"type": "ack", "client_update_id": id, "sequence": seq});
+                        assert!(!page.receive(&frame.to_string())?);
+                    }
+                    7 => {
+                        let frame = if next_u64() % 2 == 0 {
+                            json!({"type": "ack", "sequence": 999})
+                        } else {
+                            json!({"type": "ack", "client_update_id": "unknown", "sequence": 999})
+                        };
+                        assert!(!page.receive(&frame.to_string())?);
+                    }
+                    _ => {
+                        let anchor = expected_sequence(base_seq, &confirmed).unwrap_or(0);
+                        let seq = match next_u64() % 4 {
+                            0 => anchor.saturating_sub(1),
+                            1 => anchor,
+                            2 => anchor.saturating_add(1),
+                            _ => anchor.saturating_add(2),
+                        };
+                        let frame = json!({
+                            "type": "committed_update",
+                            "sequence": seq,
+                            "update": empty,
+                        });
+                        let res = page.receive(&frame.to_string());
+                        if let Some(current) = expected_sequence(base_seq, &confirmed) {
+                            if seq <= current {
+                                assert!(!res?);
+                            } else if current.checked_add(1) == Some(seq) {
+                                assert!(res?);
+                                confirmed.insert(seq);
+                            } else {
+                                assert!(res.is_err());
+                            }
+                        } else {
+                            assert!(!res?);
+                        }
+                    }
+                }
+                let expected = expected_sequence(base_seq, &confirmed);
+                assert_eq!(page.sequence, expected, "case {case} step {step}");
+                if choice != 0 {
+                    assert!(page.sequence >= previous, "case {case} step {step}");
+                }
+                assert_eq!(page.pending_updates, pending, "case {case} step {step}");
+                assert!(
+                    page.acked_sequences
+                        .iter()
+                        .all(|&s| Some(s) > page.sequence),
+                    "case {case} step {step}"
+                );
+            }
+        }
+        Ok(())
     }
 
     #[test]
