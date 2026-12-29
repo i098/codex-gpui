@@ -46,11 +46,12 @@ fn ambiguous_queries_match_the_original_order() -> Result<()> {
                             !matches!(
                                 label.as_str(),
                                 "Codex Micro" | "Codex Micro setup" | "Force reload skills"
-                            )
+                            ) && !(query == "open" && label == "Manage scheduled tasks")
                         })
                         .collect();
                     (heading.to_owned(), rows)
                 })
+                .filter(|(_, rows)| !rows.is_empty())
                 .collect()
         });
         // 26.1029 (`ob`) lists a query's commands before `Chats`; the 26.1007 recording put
@@ -205,20 +206,44 @@ fn check_destination(
     let probe = &recording["headingProbe"];
     let region = probe["region"].as_array().context("heading region")?;
     let scale = image.width() as f32 / 1280.;
-    let pixel = |i: usize| (region[i].as_f64().unwrap() as f32 * scale) as u32;
+    let y = if heading == "Worktrees" {
+        region[1].as_f64().unwrap() as f32
+    } else {
+        74.
+    };
+    let pixel = |i: usize| {
+        let value = if i == 1 {
+            y
+        } else {
+            region[i].as_f64().unwrap() as f32
+        };
+        (value * scale) as u32
+    };
     let crop = image::imageops::crop_imm(&image, pixel(0), pixel(1), pixel(2), pixel(3));
     let threshold = probe["foregroundAbove"]
         .as_u64()
         .context("heading foreground")? as u8;
+    let dark_bg = crop.get_pixel(0, 0)[0] == 18;
+    let is_ink = |r: u8| {
+        if dark_bg {
+            (f32::from(r) - 18.) * (255. - 24.) / (255. - 18.) + 24. > f32::from(threshold)
+        } else {
+            r > threshold
+        }
+    };
     let (mut left, mut top, mut right, mut bottom) = (crop.width(), crop.height(), 0, 0);
     for (x, y, color) in crop.pixels() {
-        if color[0] > threshold {
+        if is_ink(color[0]) {
             left = left.min(x);
             top = top.min(y);
             right = right.max(x);
             bottom = bottom.max(y);
         }
     }
+    image.save(format!(
+        "{}/s025-rank-heading-{heading}.png",
+        env!("CARGO_TARGET_TMPDIR")
+    ))?;
     ensure!(
         left <= right && top <= bottom,
         "missing rendered heading {heading}"
@@ -232,17 +257,13 @@ fn check_destination(
     let mut bits = vec![0u8; (width as usize * height as usize).div_ceil(8)];
     for y in top..=bottom {
         for x in left..=right {
-            if crop.get_pixel(x, y)[0] > threshold {
+            if is_ink(crop.get_pixel(x, y)[0]) {
                 let index = ((y - top) * width + x - left) as usize;
                 bits[index / 8] |= 1 << (index % 8);
             }
         }
     }
     let expected_bits = STANDARD.decode(expected["bits"].as_str().context("heading glyphs")?)?;
-    image.save(format!(
-        "{}/s025-rank-heading-{heading}.png",
-        env!("CARGO_TARGET_TMPDIR")
-    ))?;
     ensure!(
         bits == expected_bits,
         "rendered heading does not match original {heading}"

@@ -230,28 +230,14 @@
       "id": "f1c::shell_tab_boundaries_match_original",
       "issue": "#1644",
       "owner": "replay-adapters",
-      "reason": "recorded tab boundary ring pixel differs"
-    },
-    {
-      "kind": "other_test",
-      "id": "s018::add_menu_replay",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded add menu section count differs"
-    },
-    {
-      "kind": "other_test",
-      "id": "s025_rank::ambiguous_queries_match_the_original_order",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded query n lists unexpected row Codex Micro"
+      "reason": "step 47 Open profile menu ring at (26, 791) is [21, 21, 21, 255] instead of [58, 131, 247]"
     },
     {
       "kind": "other_test",
       "id": "s025_rank::pointer_and_keys_keep_the_recorded_result_selected",
       "issue": "#1644",
       "owner": "replay-adapters",
-      "reason": "recorded selected row pixel is 18 instead of 42"
+      "reason": "General heading matches 188x41 at y=74 with 1 of 7708 bit diffs under 18-to-24 scaling"
     },
     {
       "kind": "other_test",
@@ -269,13 +255,6 @@
     },
     {
       "kind": "other_test",
-      "id": "ms6a::switch_follows_recorded_tracks",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded switch tracks differ"
-    },
-    {
-      "kind": "other_test",
       "id": "s001::unpin_then_archive_does_not_open_the_chat",
       "issue": "#1805",
       "owner": "macos-hosted-ci",
@@ -290,31 +269,24 @@
     },
     {
       "kind": "other_test",
-      "id": "s026::command_menu_groups_and_chat_search_match_the_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded command menu groups differ"
-    },
-    {
-      "kind": "other_test",
       "id": "s037::task_row_hover_and_click_match_original",
       "issue": "#1644",
       "owner": "replay-adapters",
-      "reason": "recorded task row hover differs"
+      "reason": "row hover pixel (310, 160) is [39, 39, 39, 255] instead of [138, 138, 138] after Scheduled header change"
     },
     {
       "kind": "other_test",
       "id": "stream_fade::streamed_glyphs_follow_original_without_restarting_older_text",
       "issue": "#1644",
       "owner": "replay-adapters",
-      "reason": "recorded glyph alpha is 0.51 at 0 ms instead of 0"
+      "reason": "Beta step captures Working for 0s to 1s timer update at y=204..221 above the message line"
     },
     {
       "kind": "other_test",
       "id": "stream_fade::unicode_suffix_and_decoded_markdown_keep_independent_glyph_ages",
       "issue": "#1644",
       "owner": "replay-adapters",
-      "reason": "recorded unicode glyph alpha assertion fails"
+      "reason": "captures Working for 0s to 1s timer update at x=1045..1068, y=204..221 above the message line"
     },
     {
       "kind": "other_test",
