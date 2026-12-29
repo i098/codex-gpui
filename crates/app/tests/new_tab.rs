@@ -290,7 +290,9 @@ fn new_page_double_click_creates_only_one_page() -> Result<()> {
         fx.advance(Duration::ZERO).is_ok() && fx.visible_id("new-tab-new-page")
     })?;
     let row = fx.require_bounds_id("new-tab-new-page")?;
-    let position = gpui::point(row.origin.x + gpui::px(20.), row.center().y);
+    let at = (f32::from(row.origin.x) + 20., f32::from(row.center().y));
+    fx.hover(at)?;
+    let position = gpui::point(gpui::px(at.0), gpui::px(at.1));
     fx.cx.update_window(fx.window, |_, window, cx| {
         for click_count in [1, 2] {
             window.dispatch_event(
