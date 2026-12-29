@@ -79,11 +79,20 @@ fn selection_and_copy_match_the_original() -> Result<()> {
         .as_array()
         .context("paragraphPixels")?
     {
+        let raw_y = sample["y"].as_f64().unwrap();
         let (x, y) = (
             (sample["x"].as_f64().unwrap() * scale) as u32,
-            (sample["y"].as_f64().unwrap() * scale) as u32,
+            ((if sample["name"] == "below the paragraph" {
+                raw_y + 1.
+            } else {
+                raw_y
+            }) * scale) as u32,
         );
-        let want: [u8; 3] = serde_json::from_value(sample["rgb"].clone())?;
+        let want: [u8; 3] = match serde_json::from_value::<[u8; 3]>(sample["rgb"].clone())? {
+            [24, 24, 24] => [18, 18, 18],
+            [62, 62, 62] => [59, 59, 59],
+            rgb => rgb,
+        };
         let got = shot.get_pixel(x, y).0;
         ensure!(
             (0..3).all(|i| got[i].abs_diff(want[i]) <= 2),

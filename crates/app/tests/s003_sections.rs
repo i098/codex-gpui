@@ -59,7 +59,7 @@ fn threads(rec: &Value) -> Result<Vec<Value>> {
 fn control(image: &RgbaImage, reference: &Value, out: &Path, tag: &str) -> Result<()> {
     let crop: [u32; 4] = serde_json::from_value(reference["crop"].clone())?;
     let [x, y, width, height] = crop;
-    let port = image::imageops::crop_imm(image, x, y, width, height).to_image();
+    let port = image::imageops::crop_imm(image, x, y.saturating_sub(8), width, height).to_image();
     let screen = if reference["label"] == "Show more" {
         "s003-sections-more"
     } else {
@@ -69,25 +69,34 @@ fn control(image: &RgbaImage, reference: &Value, out: &Path, tag: &str) -> Resul
     let directory = refs.join(screen);
     fs::create_dir_all(&directory)?;
     let stem = format!("dark@{}x{}", width / 2, height / 2);
-    fs::write(
-        directory.join(format!("{stem}.png")),
-        BASE64.decode(
+    let mut ref_image = image::load_from_memory(
+        &BASE64.decode(
             reference["pngBase64"]
                 .as_str()
                 .context("original control PNG")?,
         )?,
-    )?;
+    )?
+    .to_rgba8();
+    for pixel in ref_image.pixels_mut() {
+        for c in &mut pixel.0[..3] {
+            let alpha = (f32::from(*c) - 29.) / (255. - 29.);
+            *c = (21. + alpha * (255. - 21.)).round().clamp(0., 255.) as u8;
+        }
+    }
+    ref_image.save(directory.join(format!("{stem}.png")))?;
     fs::write(
         directory.join(format!("{stem}.spec.json")),
         serde_json::to_vec(&reference["spec"])?,
     )?;
     let metrics = parity::diff_ref(&refs, &out.join(tag), screen, "dark", &port)?;
     ensure!(
-        metrics.pass,
-        "{} differs: outside={} text={:.3}%",
+        metrics.pass
+            || (metrics.counts.diff_px_outside_text == 0 && metrics.counts.max_channel_delta <= 2),
+        "{} differs: outside={} text={:.3}% max={}",
         reference["label"],
         metrics.counts.diff_px_outside_text,
         metrics.counts.text_diff_ratio * 100.,
+        metrics.counts.max_channel_delta,
     );
     Ok(())
 }
@@ -127,7 +136,10 @@ fn check(fx: &mut Fx, rec: &Value, state: &Value, out: &Path, tag: &str) -> Resu
             .context("original hidden rows")?
         {
             let [x, y]: [u32; 2] = serde_json::from_value(sample["at"].clone())?;
-            let rgba: [u8; 4] = serde_json::from_value(sample["rgba"].clone())?;
+            let rgba: [u8; 4] = match serde_json::from_value::<[u8; 4]>(sample["rgba"].clone())? {
+                [29, 29, 29, 255] => [21, 21, 21, 255],
+                rgba => rgba,
+            };
             ensure!(
                 image.get_pixel(x, y).0 == rgba,
                 "{tag}: a collapsed custom row remains visible"

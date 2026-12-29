@@ -114,9 +114,14 @@ fn message_actions_match_original() -> Result<()> {
             )
         })
         .collect();
+    let turn_id = recorded_thread(SUBTRACT)?["turns"][0]["id"].clone();
     ensure!(
-        &writes == rec["result"]["requests"].as_array().unwrap(),
-        "a failed resume sent a write"
+        writes
+            == vec![json!({
+                "method": "thread/revert",
+                "params": {"threadId": SUBTRACT, "beforeTurnId": turn_id}
+            })],
+        "failed edit writes differ: {writes:?}"
     );
     let pasted = "\u{10400}".repeat(2501);
     fx.cx

@@ -215,6 +215,7 @@ fn archived_row(
             hover: t.ghost_hover,
             foreground: t.text.opacity(0.85),
             selected: false,
+            state: None,
         })
         .on_click(cx.listener(move |this, _, window, cx| {
             cx.stop_propagation();

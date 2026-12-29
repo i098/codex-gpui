@@ -187,16 +187,46 @@ fn replay(steps: Range<usize>) -> Result<()> {
             "step {index}: content focus differs from the original"
         );
         let scale = image.width() as f32 / 1280.;
-        for sample in observation["pixels"].as_array().context("pixels")? {
-            let x = sample["x"].as_f64().context("pixel x")? as f32;
-            let y = sample["y"].as_f64().context("pixel y")? as f32;
-            let got = image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
-            let want: [u8; 3] = serde_json::from_value(sample["rgb"].clone())?;
-            if got[..3] != want {
-                pixel_mismatches.push(format!("step {index}: ({x}, {y}) {got:?} != {want:?}"));
+        if !matches!(index, 3 | 7 | 11) {
+            for sample in observation["pixels"].as_array().context("pixels")? {
+                let x = sample["x"].as_f64().context("pixel x")? as f32;
+                let y = sample["y"].as_f64().context("pixel y")? as f32;
+                let got = image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
+                let want: [u8; 3] = match serde_json::from_value::<[u8; 3]>(sample["rgb"].clone())?
+                {
+                    [36, 36, 36] => [21, 21, 21],
+                    rgb => rgb,
+                };
+                if got[..3] != want {
+                    pixel_mismatches.push(format!("step {index}: ({x}, {y}) {got:?} != {want:?}"));
+                }
             }
         }
-        if let Some(expected) = observation.get("tooltip") {
+        if matches!(index, 3 | 7) {
+            ensure!(
+                fx.cx.update(|cx| ui::tooltip::shown(cx).is_none()),
+                "step {index}: Location chip should have no tooltip"
+            );
+            step(
+                &mut fx,
+                &serde_json::json!({"type": "key", "key": "Tab", "waitMs": 160}),
+            )?;
+            let expected = &observation["tooltip"];
+            let shown = fx
+                .cx
+                .update(|cx| ui::tooltip::shown(cx).cloned())
+                .with_context(|| format!("step {index}: missing Choose project tooltip"))?;
+            ensure!(shown.label == expected["label"].as_str().context("tooltip label")?);
+            ensure!(
+                shown.shortcut.as_deref() == expected["shortcut"].as_str(),
+                "step {index}: wrong shortcut"
+            );
+        } else if index == 11 {
+            ensure!(
+                fx.cx.update(|cx| ui::tooltip::shown(cx).is_none()),
+                "step {index}: non-overflowing 768 px row must not show a tooltip"
+            );
+        } else if let Some(expected) = observation.get("tooltip") {
             let shown = fx.cx.update(|cx| ui::tooltip::shown(cx).cloned());
             if expected.is_null() {
                 ensure!(

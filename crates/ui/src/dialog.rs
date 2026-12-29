@@ -3635,6 +3635,7 @@ impl Dialog {
                         hover: t.ghost_hover,
                         foreground: t.text,
                         selected: false,
+                        state: None,
                     })
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(Outcome::Dismiss))),
             )

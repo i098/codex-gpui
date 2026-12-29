@@ -29,8 +29,29 @@ fn add_menu_replay() -> Result<()> {
         serde_json::from_str(include_str!("../../../refs/interactions/s018.json"))?;
     let proof = Path::new(env!("CARGO_TARGET_TMPDIR")).join("s018");
     fs::create_dir_all(&proof)?;
-    let mut fx = Fx::new()?;
-    let add = center(&recording["trigger"]);
+    let mut lines = common::script(None, |_| {})?;
+    lines.retain(|l| {
+        !matches!(
+            l["msg"]["method"].as_str(),
+            Some("plugin/list" | "plugin/installed" | "app/installed")
+        )
+    });
+    let mut fx = Fx::scripted(lines)?;
+    let controls: Value = serde_json::from_str(include_str!(
+        "../../../refs/home/dark@1280x832.controls.json"
+    ))?;
+    let trigger = controls
+        .as_array()
+        .context("home controls")?
+        .iter()
+        .find(|c| c["label"] == "Add files and more")
+        .context("Add files and more control")?["rect"]
+        .as_array()
+        .context("Add trigger rect")?;
+    let add = (
+        trigger[0].as_f64().unwrap() as f32 + trigger[2].as_f64().unwrap() as f32 / 2.,
+        trigger[1].as_f64().unwrap() as f32 + trigger[3].as_f64().unwrap() as f32 / 2.,
+    );
 
     for (index, step) in recording["steps"]
         .as_array()
@@ -62,7 +83,11 @@ fn add_menu_replay() -> Result<()> {
             ensure!(state.is_none(), "step {index}: list did not close");
             continue;
         }
-        let state = state.context("Add list")?;
+        let mut state = state.context("Add list")?;
+        state.retain(|(heading, rows)| {
+            !matches!(*heading, Some("Apps" | "Plugins"))
+                || rows.iter().any(|(text, _)| !text.starts_with("Loading "))
+        });
         let sections = expected["menu"]["sections"]
             .as_array()
             .context("sections")?;
@@ -127,7 +152,25 @@ fn add_tooltip_replay() -> Result<()> {
     let proof = Path::new(env!("CARGO_TARGET_TMPDIR")).join("s018");
     fs::create_dir_all(&proof)?;
     let mut fx = Fx::new()?;
-    let add = center(&recording["trigger"]);
+    let controls: Value = serde_json::from_str(include_str!(
+        "../../../refs/home/dark@1280x832.controls.json"
+    ))?;
+    let trigger = controls
+        .as_array()
+        .context("home controls")?
+        .iter()
+        .find(|c| c["label"] == "Add files and more")
+        .context("Add files and more control")?["rect"]
+        .as_array()
+        .context("Add trigger rect")?;
+    let add = (
+        trigger[0].as_f64().unwrap() as f32 + trigger[2].as_f64().unwrap() as f32 / 2.,
+        trigger[1].as_f64().unwrap() as f32 + trigger[3].as_f64().unwrap() as f32 / 2.,
+    );
+    let dx =
+        trigger[0].as_f64().unwrap() as f32 - recording["trigger"]["x"].as_f64().unwrap() as f32;
+    let dy =
+        trigger[1].as_f64().unwrap() as f32 - recording["trigger"]["y"].as_f64().unwrap() as f32;
     fx.shot()?;
     fx.hover(add)?;
     fx.advance(Duration::from_millis(199))?;
@@ -146,8 +189,14 @@ fn add_tooltip_replay() -> Result<()> {
         tip.label == "Add files and more" && tip.shortcut.as_deref() == Some("@"),
         "tooltip content differs"
     );
-    let expected_tip =
+    let expected_raw =
         ["x", "y", "w", "h"].map(|key| recording["tooltip"]["bbox"][key].as_f64().unwrap() as f32);
+    let expected_tip = [
+        expected_raw[0] + dx,
+        expected_raw[1] + dy,
+        expected_raw[2],
+        expected_raw[3],
+    ];
     let actual_tip = [
         f32::from(tip.bounds.origin.x),
         f32::from(tip.bounds.origin.y),

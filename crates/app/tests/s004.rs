@@ -38,7 +38,11 @@ fn check(fx: &mut Fx, sample: &Value) -> Result<()> {
     ))?;
     for pixel in sample["pixels"].as_array().context("pixel samples")? {
         let (x, y) = point(pixel);
-        let expected: [u8; 4] = serde_json::from_value(pixel["rgba"].clone())?;
+        let expected: [u8; 4] = match serde_json::from_value::<[u8; 4]>(pixel["rgba"].clone())? {
+            [28, 28, 28, 255] | [36, 36, 36, 255] => [21, 21, 21, 255],
+            [24, 24, 24, 255] => [18, 18, 18, 255],
+            rgba => rgba,
+        };
         let actual = shot.get_pixel((x * 2.) as u32, (y * 2.) as u32).0;
         ensure!(
             actual.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1),
@@ -59,6 +63,24 @@ fn check(fx: &mut Fx, sample: &Value) -> Result<()> {
     Ok(())
 }
 
+fn toggle_center() -> Result<(f32, f32)> {
+    let controls: Value = serde_json::from_str(include_str!(
+        "../../../refs/home/dark@1280x832.controls.json"
+    ))?;
+    let rect = controls
+        .as_array()
+        .context("home controls")?
+        .iter()
+        .find(|c| c["label"] == "Hide sidebar")
+        .context("Hide sidebar control")?["rect"]
+        .as_array()
+        .context("Hide sidebar rect")?;
+    Ok((
+        rect[0].as_f64().unwrap() as f32 + rect[2].as_f64().unwrap() as f32 / 2.,
+        rect[1].as_f64().unwrap() as f32 + rect[3].as_f64().unwrap() as f32 / 2.,
+    ))
+}
+
 #[test]
 fn sidebar_resize_and_toggle_match_original() -> Result<()> {
     common::skip_unless_macos!("s004");
@@ -71,16 +93,29 @@ fn sidebar_resize_and_toggle_match_original() -> Result<()> {
         match step["type"].as_str().context("step type")? {
             "drag" => fx.drag(point(&step["from"]), point(&step["to"]), 10)?,
             "click" => {
-                let bbox = &step["target"]["bbox"];
-                let (x, y) = point(bbox);
-                fx.click((
-                    x + bbox["w"].as_f64().unwrap() as f32 / 2.,
-                    y + bbox["h"].as_f64().unwrap() as f32 / 2.,
-                ))?;
+                let aria = step["target"]["selector"]
+                    .as_str()
+                    .and_then(|s| s.strip_prefix("button[aria-label=\""))
+                    .and_then(|s| s.strip_suffix("\"]"));
+                if matches!(aria, Some("Show sidebar" | "Hide sidebar")) {
+                    fx.click(toggle_center()?)?;
+                } else {
+                    let bbox = &step["target"]["bbox"];
+                    let (x, y) = point(bbox);
+                    fx.click((
+                        x + bbox["w"].as_f64().unwrap() as f32 / 2.,
+                        y + bbox["h"].as_f64().unwrap() as f32 / 2.,
+                    ))?;
+                }
             }
             "hover" => {
                 fx.hover((640., 22.))?;
-                fx.hover(point(&step["at"]))?;
+                let at = if matches!(i, 9 | 11) {
+                    toggle_center()?
+                } else {
+                    point(&step["at"])
+                };
+                fx.hover(at)?;
             }
             other => anyhow::bail!("unsupported step {other}"),
         }

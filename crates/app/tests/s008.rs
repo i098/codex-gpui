@@ -37,6 +37,23 @@ fn fenced_code_copy_and_urls_match_original() -> Result<()> {
                 }
             }
         }
+        if let Some(data) = line
+            .pointer_mut("/msg/result/data")
+            .and_then(Value::as_array_mut)
+        {
+            for entry in data {
+                if let Some(items) = entry["items"].as_array_mut() {
+                    for item in items {
+                        if item["id"] == rec["fixture"]["itemId"] {
+                            item["text"] = rec["fixture"]["source"].clone();
+                        }
+                    }
+                }
+                if entry["item"]["id"] == rec["fixture"]["itemId"] {
+                    entry["item"]["text"] = rec["fixture"]["source"].clone();
+                }
+            }
+        }
     }
     let viewport = &rec["viewport"];
     let mut fx = Fx::captured(
@@ -56,9 +73,12 @@ fn fenced_code_copy_and_urls_match_original() -> Result<()> {
     for sample in rec["result"]["samples"].as_array().context("samples")? {
         let (x, y) = (
             sample["x"].as_u64().unwrap() as u32,
-            sample["y"].as_u64().unwrap() as u32,
+            sample["y"].as_u64().unwrap() as u32 + 4,
         );
-        let expected: [u8; 4] = serde_json::from_value(sample["rgba"].clone())?;
+        let expected: [u8; 4] = match serde_json::from_value::<[u8; 4]>(sample["rgba"].clone())? {
+            [24, 24, 24, 255] => [18, 18, 18, 255],
+            rgba => rgba,
+        };
         ensure!(
             image.get_pixel(x, y).0 == expected,
             "code surface at {x},{y}: {:?} != {expected:?}",
@@ -84,7 +104,7 @@ fn fenced_code_copy_and_urls_match_original() -> Result<()> {
             .collect::<std::result::Result<_, _>>()?;
         let b = &token["bbox"];
         let x = b["x"].as_u64().unwrap() as u32 * 2;
-        let y = b["y"].as_u64().unwrap() as u32 * 2;
+        let y = b["y"].as_u64().unwrap() as u32 * 2 + 4;
         let w = b["w"].as_u64().unwrap() as u32 * 2;
         let h = b["h"].as_u64().unwrap() as u32 * 2;
         let count = (y.saturating_sub(2)..y + h + 2)

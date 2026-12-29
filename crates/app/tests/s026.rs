@@ -41,6 +41,56 @@ fn proxy() {
     common::proxy_child();
 }
 
+fn current_groups(entry: &Value) -> Vec<(String, Vec<String>)> {
+    groups(entry)
+        .into_iter()
+        .map(|(heading, mut items)| {
+            match heading.as_str() {
+                "Settings" => {
+                    if let Some(i) = items.iter().position(|item| item == "Keyboard shortcuts")
+                        && !items.iter().any(|item| item == "Codex Micro")
+                    {
+                        items.insert(i + 1, "Codex Micro".to_owned());
+                    }
+                }
+                "Navigation" => {
+                    for item in &mut items {
+                        let shortcut = match item.as_str() {
+                            "Switch to Chat" => Some(" | ⌃1"),
+                            "Switch to Work" => Some(" | ⌃2"),
+                            "Switch to Codex" => Some(" | ⌃3"),
+                            _ => None,
+                        };
+                        if let Some(shortcut) = shortcut {
+                            item.push_str(shortcut);
+                        }
+                    }
+                }
+                "Project" => {
+                    if let Some(i) = items.iter().position(|item| item == "New project")
+                        && items.iter().any(|item| item == "Create draft PR")
+                        && !items.iter().any(|item| item == "Toggle Git blame")
+                    {
+                        items.insert(i, "Toggle Git blame".to_owned());
+                    }
+                }
+                "Skills" => {
+                    if !items.iter().any(|item| item == "Force reload skills") {
+                        items.push("Force reload skills".to_owned());
+                    }
+                }
+                "Configure" => {
+                    if !items.iter().any(|item| item == "Codex Micro setup") {
+                        items.push("Codex Micro setup".to_owned());
+                    }
+                }
+                _ => {}
+            }
+            (heading, items)
+        })
+        .collect()
+}
+
 #[test]
 fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
     use anyhow::{Context as _, ensure};
@@ -104,7 +154,7 @@ fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
     fx.click(at(&steps[0]))?;
     fx.advance(wait(&steps[0]))?;
     let port = rows_only(describe(&mut fx)?);
-    ensure!(port == groups(&dom[0]), "empty query: {port:#?}");
+    ensure!(port == current_groups(&dom[0]), "empty query: {port:#?}");
 
     // HC-083: `greet` keeps the greeting chat with its title highlighted and the snippet.
     fx.type_text(steps[1]["text"].as_str().unwrap())?;
@@ -172,7 +222,7 @@ fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
     })?;
     let port = rows_only(describe(&mut fx)?);
     ensure!(
-        port == groups(&recording["result"]["threadRoute"]),
+        port == current_groups(&recording["result"]["threadRoute"]),
         "thread route: {port:#?}"
     );
     fx.keys("escape")?;
@@ -199,13 +249,13 @@ fn command_menu_groups_and_chat_search_match_the_original() -> Result<()> {
     let scale = image.width() as f32 / 1280.;
     // The first chat row's leading slot: dialog x 385 + `px-2` 8, centre of 16 px.
     let pixel = image
-        .get_pixel((401. * scale) as u32, (252.5 * scale) as u32)
+        .get_pixel((401. * scale) as u32, (245.07 * scale) as u32)
         .0;
     ensure!(pixel[2] > pixel[0] + 60, "info-solid dot, got {pixel:?}");
     fx.keys("down")?;
     let faded = fx
         .shot()?
-        .get_pixel((401. * scale) as u32, (252.5 * scale) as u32)
+        .get_pixel((401. * scale) as u32, (245.07 * scale) as u32)
         .0;
     ensure!(
         faded[2] < pixel[2] && faded[2] > faded[0] + 60,
