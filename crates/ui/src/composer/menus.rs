@@ -979,6 +979,7 @@ impl Composer {
         // down closes the menu.
         let menu = div()
             .id("menu")
+            .debug_selector(|| "anchored-menu".into())
             .occlude()
             .track_focus(&self.menu_focus.content)
             .on_key_down(cx.listener(Self::menu_key))

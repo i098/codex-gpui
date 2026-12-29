@@ -2608,4 +2608,70 @@ mod tests {
             ["/bin/sh", "/bin/bash", "/usr/bin/fish"]
         );
     }
+
+    #[test]
+    fn sidebar_search_and_general_match_spec_geometry() {
+        use gpui::{px, size};
+        let spec: serde_json::Value = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../refs/settings/dark@1440x900.spec.json"
+        )))
+        .unwrap();
+        let nodes = spec["nodes"].as_array().unwrap();
+        let rect_of = |pred: &dyn Fn(&serde_json::Value) -> bool| -> [f32; 4] {
+            let rect = nodes
+                .iter()
+                .find(|n| pred(n))
+                .expect("spec node")["rect"]
+                .as_array()
+                .unwrap();
+            [0, 1, 2, 3].map(|i| rect[i].as_f64().unwrap() as f32)
+        };
+        let ref_search = rect_of(&|n| {
+            n["cls"]
+                .as_str()
+                .is_some_and(|c| c.contains("border-primary-outline"))
+        });
+        let ref_general = rect_of(&|n| n["tag"] == "button" && n["label"] == "General");
+
+        let mut app = gpui::HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            std::sync::Arc::new(theme::Assets),
+            gpui_platform::current_headless_renderer,
+        );
+        app.update(|cx| {
+            cx.set_global(theme::Theme::dark());
+            theme::load_fonts(cx);
+        });
+        let window = app
+            .open_window(size(px(1440.), px(900.)), |_, cx| {
+                let integrations = cx.new(|_| super::integrations::State::default());
+                let (shell, _) = super::shell(
+                    &json!({}),
+                    &json!({}),
+                    Some("General"),
+                    integrations,
+                    cx,
+                );
+                shell
+            })
+            .unwrap();
+        app.run_until_parked();
+        app.update_window(window.into(), |_, window, cx| {
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+        let search = app
+            .debug_bounds(window.into(), "settings-search")
+            .unwrap()
+            .expect("settings-search bounds");
+        let general = app
+            .debug_bounds(window.into(), "settings-nav-General")
+            .unwrap()
+            .expect("settings-nav-General bounds");
+        assert_eq!(f32::from(search.origin.y), ref_search[1], "search y");
+        assert_eq!(f32::from(search.size.height), ref_search[3], "search h");
+        assert_eq!(f32::from(general.origin.y), ref_general[1], "general y");
+        assert_eq!(f32::from(general.size.height), ref_general[3], "general h");
+    }
 }

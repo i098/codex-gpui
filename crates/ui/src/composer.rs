@@ -4717,4 +4717,217 @@ mod tests {
             ]
         );
     }
+
+    fn composer_spec_rects(spec_json: &str, controls_json: &str) -> ([f32; 4], [f32; 4]) {
+        let spec: serde_json::Value = serde_json::from_str(spec_json).unwrap();
+        let controls: serde_json::Value = serde_json::from_str(controls_json).unwrap();
+        let to_rect = |v: &serde_json::Value| -> [f32; 4] {
+            let a = v.as_array().unwrap();
+            [0, 1, 2, 3].map(|i| a[i].as_f64().unwrap() as f32)
+        };
+        let menu = spec["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| {
+                n["cls"]
+                    .as_str()
+                    .is_some_and(|c| c.contains("ModelPickerDropdownContent"))
+            })
+            .expect("popover node");
+        let trigger = controls
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["label"] == "Select effort")
+            .expect("Select effort control");
+        (to_rect(&menu["rect"]), to_rect(&trigger["rect"]))
+    }
+
+    fn open_home_composer_window(
+        width: f32,
+        height: f32,
+    ) -> (
+        gpui::HeadlessAppContext,
+        gpui::AnyWindowHandle,
+        Entity<Composer>,
+    ) {
+        use gpui::AppContext as _;
+        let mut app = gpui::HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            std::sync::Arc::new(theme::Assets),
+            gpui_platform::current_headless_renderer,
+        );
+        app.update(|cx| {
+            cx.set_global(Theme::light());
+            theme::load_fonts(cx);
+        });
+        let composer = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let slot = composer.clone();
+        let window = app
+            .open_window(size(px(width), px(height)), |window, cx| {
+                let main = cx.new(|cx| crate::screens::home::HomeMain::new(window, cx));
+                *slot.borrow_mut() = Some(main.read(cx).composer.clone());
+                let sidebar = crate::screens::sidebar::home_sidebar(cx, None);
+                cx.new(|_| crate::Shell::new(sidebar, main.into()))
+            })
+            .unwrap();
+        let composer = composer.borrow().clone().unwrap();
+        app.run_until_parked();
+        app.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        (app, window.into(), composer)
+    }
+
+    fn click_bounds_center(
+        app: &mut gpui::HeadlessAppContext,
+        window: gpui::AnyWindowHandle,
+        target: Bounds<Pixels>,
+    ) {
+        let pos = target.center();
+        app.update_window(window, |_, window, cx| {
+            window.dispatch_event(
+                gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                    button: MouseButton::Left,
+                    position: pos,
+                    modifiers: Default::default(),
+                    click_count: 1,
+                    first_mouse: false,
+                }),
+                cx,
+            );
+            window.dispatch_event(
+                gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+                    button: MouseButton::Left,
+                    position: pos,
+                    modifiers: Default::default(),
+                    click_count: 1,
+                }),
+                cx,
+            );
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+    }
+
+    #[test]
+    fn effort_menu_aligns_right_edge_with_trigger() {
+        for (width, height, spec_json, controls_json) in [
+            (
+                1440.,
+                900.,
+                include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../refs/composer/light@1440x900.spec.json"
+                )),
+                include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../refs/composer/light@1440x900.controls.json"
+                )),
+            ),
+            (
+                1280.,
+                832.,
+                include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../refs/composer/light@1280x832.spec.json"
+                )),
+                include_str!(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../refs/composer/light@1280x832.controls.json"
+                )),
+            ),
+        ] {
+            let (ref_menu, ref_trigger) = composer_spec_rects(spec_json, controls_json);
+            let ref_right_offset = (ref_menu[0] + ref_menu[2]) - (ref_trigger[0] + ref_trigger[2]);
+            let ref_gap = ref_trigger[1] - (ref_menu[1] + ref_menu[3]);
+            let (mut app, window, _) = open_home_composer_window(width, height);
+            let closed_trigger = app
+                .debug_bounds(window, "model-picker")
+                .unwrap()
+                .expect("model-picker bounds");
+            click_bounds_center(&mut app, window, closed_trigger);
+            let trigger = app
+                .debug_bounds(window, "model-picker")
+                .unwrap()
+                .expect("open model-picker bounds");
+            let menu = app
+                .debug_bounds(window, "anchored-menu")
+                .unwrap()
+                .expect("anchored-menu bounds");
+            let right_offset = f32::from(menu.right()) - f32::from(trigger.right());
+            let gap = f32::from(trigger.top()) - f32::from(menu.bottom());
+            assert!(
+                (right_offset - ref_right_offset).abs() <= 1.,
+                "{width}x{height}: right_offset={right_offset}, ref={ref_right_offset}"
+            );
+            assert!(
+                (f32::from(menu.size.width) - ref_menu[2]).abs() <= 1.,
+                "{width}x{height}: width={}, ref={}",
+                f32::from(menu.size.width),
+                ref_menu[2]
+            );
+            assert!(
+                (gap - ref_gap).abs() <= 1.,
+                "{width}x{height}: gap={gap}, ref={ref_gap}"
+            );
+        }
+    }
+
+    #[test]
+    fn slider_ring_hidden_on_mouse_click_and_shown_on_keyboard() {
+        let (mut app, window, composer) = open_home_composer_window(1440., 900.);
+        app.update_window(window, |_, window, cx| {
+            let focus = composer.read(cx).focus_handle.clone();
+            focus.focus(window, cx);
+            window.dispatch_keystroke(gpui::Keystroke::parse("a").unwrap(), cx);
+            assert!(composer.read(cx).focus_handle.is_focused(window));
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        let trigger = app
+            .debug_bounds(window, "model-picker")
+            .unwrap()
+            .expect("model-picker bounds");
+        click_bounds_center(&mut app, window, trigger);
+        app.update_window(window, |_, window, cx| {
+            let c = composer.read(cx);
+            assert!(c.menu == Some(Menu::Effort));
+            assert!(
+                !c.slider_focus.read(cx).visible(window),
+                "slider ring must stay hidden after mouse click"
+            );
+        })
+        .unwrap();
+        app.update_window(window, |_, window, cx| {
+            window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(window, |_, window, cx| {
+            let model_focus = composer.read(cx).model_focus.clone();
+            model_focus.focus(window, cx);
+            window.dispatch_keystroke(gpui::Keystroke::parse("enter").unwrap(), cx);
+        })
+        .unwrap();
+        app.run_until_parked();
+        app.update_window(window, |_, window, cx| {
+            window.draw(cx).clear(cx);
+            let slider = {
+                let c = composer.read(cx);
+                assert!(c.menu == Some(Menu::Effort));
+                c.slider_focus.read(cx).handle.clone()
+            };
+            slider.focus(window, cx);
+            assert!(
+                composer.read(cx).slider_focus.read(cx).visible(window),
+                "slider ring must show for keyboard focus"
+            );
+        })
+        .unwrap();
+    }
 }
