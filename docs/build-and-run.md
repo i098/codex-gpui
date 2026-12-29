@@ -15,7 +15,7 @@ The workspace also builds on Linux, with GPUI's no-op text system, for CI (fmt, 
 The Linux CI jobs, `quick` and `rust`, run on GitHub-hosted Ubuntu and disable debug information and incremental compilation.
 `quick` runs `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D warnings` before `rust` and `windows` start, and `rust` stops after 45 minutes.
 Each job uses only its own workspace's `target` directory and removes that directory after success or failure.
-Every CI and release job takes its runner labels from `.github/workflows/runners.yml` and its Rust setup (build packages, sccache, the pinned toolchain, Cargo cache) from `.github/actions/setup-rust`; move a runner or change a setup step there. `python3 tools/test_ci_workflows.py` checks that no job names a runner or repeats a setup step itself.
+Every CI and release job takes its runner labels from `.github/workflows/runners.yml` and its Rust setup (hosted disk cleanup, build packages, Homebrew PATH, Metal check, sccache, the pinned toolchain, Cargo cache and shared cache key) from `.github/actions/setup-rust`; move a runner or change a setup step there. `python3 tools/test_ci_workflows.py` checks that no job names a runner or repeats a setup step itself.
 CI skips draft pull requests by default. Marking a pull request ready for review starts the normal run; maintainers can also use Actions > ci > Run workflow to test a draft branch. A newer push to a pull request cancels its older run; pushes to `main` always run. A pull request that changes only the listed documentation files (the `changes` job in `.github/workflows/ci.yml`) skips the build jobs, and the `ci-ok` check still reports success.
 
 

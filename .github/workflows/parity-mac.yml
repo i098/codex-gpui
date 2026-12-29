@@ -70,8 +70,6 @@ jobs:
           } >>"$GITHUB_ENV"
           echo "HEAD_SHA=$(git rev-parse HEAD)" >>"$GITHUB_ENV"
       - uses: i098/codex-gpui/.github/actions/setup-rust@main
-      - name: Check the Metal compiler
-        run: xcrun --find metal || { echo "::error::The runner has no Metal compiler (gpui_apple needs full Xcode, not only Command Line Tools)"; exit 1; }
       - name: Run the parity gate
         run: |
           mkdir -p "$SCRATCH/out"
