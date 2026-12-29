@@ -3836,8 +3836,6 @@ impl Render for FileView {
     }
 }
 
-/// The `Open file` tab's body (`review.fileSource.browser.heading`), as `refs/files-find`
-/// lays it out: a 32 px secondary icon, 12 px above the title, 8 px above the subtitle.
 fn browser_empty(t: &Theme) -> gpui::AnyElement {
     div()
         .id("file-browser-empty")

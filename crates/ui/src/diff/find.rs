@@ -440,11 +440,6 @@ impl FileView {
         cx.notify();
     }
 
-    /// The original's file search panel (CodeMirror's, restyled): the query field with its
-    /// `Match case`, `Match whole word` and `Use regular expression` toggles, `N of M`, the
-    /// previous and next arrows, and the round close button on its top right corner.
-    /// shortcut: geometry measured from `refs/files-find` pixels (the panel is in a shadow
-    /// root the spec does not see); check it against the ref on a Mac.
     pub(super) fn file_find_bar(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let t = cx.theme();
         let query = self
