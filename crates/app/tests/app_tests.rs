@@ -390,6 +390,8 @@ mod shortcuts_dialog;
 mod sidebar_groups;
 #[path = "sidebar_search.rs"]
 mod sidebar_search;
+#[path = "sidebar_search_host.rs"]
+mod sidebar_search_host;
 #[path = "sketch.rs"]
 mod sketch;
 #[path = "slash_commands.rs"]
