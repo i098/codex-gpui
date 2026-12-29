@@ -55,9 +55,9 @@ class Inventory(unittest.TestCase):
             "settings_git_family",
         ):
             self.assertNotIn(name, targets)
-        self.assertEqual(len(tests), 508)
+        self.assertEqual(len(tests), 510)
         applicable = [test for test in tests if test["mac_applicable"]]
-        self.assertEqual(len(applicable), 501)
+        self.assertEqual(len(applicable), 503)
         applicable_ids = {f"{test['target']}::{test['name']}" for test in applicable}
         for test_id in (
             "s034::recorded_switch_writes_and_back_navigation",
