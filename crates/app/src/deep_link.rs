@@ -4,6 +4,7 @@ use crate::{Root, Route, State, windows};
 use gpui::{App, AppContext as _, BorrowAppContext as _, Context, Focusable, Window};
 use std::borrow::Cow;
 use ui::screens::connections::Tab;
+use ui::workspace::WorkspaceLayout;
 use url::Url;
 
 mod navigation;
