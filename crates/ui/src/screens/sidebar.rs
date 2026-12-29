@@ -2013,11 +2013,7 @@ fn thread_row(
                     .top(px(if activity { 6. } else { 5. }))
                     // Right insets in the 272 px row, so the title follows the panel's width.
                     .right(px(if activity {
-                        if focused || hovered {
-                            85.
-                        } else {
-                            5.
-                        }
+                        if focused || hovered { 85. } else { 5. }
                     } else if focused || hovered {
                         56.
                     } else {
