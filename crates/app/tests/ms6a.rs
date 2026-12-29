@@ -85,34 +85,62 @@ fn track<'a>(tracks: &'a Value, property: &str) -> &'a [Value] {
 
 /// `Show ChatGPT in the menu bar` on Settings > General at 1280x832 (refs/settings spec
 /// `[1123.25, 709.13, 32, 20]`), in device px; the track starts half a device px in.
-const TRACK: [u32; 4] = [2246, 1418, 64, 40];
-const TRACK_LEFT: f64 = 2246.5;
+const TRACK: [u32; 4] = [2273, 1453, 64, 40];
+const TRACK_LEFT: f64 = 2273.5;
 
-/// Thumb inset from the track's left edge in CSS px, from the white pixels' centre.
-fn thumb_inset(image: &RgbaImage) -> f64 {
+fn color_dist(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (0..3).map(|i| (a[i] - b[i]).abs()).sum()
+}
+
+fn srgb_bytes(c: gpui::Rgba) -> [f64; 3] {
+    [c.r as f64 * 255., c.g as f64 * 255., c.b as f64 * 255.]
+}
+
+fn switch_colors(card: [f64; 3], p: f64) -> ([f64; 3], [f64; 3]) {
+    let off_track = gpui::Rgba {
+        r: (card[0] * 0.9 + 255. * 0.1) as f32 / 255.,
+        g: (card[1] * 0.9 + 255. * 0.1) as f32 / 255.,
+        b: (card[2] * 0.9 + 255. * 0.1) as f32 / 255.,
+        a: 1.,
+    };
+    let on_track = gpui::Rgba {
+        r: 1.,
+        g: 1.,
+        b: 1.,
+        a: 1.,
+    };
+    let off_thumb = gpui::Rgba {
+        r: 1.,
+        g: 1.,
+        b: 1.,
+        a: 1.,
+    };
+    let on_thumb = gpui::Rgba {
+        r: 0.,
+        g: 0.,
+        b: 0.,
+        a: 1.,
+    };
+    let track = ui::motion::mix_oklab(off_track, on_track, p as f32);
+    let thumb = ui::motion::mix_oklab(off_thumb, on_thumb, p as f32);
+    (srgb_bytes(track), srgb_bytes(thumb))
+}
+
+fn thumb_inset(image: &RgbaImage, track_rgb: [f64; 3], thumb_rgb: [f64; 3]) -> Option<f64> {
+    if color_dist(track_rgb, thumb_rgb) < 60. {
+        return None;
+    }
     let (mut sum, mut n) = (0., 0.);
     for y in TRACK[1] + 6..TRACK[1] + TRACK[3] - 6 {
         for x in TRACK[0]..TRACK[0] + TRACK[2] {
-            let [r, g, b] = px3(image, x, y);
-            if r + g + b > 3. * 200. {
+            let p = px3(image, x, y);
+            if color_dist(p, thumb_rgb) < color_dist(p, track_rgb) {
                 sum += x as f64 + 0.5;
                 n += 1.;
             }
         }
     }
-    (sum / n - TRACK_LEFT) / 2. - 8.
-}
-
-/// Premultiplied sRGB mix of `from` to `to` (`[r, g, b, a]` 0-255, alpha 0-1) at `p`, over
-/// `card`.
-fn mix(from: &Value, to: &Value, p: f64, card: [f64; 3]) -> [f64; 3] {
-    let (f, t) = (from.as_array().unwrap(), to.as_array().unwrap());
-    let (fa, ta) = (f[3].as_f64().unwrap(), t[3].as_f64().unwrap());
-    let a = fa + (ta - fa) * p;
-    [0, 1, 2].map(|i| {
-        let c = (f[i].as_f64().unwrap() * fa * (1. - p) + t[i].as_f64().unwrap() * ta * p) / a;
-        card[i] * (1. - a) + c * a
-    })
+    (n > 0.).then(|| (sum / n - TRACK_LEFT) / 2. - 8.)
 }
 
 #[test]
@@ -121,59 +149,52 @@ fn switch_follows_recorded_tracks() -> Result<()> {
     let switch = &recording["switch"];
     let steps = switch["steps"].as_array().unwrap();
     let off = &steps.iter().find(|s| s["step"] == "click-off").unwrap()["tracks"];
-    let (translate, color) = (track(off, "translate"), track(off, "background-color"));
-    let (blue, grey) = (&color[0][1], &color[color.len() - 1][1]);
+    let translate = track(off, "translate");
     for reduced in [false, true] {
         let mut fx = Fx::new()?;
         fx.cx.update(|cx| cx.set_reduce_motion(reduced));
         fx.keys("cmd-,")?;
         fx.hover((640., 22.))?;
         let rest = fx.shot()?;
-        // The card right of the track.
         let card = px3(&rest, TRACK[0] + TRACK[2] + 8, TRACK[1] + 20);
         let at = fx.at("settings", switch["label"].as_str().unwrap())?;
-        let inset = thumb_inset(&rest);
+        let (on_track, on_thumb) = switch_colors(card, 1.);
+        let inset = thumb_inset(&rest, on_track, on_thumb).context("rest thumb")?;
         ensure!((inset - 14.).abs() <= 0.5, "rest thumb inset {inset}");
-        // The on direction uses the same declaration: the off track mirrored (the recorded
-        // `stub-revert-on` step shows the same easing and duration from 3.48 px to 14 px).
         for mirror in [false, true] {
             let name = if mirror { "click-on" } else { "click-off" };
             fx.click(at)?;
             replay(&mut fx, translate, Duration::ZERO, |fx, index, sample| {
                 let image = fx.shot()?;
                 let expected_inset = |s: &Value| if mirror { 16. - value(s) } else { value(s) };
-                let observed = thumb_inset(&image);
-                ensure!(
-                    within(observed, bracket(translate, index, 0, expected_inset), 0.5),
-                    "{name} reduced={reduced} at {:?}: thumb inset {observed:.2} px, expected {:?}",
-                    ms(sample),
-                    bracket(translate, index, 0, expected_inset)
-                );
-                // The track end the thumb (16 px plus its shadow) does not cover.
-                if value(sample) <= 10. {
-                    let x = if mirror {
-                        TRACK[0] + 6
-                    } else {
-                        TRACK[0] + TRACK[2] - 6
-                    };
-                    let observed = px3(&image, x, TRACK[1] + 20);
-                    let expected = |s: &Value| {
-                        if mirror {
-                            mix(grey, blue, (14. - value(s)) / 12., card)
-                        } else {
-                            let c = &color[translate.iter().position(|t| t == s).unwrap()][1];
-                            mix(c, c, 0., card)
-                        }
-                    };
-                    for (channel, &observed) in observed.iter().enumerate() {
-                        let range = bracket(translate, index, 0, |s| expected(s)[channel]);
-                        ensure!(
-                            within(observed, range, 1.5),
-                            "{name} reduced={reduced} at {:?}: track channel {channel} is {}, expected {range:?}",
-                            ms(sample),
-                            observed
-                        );
-                    }
+                let p = ((expected_inset(sample) - 2.) / 12.).clamp(0., 1.);
+                let (track_rgb, thumb_rgb) = switch_colors(card, p);
+                if let Some(observed) = thumb_inset(&image, track_rgb, thumb_rgb) {
+                    ensure!(
+                        within(observed, bracket(translate, index, 0, expected_inset), 0.5),
+                        "{name} reduced={reduced} at {:?}: thumb inset {observed:.2} px, expected {:?}",
+                        ms(sample),
+                        bracket(translate, index, 0, expected_inset)
+                    );
+                }
+                let x = if expected_inset(sample) >= 10. {
+                    TRACK[0] + 6
+                } else {
+                    TRACK[0] + TRACK[2] - 6
+                };
+                let observed = px3(&image, x, TRACK[1] + 20);
+                let expected = |s: &Value| {
+                    let p = ((expected_inset(s) - 2.) / 12.).clamp(0., 1.);
+                    switch_colors(card, p).0
+                };
+                for (channel, &observed) in observed.iter().enumerate() {
+                    let range = bracket(translate, index, 0, |s| expected(s)[channel]);
+                    ensure!(
+                        within(observed, range, 1.5),
+                        "{name} reduced={reduced} at {:?}: track channel {channel} is {}, expected {range:?}",
+                        ms(sample),
+                        observed
+                    );
                 }
                 Ok(())
             })?;

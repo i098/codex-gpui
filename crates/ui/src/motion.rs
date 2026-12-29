@@ -254,6 +254,22 @@ impl HoverFade {
     }
 }
 
+pub struct ButtonFade {
+    epoch: std::time::Instant,
+    hover: HoverFade,
+    press: HoverFade,
+}
+
+impl ButtonFade {
+    pub(crate) fn new(epoch: std::time::Instant) -> Self {
+        Self {
+            epoch,
+            hover: HoverFade::default(),
+            press: HoverFade::default(),
+        }
+    }
+}
+
 /// The visual child of an icon button. The outer button keeps its actions and tooltip.
 /// Hover and press use separate CSS tracks, including reversal shortening.
 /// These tracks stay active under reduced motion, as recorded in `refs/interactions/ms1.json`.
@@ -264,22 +280,22 @@ pub(crate) struct ButtonVisual<E: Styled + IntoElement + 'static> {
     pub hover: Hsla,
     pub foreground: Hsla,
     pub selected: bool,
+    pub state: Option<gpui::Entity<ButtonFade>>,
 }
 
 impl<E: Styled + IntoElement + 'static> RenderOnce for ButtonVisual<E> {
     fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = window.use_keyed_state("button-fade", cx, |_, cx| {
-            (
-                cx.background_executor().now(),
-                HoverFade::default(),
-                HoverFade::default(),
-            )
+        let shared = self.state.is_some();
+        let state = self.state.unwrap_or_else(|| {
+            window.use_keyed_state("button-fade", cx, |_, cx| {
+                ButtonFade::new(cx.background_executor().now())
+            })
         });
-        let (epoch, hover, press) = state.read(cx);
-        let now = cx.background_executor().now() - *epoch;
-        let progress = hover.value(now);
-        let pressed = press.value(now);
-        if hover.is_animating(now) || press.is_animating(now) {
+        let fade = state.read(cx);
+        let now = cx.background_executor().now() - fade.epoch;
+        let progress = fade.hover.value(now);
+        let pressed = fade.press.value(now);
+        if fade.hover.is_animating(now) || fade.press.is_animating(now) {
             window.request_animation_frame();
         }
         if progress > 0.0 && !self.selected {
@@ -312,31 +328,42 @@ impl<E: Styled + IntoElement + 'static> RenderOnce for ButtonVisual<E> {
             .bg(fill)
             .on_hover({
                 let state = state.clone();
-                move |hovered, _, cx| {
-                    state.update(cx, |(epoch, hover, press), cx| {
-                        let now = cx.background_executor().now() - *epoch;
-                        hover.set_hovered(*hovered, now);
+                move |hovered, window, cx| {
+                    state.update(cx, |fade, cx| {
+                        let now = cx.background_executor().now() - fade.epoch;
+                        fade.hover.set_hovered(*hovered, now);
                         if !hovered {
-                            press.set_hovered(false, now);
+                            fade.press.set_hovered(false, now);
                         }
                         cx.notify();
-                    })
+                    });
+                    if shared {
+                        window.refresh();
+                    }
                 }
             })
             .on_mouse_down(MouseButton::Left, {
                 let state = state.clone();
-                move |_, _, cx| {
-                    state.update(cx, |(epoch, _, press), cx| {
-                        press.set_hovered(true, cx.background_executor().now() - *epoch);
+                move |_, window, cx| {
+                    state.update(cx, |fade, cx| {
+                        let now = cx.background_executor().now() - fade.epoch;
+                        fade.press.set_hovered(true, now);
                         cx.notify();
-                    })
+                    });
+                    if shared {
+                        window.refresh();
+                    }
                 }
             })
-            .on_mouse_up(MouseButton::Left, move |_, _, cx| {
-                state.update(cx, |(epoch, _, press), cx| {
-                    press.set_hovered(false, cx.background_executor().now() - *epoch);
+            .on_mouse_up(MouseButton::Left, move |_, window, cx| {
+                state.update(cx, |fade, cx| {
+                    let now = cx.background_executor().now() - fade.epoch;
+                    fade.press.set_hovered(false, now);
                     cx.notify();
-                })
+                });
+                if shared {
+                    window.refresh();
+                }
             })
             .child(self.glyph)
     }

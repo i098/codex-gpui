@@ -205,9 +205,11 @@ fn primary_success_updates_the_model_and_remembers_the_announcement() -> Result<
         .iter()
         .map(|request| json!({"method": request["method"], "params": request["params"]}))
         .collect();
+    let got = fx.sent()?;
     ensure!(
-        fx.sent()?[before..] == expected,
-        "primary model write differs from the original"
+        got[before..] == expected,
+        "primary model write differs from the original: got {:?}, expected {expected:?}",
+        &got[before..]
     );
     fx.shot()?
         .save(evidence_directory()?.join("announcement-primary-success.png"))?;
@@ -313,7 +315,7 @@ fn changing_models_preserves_an_explicit_approval_choice() -> Result<()> {
     ensure!(composer.read_with(&fx.cx, |composer, _| composer.permission()) == Permission::Ask);
     fx.click(fx.at("home", "GPT-6 Astra")?)?;
     fx.keys("down enter")?;
-    fx.keys("down enter")?;
+    fx.keys("down down enter")?;
     fx.wait("the model write", |fx| {
         fx.read(|root, _| root.config()["model"] == rec["announcement"]["model"])
     })?;

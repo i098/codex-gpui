@@ -1668,6 +1668,7 @@ impl Composer {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut editor = Self::new("Edit message", false, cx);
+        editor.requires_model = false;
         editor.set_text(message, cx);
         editor.on_cancel_edit = Some(Rc::new(cancel));
         editor.focus_handle.focus(window, cx);
@@ -3074,11 +3075,12 @@ impl Composer {
                     if let Some(f) = self.on_model.clone() {
                         f(None, cx);
                     }
+                    self.toggle_menu(Menu::Effort, window, cx);
                 } else {
                     self.select_model(index - 1);
+                    self.toggle_menu(Menu::Effort, window, cx);
+                    self.picked(cx);
                 }
-                self.toggle_menu(Menu::Effort, window, cx);
-                self.picked(cx);
             }
             // `mh.Item` `onSelect`: a new version becomes the selection, then the menu closes.
             // The row after the versions is the `Internal models` sub trigger.

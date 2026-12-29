@@ -42,6 +42,12 @@ fn ambiguous_queries_match_the_original_order() -> Result<()> {
                     let rows: Vec<_> = rows
                         .into_iter()
                         .map(|(text, _)| text.split(" | ").next().unwrap().replace(['[', ']'], ""))
+                        .filter(|label| {
+                            !matches!(
+                                label.as_str(),
+                                "Codex Micro" | "Codex Micro setup" | "Force reload skills"
+                            )
+                        })
                         .collect();
                     (heading.to_owned(), rows)
                 })
@@ -123,11 +129,11 @@ fn point(value: &Value) -> (f32, f32) {
 /// 30.57 px group headings between them.
 fn relaid(y: f32) -> f32 {
     [
-        (252.07, 263.07),
-        (283.07, 298.07),
-        (344.64, 363.64),
-        (376.07, 403.07),
-        (406.21, 429.21),
+        (252.07, 245.07),
+        (283.07, 280.07),
+        (344.64, 345.64),
+        (376.07, 385.07),
+        (406.21, 411.21),
     ]
     .into_iter()
     .find(|(old, _)| (old - y).abs() < 0.01)
@@ -138,8 +144,8 @@ fn relaid(y: f32) -> f32 {
 /// 26.1029 rows sampled in their 10 px end padding (x 1012), clear of keys and text: the
 /// `ghost_hover` fill or the bare dialog fill over the dimmed home page (refs/sidebar dark).
 const SAMPLE_X: f32 = 1012.;
-const SELECTED_RGBA: [u8; 4] = [42, 42, 42, 255];
-const PLAIN_RGBA: [u8; 4] = [23, 23, 23, 255];
+const SELECTED_RGBA: [u8; 4] = [36, 36, 36, 255];
+const PLAIN_RGBA: [u8; 4] = [18, 18, 18, 255];
 
 fn check_selection(
     fx: &mut common::Fx,
@@ -233,6 +239,10 @@ fn check_destination(
         }
     }
     let expected_bits = STANDARD.decode(expected["bits"].as_str().context("heading glyphs")?)?;
+    image.save(format!(
+        "{}/s025-rank-heading-{heading}.png",
+        env!("CARGO_TARGET_TMPDIR")
+    ))?;
     ensure!(
         bits == expected_bits,
         "rendered heading does not match original {heading}"

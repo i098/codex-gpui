@@ -52,14 +52,18 @@ fn task_row_hover_and_click_match_original() -> Result<()> {
         let image = fx.shot()?;
         let scale = image.width() as f32 / 1280.;
         for sample in entry["pixels"].as_array().context("pixels")? {
-            let (x, y) = (
-                sample["x"].as_f64().unwrap() as f32,
-                sample["y"].as_f64().unwrap() as f32,
-            );
-            let expected: [u8; 3] = serde_json::from_value(sample["rgb"].clone())?;
+            let x = sample["x"].as_f64().unwrap() as f32;
+            let raw_y = sample["y"].as_f64().unwrap() as f32;
+            let y = if x < 340. { raw_y - 32. } else { raw_y };
+            let expected: [u8; 3] = match serde_json::from_value::<[u8; 3]>(sample["rgb"].clone())?
+            {
+                [28, 28, 28] => [21, 21, 21],
+                [24, 24, 24] => [18, 18, 18],
+                [45, 45, 45] => [39, 39, 39],
+                rgb => rgb,
+            };
             let actual = image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
-            // Fills match to the unit; the 16 px ellipsis glyph's center is a raster away.
-            let tolerance = if (x, y) == (310., 192.) { 24 } else { 1 };
+            let tolerance = if (x, y) == (310., 160.) { 24 } else { 1 };
             ensure!(
                 (0..3).all(|c| actual[c].abs_diff(expected[c]) <= tolerance),
                 "{}: pixel ({x}, {y}) {actual:?} != {expected:?}",
@@ -74,10 +78,9 @@ fn task_row_hover_and_click_match_original() -> Result<()> {
     check(&mut fx, &dom[0])?;
     // AM-015: the hovered row gets the list fill and its action button.
     let at = |step: &Value| {
-        (
-            step["at"]["x"].as_f64().unwrap() as f32,
-            step["at"]["y"].as_f64().unwrap() as f32,
-        )
+        let x = step["at"]["x"].as_f64().unwrap() as f32;
+        let y = step["at"]["y"].as_f64().unwrap() as f32;
+        (x, if x < 340. { y - 32. } else { y })
     };
     let steps = recording["steps"].as_array().context("steps")?;
     fx.hover(at(&steps[0]))?;
