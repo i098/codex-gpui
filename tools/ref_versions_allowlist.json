@@ -4,14 +4,6 @@
     "interactions",
     "pull-requests"
   ],
-  "max_positioned_icon_files": 184,
-  "legacy_ref_readers": [
-    {
-      "path": "tools/icons/check.json",
-      "ref_dir": "refs-26.1029",
-      "count": 834,
-      "reason": "Icon positions and colors need macOS chrome-headless-shell refitting via tools/icons/build.py; 32 of 36 spec files changed SVG counts in 26.1120.",
-      "owner": "macOS icon refit"
-    }
-  ]
+  "max_positioned_icon_files": 85,
+  "legacy_ref_readers": []
 }
