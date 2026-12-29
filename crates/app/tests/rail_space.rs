@@ -15,10 +15,6 @@ use ui::screens::space::{PageRetry, Pages, Retry, Spaces, View};
 
 const RECORDING: &str = include_str!("../../../fixtures/space-sites.json");
 
-/// The `Pages` and `Sites` pills of the landing's tab bar, at 1280×832.
-const PAGES_TAB: (f32, f32) = (280., 244.);
-const SITES_TAB: (f32, f32) = (492., 244.);
-
 fn names(fx: &Fx) -> Option<Vec<String>> {
     fx.read(|root, cx| {
         let page = root.space_page()?.read(cx);
@@ -69,23 +65,35 @@ fn rail_space_lists_spaces_from_every_page() -> Result<()> {
     // The tab bar between the Spaces and the Pages: `Pages` switches the list, and a
     // tab whose source has not loaded does not.
     let view = |fx: &Fx| fx.read(|root, cx| root.space_page().map(|page| page.read(cx).view));
-    fx.click(PAGES_TAB)?;
+    for tab in [
+        "space-tab-suggested",
+        "space-tab-all",
+        "space-tab-pages",
+        "space-tab-pinned",
+        "space-tab-files",
+        "space-tab-sites",
+    ] {
+        ensure!(
+            fx.cx.debug_bounds(fx.window, tab)?.is_some(),
+            "missing debug_selector {tab}"
+        );
+    }
+    fx.click_id("space-tab-pages")?;
     ensure!(view(&fx) == Some(View::Pages), "view {:?}", view(&fx));
-    fx.click(SITES_TAB)?;
+    fx.click_id("space-tab-sites")?;
     ensure!(
         view(&fx) == Some(View::Pages),
         "a tab without a source switched the view"
     );
     // Hovering a Page row records it, which hides its divider and the one above it.
     let hovered = |fx: &Fx| fx.read(|root, cx| root.space_page().unwrap().read(cx).hovered);
-    for (at, row) in [((300., 296.), 0), ((300., 326.), 1)] {
-        fx.hover(at)?;
+    for (id, row) in [
+        ("page-page-00000000000000000000000003", 0),
+        ("page-page-00000000000000000000000004", 1),
+    ] {
+        fx.hover_id(id)?;
         fx.advance(ui::motion::BASIC)?;
-        ensure!(
-            hovered(&fx) == Some(row),
-            "hover {at:?}: {:?}",
-            hovered(&fx)
-        );
+        ensure!(hovered(&fx) == Some(row), "hover {id}: {:?}", hovered(&fx));
     }
     // `reference_shot` parks the pointer, so this one keeps it on the second Page.
     if let Some(dir) = std::env::var_os("CGX_SPACE_EVIDENCE") {
@@ -93,7 +101,7 @@ fn rail_space_lists_spaces_from_every_page() -> Result<()> {
         fx.shot()?
             .save(std::path::Path::new(&dir).join("hover-rail-space.png"))?;
     }
-    fx.hover((640., 22.))?;
+    fx.hover_id("space-search")?;
     fx.advance(ui::motion::BASIC)?;
     ensure!(hovered(&fx).is_none(), "leave: {:?}", hovered(&fx));
 
