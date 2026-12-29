@@ -500,21 +500,14 @@ mod root_tests {
         }
     }
 
-    fn pump(
-        cx: &mut gpui::HeadlessAppContext,
-        label: &str,
-        done: impl Fn(&gpui::HeadlessAppContext) -> bool,
-    ) {
+    fn pump(cx: &mut gpui::HeadlessAppContext, done: impl Fn(&gpui::HeadlessAppContext) -> bool) {
         let started = Instant::now();
         loop {
             cx.run_until_parked();
             if done(cx) {
                 return;
             }
-            assert!(
-                started.elapsed() < Duration::from_secs(30),
-                "timed out: {label}"
-            );
+            assert!(started.elapsed() < Duration::from_secs(30), "timed out");
             std::thread::sleep(Duration::from_millis(10));
         }
     }
