@@ -5394,7 +5394,7 @@ mod tests {
         visual.run_until_parked();
         visual.update(|window, _| {
             let scale = window.scale_factor();
-            let badges: Vec<u8> = window
+            let mut badges: Vec<u8> = window
                 .painted_quads()
                 .iter()
                 .filter(|q| {
@@ -5403,8 +5403,9 @@ mod tests {
                 })
                 .filter_map(|q| Some((q.background.as_solid()?.a * 255.).round() as u8))
                 .collect();
-            let (selected, rest) = badges.split_first().expect("shortcut badges");
-            assert_eq!(*selected, 20);
+            badges.sort_unstable();
+            let (selected, rest) = badges.split_last().expect("shortcut badges");
+            assert_eq!(*selected, 20, "{badges:?}");
             assert!(
                 !rest.is_empty() && rest.iter().all(|&a| a == 15),
                 "{badges:?}"

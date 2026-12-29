@@ -585,6 +585,11 @@ fn paint_line(
         // at large x and flips glyphs that sit on a 1/4 device px subpixel tie.
         let (mut row_x, mut row_start) = (glyph_origin.x, px(0.));
         let unit = window.scale_factor() * 64.;
+        let first_position = layout
+            .runs
+            .iter()
+            .find_map(|run| run.glyphs.first())
+            .map_or(px(0.), |glyph| glyph.position.x);
         let mut max_glyph_size = size(px(0.), px(0.));
         let mut first_glyph_x = origin.x;
         for (run_ix, run) in layout.runs.iter().enumerate() {
@@ -668,11 +673,12 @@ fn paint_line(
 
                     if let Some(style_run) = style_run {
                         let style_run_start = run_end;
-                        if glyph.position.x > row_start {
-                            let advance = f32::from(glyph.position.x - row_start) * unit;
+                        let run_start = glyph.position.x - first_position;
+                        if run_start > row_start {
+                            let advance = f32::from(run_start - row_start) * unit;
                             row_x += px(advance.ceil() / unit);
-                            row_start = glyph.position.x;
-                            glyph_origin.x = row_x;
+                            row_start = run_start;
+                            glyph_origin.x = row_x + first_position;
                         }
                         if let Some((_, underline_style, underline_range)) = &mut current_underline
                         {
@@ -1417,6 +1423,49 @@ mod tests {
                 assert_underline_primitives_eq(&window.next_frame.scene.underlines, &original);
             }
         });
+    }
+
+    #[gpui::test]
+    fn search_title_runs_start_on_the_reference_layout_units(cx: &mut TestAppContext) {
+        let window = cx.add_window(|_, _| {
+            UnderlineHandlerTestView(Rc::new(|window: &mut Window, cx: &mut App| {
+                const MAC_TIE_BIAS: f32 = 1. / 4096.;
+                const MATH_ADVANCE: f32 = 4814. * 14. / 2048.;
+                const REFERENCE_MATH_WIDTH: f32 = 4213. / 128.;
+                let run = |len, wavy| DecorationRun {
+                    len,
+                    color: black(),
+                    background_color: None,
+                    underline: Some(UnderlineStyle {
+                        thickness: px(1.),
+                        color: Some(black()),
+                        wavy,
+                    }),
+                    strikethrough: None,
+                };
+                let mut line =
+                    underline_test_line("math.py", &[run(4, true), run(3, false)], false, window);
+                let layout = Arc::get_mut(&mut line.layout).unwrap();
+                for glyph in layout.runs.iter_mut().flat_map(|run| &mut run.glyphs) {
+                    glyph.position.x = px(glyph.index as f32 * MATH_ADVANCE / 4. + MAC_TIE_BIAS);
+                }
+                let mut starts = Vec::new();
+                line.paint_with_underline_handler(
+                    point(px(527.), px(236.)),
+                    px(21.),
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                    |_, origin, _, _, _| starts.push(f32::from(origin.x) - 527. - MAC_TIE_BIAS),
+                )
+                .unwrap();
+                assert_eq!(starts, [0., REFERENCE_MATH_WIDTH]);
+            }))
+        });
+        cx.simulate_window_scale_factor_change(window.into(), 2.);
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
     }
 
     #[gpui::test]
