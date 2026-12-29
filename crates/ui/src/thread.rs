@@ -3492,12 +3492,10 @@ impl Render for ThreadView {
                 // (370.8 -> 371), so every turn starts on a device pixel.
                 // shortcut: rounds the summed heights, not each one; the same for two turns.
                 // Only with a live-watched turn (refs/terminal): refs/thread matches unsnapped.
-                let body = body
-                    .when(live_turn.is_some(), |b| b.snap_origin())
-                    .when(
-                        keeps_live_room(turn, live_turn.map(String::as_str), i + 1 == n),
-                        |b| b.min_h(live_min_h),
-                    );
+                let body = body.when(live_turn.is_some(), |b| b.snap_origin()).when(
+                    keeps_live_room(turn, live_turn.map(String::as_str), i + 1 == n),
+                    |b| b.min_h(live_min_h),
+                );
                 match &self.forked_from {
                     Some(parent) if i == 0 && stand_in.is_none() => div()
                         .flex()
