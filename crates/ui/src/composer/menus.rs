@@ -575,7 +575,7 @@ impl Composer {
                                     let dragged = effort.clone();
                                     let state = state.clone();
                                     div()
-                                        .debug_selector(move || format!("effort-stop-{effort}"))
+                                        .debug_selector(|| format!("effort-stop-{effort}"))
                                         .id(("effort", i))
                                         .absolute()
                                         .left(px(dot_x(i as f32) - step / 2.))

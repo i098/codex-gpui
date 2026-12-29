@@ -187,6 +187,7 @@ const FLOWS: &[(&str, Flow)] = &[
 ];
 
 fn main() {
+    proxy_child();
     // The flows render through the Metal headless renderer and the CoreText text system;
     // other platforms (Linux CI) have neither.
     if !cfg!(target_os = "macos") {
@@ -2006,19 +2007,37 @@ fn recent_chat_keys() -> Result<String> {
 fn effort_pick_writes_config() -> Result<String> {
     let mut lines = script(None, |_| {})?;
     lines.extend(exchange("config/batchWrite", json!({ "status": "ok" })));
-    let mut fx = Fx::scripted(lines)?;
+    let mut fx = Fx::captured("dark", (1280., 832.), lines)?;
     let before = fx.read(|r, _| r.config()["model_reasoning_effort"].clone());
-    fx.click(fx.at("home", "GPT-6 Astra")?)?;
+    ensure!(before == "low", "expected Light, got {before}");
+    fx.click_id("model-picker")?;
+    fx.advance(std::time::Duration::from_millis(350))?;
     fx.click_id("effort-stop-xhigh")?;
     fx.wait("config/batchWrite", |fx| {
-        fx.read(|r, _| r.config()["model_reasoning_effort"] == "xhigh")
+        fx.read(|r, _| r.config()["model_reasoning_effort"] != before)
     })?;
-    let (model, effort) = fx.read(|r, _| {
-        let c = r.config();
-        (c["model"].clone(), c["model_reasoning_effort"].clone())
-    });
-    ensure!(model == "gpt-6-astra" && effort == "xhigh", "{model} {effort}");
-    Ok(format!("{before} -> {effort}"))
+    let write = fx
+        .sent()?
+        .into_iter()
+        .find(|r| r["method"] == "config/batchWrite")
+        .context("missing config/batchWrite")?;
+    let edits = &write["params"]["edits"];
+    ensure!(
+        edits[0]["keyPath"] == "model"
+            && edits[0]["value"] == "gpt-6-astra"
+            && edits[1]["keyPath"] == "model_reasoning_effort"
+            && edits[1]["value"] == "xhigh",
+        "unexpected edits: {edits}"
+    );
+    fx.read(|r, _| {
+        let model = &r.config()["model"];
+        let effort = &r.config()["model_reasoning_effort"];
+        ensure!(
+            model == "gpt-6-astra" && effort == "xhigh",
+            "{model} {effort}"
+        );
+        Ok(format!("{model}: {before} -> {effort}"))
+    })
 }
 
 /// General ▸ Default terminal location ▸ `Right`: `config/value/write`; leaving and reopening
