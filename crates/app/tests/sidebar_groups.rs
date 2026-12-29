@@ -70,7 +70,7 @@ fn manual_order_keeps_the_order_and_last_updated_restores_it() -> Result<()> {
     let mut fx = Fx::open("dark", (1280., 832.), script(None, |_| {})?)?;
     fx.wait("three chats", |fx| ids(fx).len() == 3)?;
     let updated = ids(&fx);
-    open_with(&mut fx, &["down", "down", "right", "down", "enter"])?;
+    open_with(&mut fx, &["down", "down", "right", "down", "down", "enter"])?;
     let options = fx.read(|root, cx| root.sidebar().read(cx).chat_options.clone());
     ensure!(options.sort == ChatSort::Manual, "{options:?}");
     ensure!(options.manual_order == updated, "{options:?}");
@@ -88,7 +88,7 @@ fn manual_order_keeps_the_order_and_last_updated_restores_it() -> Result<()> {
         manual == [&*updated[0], &*updated[2], &*updated[1]],
         "manual {manual:?} from {updated:?}"
     );
-    open_with(&mut fx, &["down", "down", "right", "enter"])?;
+    open_with(&mut fx, &["down", "down", "right", "down", "enter"])?;
     ensure!(ids(&fx) == updated, "Last updated restores the list order");
     Ok(())
 }
@@ -99,9 +99,9 @@ fn one_list_hides_projects_and_show_projects_toggles() -> Result<()> {
     fx.wait("three chats", |fx| ids(fx).len() == 3)?;
     let options = |fx: &Fx| fx.read(|root, cx| root.sidebar().read(cx).chat_options.clone());
     // `Show` is the third row while organized by project; `Project chats` is its first item.
-    open_with(&mut fx, &["down", "down", "down", "right", "enter"])?;
+    open_with(&mut fx, &["down", "down", "down", "right", "down", "enter"])?;
     ensure!(!options(&fx).show_projects, "{:?}", options(&fx));
-    open_with(&mut fx, &["down", "right", "down", "enter"])?;
+    open_with(&mut fx, &["down", "right", "down", "down", "enter"])?;
     ensure!(
         options(&fx).organize == Organize::Connection,
         "{:?}",
@@ -113,7 +113,7 @@ fn one_list_hides_projects_and_show_projects_toggles() -> Result<()> {
             .is_some(),
         "By connection does not show the This computer group"
     );
-    open_with(&mut fx, &["down", "right", "down", "down", "enter"])?;
+    open_with(&mut fx, &["down", "right", "down", "down", "down", "enter"])?;
     ensure!(
         options(&fx).organize == Organize::List,
         "{:?}",
@@ -151,14 +151,20 @@ fn show_archived_chats_lists_them_and_unarchive_removes_the_row() -> Result<()> 
     fx.wait("three chats", |fx| ids(fx).len() == 3)?;
     let row = |fx: &mut Fx| fx.cx.debug_bounds(fx.window, "archived-row-archived-1");
     // `Show` ▸ `Archived chats` is the second item while organized by project.
-    open_with(&mut fx, &["down", "down", "down", "right", "down", "enter"])?;
+    open_with(
+        &mut fx,
+        &["down", "down", "down", "right", "down", "down", "enter"],
+    )?;
     fx.wait("archived row", |fx| row(fx).is_ok_and(|r| r.is_some()))?;
     // `Sort by` is hidden, so `Show` is now the second row; `Archived chats` turns it off.
-    open_with(&mut fx, &["down", "down", "right", "down", "enter"])?;
+    open_with(&mut fx, &["down", "down", "right", "down", "down", "enter"])?;
     let options = fx.read(|root, cx| root.sidebar().read(cx).chat_options.clone());
     ensure!(options.sort == ChatSort::UpdatedAt, "{options:?}");
     ensure!(row(&mut fx)?.is_none(), "Archived chats did not turn off");
-    open_with(&mut fx, &["down", "down", "down", "right", "down", "enter"])?;
+    open_with(
+        &mut fx,
+        &["down", "down", "down", "right", "down", "down", "enter"],
+    )?;
     fx.wait("archived row", |fx| row(fx).is_ok_and(|r| r.is_some()))?;
     let row_at = row(&mut fx)?.context("archived row")?.center();
     fx.hover((row_at.x.into(), row_at.y.into()))?;

@@ -186,7 +186,7 @@ jobs:
   # other so the workflow uses one Mac runner at a time and no single Mac job runs long.
   macos-other-1:
     needs: [runners, changes, macos]
-    if: ${{ needs.changes.outputs.code == 'true' && ((github.event_name == 'workflow_dispatch' && inputs.macos) || github.event_name == 'schedule') }}
+    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && ((github.event_name == 'workflow_dispatch' && inputs.macos) || github.event_name == 'schedule') && needs.macos.result != 'skipped' && needs.macos.result != 'cancelled' }}
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
     timeout-minutes: 45
     env:

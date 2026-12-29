@@ -260,27 +260,30 @@ class MacosScheduleGate(unittest.TestCase):
                                 )
                             )
                             macos_extra = {"inputs.macos": repr(macos)}
-                            for job_id in ("macos", "macos-other-1"):
-                                with self.subTest(
-                                    job=job_id,
-                                    event=event_name,
-                                    code=code,
-                                    draft=draft,
-                                    changes=changes_result,
-                                    macos=macos,
-                                ):
-                                    runs = changes_result == "success" and bool(
-                                        eval_expr(
-                                            jobs[job_id]["if"],
-                                            event_name,
-                                            code,
-                                            draft,
-                                            changes_result,
-                                            macos_extra,
-                                        )
+                            with self.subTest(
+                                job="macos",
+                                event=event_name,
+                                code=code,
+                                draft=draft,
+                                changes=changes_result,
+                                macos=macos,
+                            ):
+                                runs = changes_result == "success" and bool(
+                                    eval_expr(
+                                        jobs["macos"]["if"],
+                                        event_name,
+                                        code,
+                                        draft,
+                                        changes_result,
+                                        macos_extra,
                                     )
-                                    self.assertEqual(runs, on_schedule_or_dispatch)
-                            for job_id, prev in (("macos-other-2", "macos-other-1"), ("macos-other-3", "macos-other-2")):
+                                )
+                                self.assertEqual(runs, on_schedule_or_dispatch)
+                            for job_id, prev in (
+                                ("macos-other-1", "macos"),
+                                ("macos-other-2", "macos-other-1"),
+                                ("macos-other-3", "macos-other-2"),
+                            ):
                                 for prev_result in ("success", "failure", "skipped", "cancelled"):
                                     with self.subTest(
                                         job=job_id,

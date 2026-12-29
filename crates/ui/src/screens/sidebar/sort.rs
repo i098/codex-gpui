@@ -3,10 +3,41 @@
 //! `Manual order`), `Show` ▸ (`Project chats`, `Archived chats`), and `New section`. The app
 //! persists [`ChatOptions`] and sorts again on [`ChatOrderChanged`].
 use super::*;
-#[cfg(target_os = "macos")]
-use crate::composer::opaque_popover as options_popover;
 #[cfg(not(target_os = "macos"))]
 use crate::composer::popover as options_popover;
+
+#[cfg(target_os = "macos")]
+fn options_popover(t: &Theme, width: f32, content: impl FnOnce(Div) -> Div) -> Div {
+    let d = shapes::Decoration {
+        radius: gpui::Corners::all(px(20.)),
+        corner: shapes::Corner::Squircle,
+        fill: Some(t.menu_background),
+        shadows: vec![
+            crate::composer::shadow(t.border, 0., 0., 0.5, false),
+            crate::composer::shadow(gpui::rgba(0x0000001a).into(), 4., 8., -2., false),
+        ],
+        ..Default::default()
+    };
+    div()
+        .ml(px(-20.))
+        .mt(px(-12.))
+        .pl(px(20.))
+        .pt(px(12.))
+        .layer()
+        .child(
+            div()
+                .relative()
+                .w(px(width))
+                .flex()
+                .flex_col()
+                .child(shapes::decoration(d.clone()))
+                .child(crate::rounded_clip(
+                    d.radius.top_left,
+                    shapes::Corner::Squircle,
+                    content(div().flex().flex_col().p(px(4.))),
+                )),
+        )
+}
 
 /// The original's `chatSortMode`. 26.1007 maps a stored `created_at` to `updated_at`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -252,7 +283,7 @@ impl HomeSidebar {
                 if let Some(entry) = menu.active.map(|i| entries[i])
                     && entry != Entry::NewSection
                 {
-                    menu.sub = Some((entry, Some(0)));
+                    menu.sub = Some((entry, None));
                 }
             }
             ("enter" | "space", Some((entry, Some(index)))) => {
@@ -467,7 +498,7 @@ impl HomeSidebar {
                     .px(px(8.))
                     .child(div().relative().h(px(1.)).child(shapes::decoration(
                         shapes::Decoration {
-                            fill: Some(t.border),
+                            fill: Some(t.text_alpha_5),
                             ..Default::default()
                         },
                     )))
