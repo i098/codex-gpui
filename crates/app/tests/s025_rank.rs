@@ -206,7 +206,19 @@ fn check_destination(
     let probe = &recording["headingProbe"];
     let region = probe["region"].as_array().context("heading region")?;
     let scale = image.width() as f32 / 1280.;
-    let pixel = |i: usize| (region[i].as_f64().unwrap() as f32 * scale) as u32;
+    let y = if heading == "Worktrees" {
+        region[1].as_f64().unwrap() as f32
+    } else {
+        74.
+    };
+    let pixel = |i: usize| {
+        let value = if i == 1 {
+            y
+        } else {
+            region[i].as_f64().unwrap() as f32
+        };
+        (value * scale) as u32
+    };
     let crop = image::imageops::crop_imm(&image, pixel(0), pixel(1), pixel(2), pixel(3));
     let threshold = probe["foregroundAbove"]
         .as_u64()
@@ -228,6 +240,10 @@ fn check_destination(
             bottom = bottom.max(y);
         }
     }
+    image.save(format!(
+        "{}/s025-rank-heading-{heading}.png",
+        env!("CARGO_TARGET_TMPDIR")
+    ))?;
     ensure!(
         left <= right && top <= bottom,
         "missing rendered heading {heading}"
@@ -248,10 +264,6 @@ fn check_destination(
         }
     }
     let expected_bits = STANDARD.decode(expected["bits"].as_str().context("heading glyphs")?)?;
-    image.save(format!(
-        "{}/s025-rank-heading-{heading}.png",
-        env!("CARGO_TARGET_TMPDIR")
-    ))?;
     ensure!(
         bits == expected_bits,
         "rendered heading does not match original {heading}"

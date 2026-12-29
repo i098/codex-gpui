@@ -93,10 +93,10 @@ fn srgb_bytes(c: gpui::Rgba) -> [f64; 3] {
 
 fn switch_colors(card: [f64; 3], p: f64) -> ([f64; 3], [f64; 3]) {
     let off_track = gpui::Rgba {
-        r: (card[0] * 0.9 + 255. * 0.1) as f32 / 255.,
-        g: (card[1] * 0.9 + 255. * 0.1) as f32 / 255.,
-        b: (card[2] * 0.9 + 255. * 0.1) as f32 / 255.,
-        a: 1.,
+        r: 1.,
+        g: 1.,
+        b: 1.,
+        a: 0.1,
     };
     let on_track = gpui::Rgba {
         r: 1.,
@@ -116,9 +116,14 @@ fn switch_colors(card: [f64; 3], p: f64) -> ([f64; 3], [f64; 3]) {
         b: 0.,
         a: 1.,
     };
-    let track = ui::motion::mix_oklab(off_track, on_track, p as f32);
+    let mixed = ui::motion::mix_oklab(off_track, on_track, p as f32);
+    let track = [
+        mixed.r as f64 * 255. * mixed.a as f64 + card[0] * (1. - mixed.a as f64),
+        mixed.g as f64 * 255. * mixed.a as f64 + card[1] * (1. - mixed.a as f64),
+        mixed.b as f64 * 255. * mixed.a as f64 + card[2] * (1. - mixed.a as f64),
+    ];
     let thumb = ui::motion::mix_oklab(off_thumb, on_thumb, p as f32);
-    (srgb_bytes(track), srgb_bytes(thumb))
+    (track, srgb_bytes(thumb))
 }
 
 fn locate_switch(image: &RgbaImage, approx: (f32, f32)) -> Result<[u32; 4]> {

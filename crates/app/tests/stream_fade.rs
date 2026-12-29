@@ -72,10 +72,27 @@ fn frame(fx: &mut Fx) -> Result<RgbaImage> {
 
 fn ink(before: &RgbaImage, after: &RgbaImage) -> Vec<(u32, u32)> {
     let scale = before.width() / 1280;
-    (80 * scale..350 * scale)
-        .flat_map(|y| (400 * scale..1000 * scale).map(move |x| (x, y)))
-        .filter(|&(x, y)| after[(x, y)][0] > before[(x, y)][0].saturating_add(80))
-        .collect()
+    let mut pixels = Vec::new();
+    let mut started = false;
+    let mut blank = 0;
+    for y in 80 * scale..350 * scale {
+        let row_start = pixels.len();
+        for x in 400 * scale..1000 * scale {
+            if after[(x, y)][0] > before[(x, y)][0].saturating_add(80) {
+                pixels.push((x, y));
+            }
+        }
+        if pixels.len() > row_start {
+            started = true;
+            blank = 0;
+        } else if started {
+            blank += 1;
+            if blank >= 8 * scale {
+                break;
+            }
+        }
+    }
+    pixels
 }
 
 fn alpha(before: &RgbaImage, after: &RgbaImage, frame: &RgbaImage, mask: &[(u32, u32)]) -> f64 {

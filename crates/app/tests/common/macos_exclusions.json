@@ -234,20 +234,6 @@
     },
     {
       "kind": "other_test",
-      "id": "s018::add_menu_replay",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded add menu section count differs"
-    },
-    {
-      "kind": "other_test",
-      "id": "s025_rank::ambiguous_queries_match_the_original_order",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded query n lists unexpected row Codex Micro"
-    },
-    {
-      "kind": "other_test",
       "id": "s025_rank::pointer_and_keys_keep_the_recorded_result_selected",
       "issue": "#1644",
       "owner": "replay-adapters",
@@ -287,20 +273,6 @@
       "issue": "#1805",
       "owner": "macos-hosted-ci",
       "reason": "hosted VM mention list bottom edge differs"
-    },
-    {
-      "kind": "other_test",
-      "id": "s026::command_menu_groups_and_chat_search_match_the_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded command menu groups differ"
-    },
-    {
-      "kind": "other_test",
-      "id": "s037::task_row_hover_and_click_match_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded task row hover differs"
     },
     {
       "kind": "other_test",
