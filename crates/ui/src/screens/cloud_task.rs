@@ -990,6 +990,7 @@ mod tests {
             path: None,
             created_at: 0,
             updated_at: 0,
+            recency_at: None,
             section: None,
             status: ThreadStatus::Active,
             git_info: None,

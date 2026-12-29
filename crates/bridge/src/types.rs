@@ -40,6 +40,7 @@ pub struct Thread {
     pub path: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
+    pub recency_at: Option<i64>,
     pub section: Option<ThreadSection>,
     pub status: ThreadStatus,
     pub git_info: Option<Value>,

@@ -1426,7 +1426,7 @@ impl Shell {
                 cx,
             )
         };
-        // An unread dot (`bg-info-solid`, 8 px) `inset` px inside the item's top-right corner.
+        // An unread dot (`bg-accent`, 8 px) `inset` px inside the item's top-right corner.
         let dot = move |inset: f32| {
             div()
                 .absolute()
@@ -1436,7 +1436,7 @@ impl Shell {
                 .child(in_layer(
                     shapes::Decoration {
                         radius: Corners::all(Theme::RADIUS_FULL),
-                        fill: Some(t.info_solid),
+                        fill: Some(t.unread_dot),
                         ..Default::default()
                     },
                     move || list,

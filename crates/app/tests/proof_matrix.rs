@@ -174,6 +174,9 @@ fn capture_cell() -> Result<()> {
         .join(format!("{screen}/{theme}@{width}x{height}.spec.json"));
     if spec_path.is_file() {
         fx.sync_unread_destinations(&spec_path)?;
+        if matches!(surface.as_str(), "thread" | "diff" | "terminal") {
+            replay_background_chat(&mut fx, &spec_path, surface == "terminal")?;
+        }
     }
     let native = fx.reference_theme_shot()?;
     let mut metrics = parity::diff_ref(&output.join("refs"), output, screen, theme, &native)?;
@@ -305,6 +308,50 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
     Ok(())
 }
 
+fn background_chat_leads(spec: &Value) -> Result<bool> {
+    let top = |title: &str| {
+        spec["texts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|text| {
+                text["rect"][0].as_f64().is_some_and(|x| x < 332.)
+                    && text["text"].as_str().is_some_and(|s| s.starts_with(title))
+            })
+            .and_then(|text| text["rect"][1].as_f64())
+            .with_context(|| format!("no reference row {title:?}"))
+    };
+    Ok(top("In two sentences")? < top("Change the greeting")?)
+}
+
+fn replay_background_chat(fx: &mut Fx, spec_path: &Path, runs_turn: bool) -> Result<()> {
+    if !background_chat_leads(&serde_json::from_slice(&fs::read(spec_path)?)?)? {
+        return Ok(());
+    }
+    for line in fs::read_to_string(format!("{ROOT}/fixtures/sessions/explain.jsonl"))?.lines() {
+        let mut line: Value = serde_json::from_str(line)?;
+        let method = line["msg"]["method"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        match method.as_str() {
+            "thread/started" => {}
+            "turn/started" if runs_turn => {
+                line["msg"]["params"]["turn"]["startedAt"] =
+                    (ui::screens::terminal::FOLLOW_UP_AT - 1).into();
+            }
+            "turn/completed" if runs_turn => {}
+            _ => continue,
+        }
+        let params = line["msg"]["params"].take();
+        fx.root.update(&mut fx.cx, |root, cx| {
+            root.on_event(bridge::Event::Notification { method, params }, cx)
+        });
+        fx.cx.run_until_parked();
+    }
+    Ok(())
+}
+
 fn patch_code_answer(lines: &mut [Value], item_id: &Value, source: &Value) {
     for line in lines {
         for pointer in ["/msg/result/thread/turns", "/msg/result/data"] {
@@ -427,6 +474,20 @@ fn regions_keep_diagonal_text_and_geometry_counts() {
             },
         ]
     );
+}
+
+#[test]
+fn background_chat_leads_where_the_reference_lists_it_first() -> Result<()> {
+    for (cell, leads) in [
+        ("thread", false),
+        ("thread-approval", true),
+        ("terminal", true),
+    ] {
+        let path = format!("{ROOT}/refs/{cell}/dark@1280x832.spec.json");
+        let spec = serde_json::from_slice(&fs::read(path)?)?;
+        assert_eq!(background_chat_leads(&spec)?, leads, "{cell}");
+    }
+    Ok(())
 }
 
 #[test]
