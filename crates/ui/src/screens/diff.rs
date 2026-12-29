@@ -76,14 +76,25 @@ pub fn build_files_find(window: &mut Window, cx: &mut App) -> AnyView {
     });
     let thread = subtract_thread(window, cx);
     let file = cx.new(|_| {
-        let mut file = FileView::browser(WORKSPACE);
-        file.crumbs = vec!["/".into()];
-        file
+        FileView::new(
+            WORKSPACE,
+            format!("{WORKSPACE}/cgx-b-panel-files/notes.txt"),
+            None,
+        )
+    });
+    file.update(cx, |file, cx| {
+        file.set_editable(true);
+        file.set_contents(
+            Ok("the first line\nanother line\nthe third line mentions the word the\nlast\n".into()),
+            cx,
+        );
+        file.show_open_targets(Ok(open_targets()), window, cx);
+        file.set_find_query("the", cx);
     });
     split_screen(
         sidebar.into(),
         thread,
-        Some((file.into(), "side-tab-file", "Open file".into())),
+        Some((file.into(), "side-tab-file", "notes.txt".into())),
         cx,
     )
 }

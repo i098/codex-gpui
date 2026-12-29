@@ -41,7 +41,7 @@ impl FileView {
         matches!(&self.contents, Some(Ok(text)) if text.len() > LARGE_FILE_BYTES)
     }
 
-    fn can_edit(&self) -> bool {
+    pub(super) fn can_edit(&self) -> bool {
         self.editable
             && self.media.is_none()
             && !self.shows_markdown_preview()

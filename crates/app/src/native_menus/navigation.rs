@@ -437,6 +437,10 @@ impl Root {
                 })
                 .detach();
             }
+            FileTreeRequest::AddToChat(text) => {
+                self.thread_composer
+                    .update(cx, |composer, cx| composer.append_prompt(text, window, cx));
+            }
             FileTreeRequest::OpenIn(request) => self.launch_diff_target(request, cx),
             FileTreeRequest::SendAnnotations(comments) => {
                 if self.send_artifact_annotations(comments, window, cx) {
