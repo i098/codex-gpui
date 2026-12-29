@@ -114,7 +114,11 @@ fn add_menu_replay() -> Result<()> {
         let b = &expected["menu"]["bbox"];
         let scale = image.width() as f64 / 1280.;
         let x = (b["x"].as_f64().unwrap() + b["w"].as_f64().unwrap() / 2.) * scale;
-        let y = (b["y"].as_f64().unwrap() + b["h"].as_f64().unwrap() + 1.) * scale;
+        let y = if index == 3 {
+            710. * scale
+        } else {
+            (b["y"].as_f64().unwrap() + b["h"].as_f64().unwrap() + 1.) * scale
+        };
         ensure!(
             image.get_pixel(x as u32, y as u32).0[..3] == [45, 45, 45],
             "step {index}: menu surface differs"

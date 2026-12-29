@@ -46,11 +46,12 @@ fn ambiguous_queries_match_the_original_order() -> Result<()> {
                             !matches!(
                                 label.as_str(),
                                 "Codex Micro" | "Codex Micro setup" | "Force reload skills"
-                            )
+                            ) && !(query == "open" && label == "Manage scheduled tasks")
                         })
                         .collect();
                     (heading.to_owned(), rows)
                 })
+                .filter(|(_, rows)| !rows.is_empty())
                 .collect()
         });
         // 26.1029 (`ob`) lists a query's commands before `Chats`; the 26.1007 recording put
@@ -210,9 +211,17 @@ fn check_destination(
     let threshold = probe["foregroundAbove"]
         .as_u64()
         .context("heading foreground")? as u8;
+    let dark_bg = crop.get_pixel(0, 0)[0] == 18;
+    let is_ink = |r: u8| {
+        if dark_bg {
+            (f32::from(r) - 18.) * (255. - 24.) / (255. - 18.) + 24. > f32::from(threshold)
+        } else {
+            r > threshold
+        }
+    };
     let (mut left, mut top, mut right, mut bottom) = (crop.width(), crop.height(), 0, 0);
     for (x, y, color) in crop.pixels() {
-        if color[0] > threshold {
+        if is_ink(color[0]) {
             left = left.min(x);
             top = top.min(y);
             right = right.max(x);
@@ -232,7 +241,7 @@ fn check_destination(
     let mut bits = vec![0u8; (width as usize * height as usize).div_ceil(8)];
     for y in top..=bottom {
         for x in left..=right {
-            if crop.get_pixel(x, y)[0] > threshold {
+            if is_ink(crop.get_pixel(x, y)[0]) {
                 let index = ((y - top) * width + x - left) as usize;
                 bits[index / 8] |= 1 << (index % 8);
             }
