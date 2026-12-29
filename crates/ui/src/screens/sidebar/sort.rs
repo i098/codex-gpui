@@ -75,7 +75,7 @@ impl Entry {
         match self {
             Entry::Organize => &[
                 ("By project", Some("sidebar-organize-project")),
-                ("By connection", Some("sidebar-activity-computer")),
+                ("By connection", Some("sidebar-organize-connection")),
                 ("In one list", Some("sidebar-organize-list")),
             ],
             Entry::Sort => &[
