@@ -1,0 +1,320 @@
+{
+  "provenance": {
+    "appVersion": "26.1007.30912",
+    "queries": [
+      "GET /websites?limit=20",
+      "GET /websites/{project_id}",
+      "PATCH /websites/{project_id}/sharing",
+      "POST /websites/{project_id}/sharing/invites",
+      "GET /websites/{project_id}/slug/availability?slug=taken-name",
+      "GET /websites/{project_id}/slug/availability?slug=my-portfolio",
+      "PATCH /websites/{project_id}/slug",
+      "PATCH /websites/{project_id}/settings"
+    ],
+    "origin": "Synthetic offline fixture: GET /websites and GET /websites/{project_id} follow the Codex 26.1007.30912 zod schemas; sharing, slug availability, slug update, and settings paths and payloads are synthetic offline contracts, not attested by a live account capture or original chunk."
+  },
+  "exchanges": [
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites?limit=20",
+          "method": "GET",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"items\":[{\"id\":\"site-000000000000000000000001\",\"is_pinned\":true,\"title\":\"Launch page\",\"description\":null,\"slug\":\"launch\",\"status\":\"active\",\"live_url\":\"https://launch.example.invalid\",\"hosted_url\":null,\"latest_edit_context\":null,\"screenshot_url\":null,\"current_user_role\":\"owner\",\"owner\":{\"name\":\"Demo User\",\"email\":\"user@example.com\"},\"sharing\":{\"access_mode\":\"private\",\"user_count\":0,\"group_count\":0},\"analytics_enabled\":true,\"updated_at\":\"2026-10-15T23:00:00Z\"}],\"cursor\":null}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001",
+          "method": "GET",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"id\":\"site-000000000000000000000001\",\"is_pinned\":true,\"title\":\"Launch page\",\"description\":null,\"slug\":\"launch\",\"status\":\"active\",\"live_url\":\"https://launch.example.invalid\",\"hosted_url\":null,\"latest_edit_context\":null,\"screenshot_url\":null,\"current_user_role\":\"owner\",\"owner\":{\"name\":\"Demo User\",\"email\":\"user@example.com\"},\"sharing\":{\"access_mode\":\"private\",\"user_count\":0,\"group_count\":0},\"analytics_enabled\":true,\"updated_at\":\"2026-10-15T23:00:00Z\"}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/sharing",
+          "method": "PATCH",
+          "headers": {
+            "Content-Type": "application/json",
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "body": "{\"access_mode\":\"workspace\"}",
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"ok\":true,\"access_mode\":\"workspace\"}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/sharing",
+          "method": "PATCH",
+          "headers": {
+            "Content-Type": "application/json",
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "body": "{\"access_mode\":\"internet\"}",
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"ok\":true,\"access_mode\":\"internet\"}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/sharing/invites",
+          "method": "POST",
+          "headers": {
+            "Content-Type": "application/json",
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "body": "{\"recipient\":\"maya@example.com\",\"role\":\"viewer\"}",
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"ok\":true,\"recipient\":\"maya@example.com\",\"role\":\"viewer\"}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/slug/availability?slug=taken-name",
+          "method": "GET",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"available\":false,\"reason\":\"Already taken\"}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/slug/availability?slug=my-portfolio",
+          "method": "GET",
+          "headers": {
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"available\":true}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/slug",
+          "method": "PATCH",
+          "headers": {
+            "Content-Type": "application/json",
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "body": "{\"slug\":\"my-portfolio\"}",
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"id\":\"site-000000000000000000000001\",\"slug\":\"my-portfolio\",\"live_url\":\"https://my-portfolio.example.invalid\"}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/settings",
+          "method": "PATCH",
+          "headers": {
+            "Content-Type": "application/json",
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "body": "{\"title\":\"My Portfolio Site\"}",
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"ok\":true,\"title\":\"My Portfolio Site\"}"
+            }
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "transport": "http",
+        "request": {
+          "url": "/websites/site-000000000000000000000001/settings",
+          "method": "PATCH",
+          "headers": {
+            "Content-Type": "application/json",
+            "OAI-Language": "en-US",
+            "X-OpenAI-Attach-Auth": "1",
+            "X-OpenAI-Attach-Desktop-Surface": "1",
+            "X-OpenAI-Attach-Integrity-State": "1",
+            "originator": "Codex Desktop"
+          },
+          "body": "{\"analytics_enabled\":false}",
+          "returnErrorResponse": true
+        }
+      },
+      "response": {
+        "value": {
+          "response": {
+            "__response": {
+              "status": 200,
+              "statusText": "",
+              "headers": [["content-type", "application/json"]],
+              "body": "{\"ok\":true,\"analytics_enabled\":false}"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

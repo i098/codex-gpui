@@ -92,6 +92,8 @@ The clock is frozen at 2026-10-15T17:00:00-07:00. `crates/app/tests/space_sites.
 `site-detail.json` adds `GET /websites/{project_id}` for the first owned site, with the same list exchange; `crates/app/tests/rail_sites.rs` opens it from a Sites row.
 `site-detail-tabs.json` extends that replay with two `GET /websites/{project_id}/database/tables` pages, `GET /websites/{project_id}/plugins`, `GET /websites/{project_id}/automations`, and `POST` run, pause, and resume exchanges for `crates/app/tests/rail_sites.rs::site_detail_tabs_paging_and_actions`.
 The list and detail shapes match the Codex 26.1007.30912 zod schemas; the database, plugins, and automations paths and payloads are synthetic offline contracts (not recorded from a live account or original chunk).
+`site-detail-share.json` replays `PATCH /websites/{project_id}/sharing`, `POST /websites/{project_id}/sharing/invites`, `GET /websites/{project_id}/slug/availability`, `PATCH /websites/{project_id}/slug`, and `PATCH /websites/{project_id}/settings` for `crates/app/tests/rail_sites.rs::site_detail_share_url_and_settings`.
+Those sharing, slug, and settings endpoints and payloads are synthetic offline contracts (not recorded from a live account or original chunk).
 
 ## Security Cloud fixture
 
