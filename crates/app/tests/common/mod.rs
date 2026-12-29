@@ -827,10 +827,8 @@ impl Fx {
         Ok((x + w / 2., y + h / 2.))
     }
 
-    /// Center of the original's element: a node with this `aria-label`, else the first text
-    /// starting with `key`, in refs-26.1029/<screen>/dark@1280x832.spec.json.
     pub fn at(&self, screen: &str, key: &str) -> Result<(f32, f32)> {
-        let path = format!("{ROOT}/refs-26.1029/{screen}/dark@1280x832.spec.json");
+        let path = format!("{ROOT}/refs/{screen}/dark@1280x832.spec.json");
         let spec: Value = serde_json::from_slice(&fs::read(&path).context(path.clone())?)?;
         let rect = spec["nodes"]
             .as_array()

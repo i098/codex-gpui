@@ -19,15 +19,17 @@ this image with `rgb * a + dst * (1 - a)`, and the result is the 8-bit pixel of 
    ui::icon parity test).
 
 Run: uv run -p /usr/bin/python3 --with numpy --with pillow tools/icons/build.py
+On the Mac, set CHROME_HEADLESS_SHELL to the local executable to run without SSH.
 """
 
 import collections
 import importlib.util
 import json
 import math
+import os
 import re
-import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -54,11 +56,10 @@ RUNTIME = {"bell-unread", "calendar-check-filled", "chevron-down-small", "compos
 # circle): its uncovered pixels count as background. Elsewhere such a variation is a layer
 # effect (a fade mask) that a plain blend does not reproduce, so those uses are skipped.
 UNEVEN_BG = {"composer-arrow-up"}
-# shortcut: the docked thread composer paints its footer icons at runtime in its own layer, but
-# its refs/diff and refs/terminal uses still fit position variants. Only Home's page composer
-# reads them, and at 767 px wide it needs the default image there. After a rebuild, delete
-# plus@32x32/*@741_*.png and permissions@32x32/*@809_*.png and their check.json cases; upgrade
-# when read_uses can tell docked composer uses apart.
+DOCKED_FOOTER = {"plus", "permissions", "mic", "voice"}
+INDEPENDENT_DEFAULTS = {"composer-thumb-ring-dark", "composer-thumb-ring-light", "composer-tick-dark",
+                        "composer-tick-light", "computer-use-chrome", "diff-more", "folder-add",
+                        "settings-default-app", "thread-mcp"}
 
 _spec = importlib.util.spec_from_file_location("icons", ROOT / "tools/extract/icons.py")
 icons = importlib.util.module_from_spec(_spec)
@@ -78,6 +79,19 @@ def run(cmd):
 
 def chrome(html, w, h, name):
     """Screenshot of `html` at `w` x `h` CSS px, 2x, by chrome-headless-shell on the Mac."""
+    if local := os.environ.get("CHROME_HEADLESS_SHELL"):
+        with tempfile.TemporaryDirectory() as scratch:
+            page = Path(scratch) / f"{name}.html"
+            page.write_text(html)
+            png = page.with_suffix(".png")
+            subprocess.run([local, "--headless", "--hide-scrollbars", "--force-device-scale-factor=2",
+                            f"--window-size={w},{h}", f"--user-data-dir={scratch}/profile",
+                            "--virtual-time-budget=1000", f"--screenshot={png}", page.as_uri()],
+                           check=True, timeout=90)
+            with Image.open(png) as image:
+                if image.size != (2 * w, 2 * h):
+                    raise ValueError(f"expected a 2x icon sheet, got {image.size}")
+                return np.asarray(image.convert("RGB"), dtype=np.int64)
     WORK.mkdir(parents=True, exist_ok=True)
     (WORK / f"{name}.html").write_text(html)
     rsync = ["rsync", "-q", "-e", "ssh " + " ".join(SSH)]
@@ -131,12 +145,17 @@ def manifest_refs_dir():
     return data["refs_dir"]
 
 
+def glyph_key(svg):
+    return icons.key(svg), tuple(re.findall(r'\btransform="([^"]*)"', svg))
+
+
 def read_uses():
     uses = []
     refs_dir = manifest_refs_dir()
     for spec_path in sorted(ROOT.glob(f"{refs_dir}/*/*.spec.json")):
         spec = json.loads(spec_path.read_text())
         by_id = {n["id"]: n for n in spec["nodes"]}
+        docks = [n["rect"] for n in spec["nodes"] if "--thread-composer-bottom-inset" in n.get("cls", "")]
         vw, vh = spec["viewport"][0] * 2, spec["viewport"][1] * 2
         for i, node in enumerate(spec["nodes"]):
             if not node.get("svg"):
@@ -154,8 +173,10 @@ def read_uses():
                 continue
             *rgb, own = inventory.rgba8(node["style"]["color"])
             uses.append(dict(
-                ref=spec_path.with_suffix("").with_suffix(".png"), glyph=icons.key(svg),
+                ref=spec_path.with_suffix("").with_suffix(".png"), glyph=glyph_key(svg),
                 svg=svg, w=w, h=h, W=W, H=H, x0=x0, y0=y0,
+                docked=any(dx <= x and dy <= y and x + w <= dx + dw and y + h <= dy + dh
+                           for dx, dy, dw, dh in docks),
                 rgb=tuple(rgb), alpha=own / 255 * opacity, own=own, opacity=opacity,
                 covered=covered(spec["nodes"], i, (x0, y0, x0 + W, y0 + H))))
     return uses
@@ -187,12 +208,11 @@ def coverage(uses):
     return out
 
 
-def align(u, cov, refs, tol):
+def align(u, cov, im, tol):
     """Finds the icon in the ref within +-1 px, plain or mirrored: every uncovered pixel of the
     box (and its ring) must show one background color, give or take `tol` levels.
     Returns (x, y, flip, crop with ring, background, per-pixel background) or None; the
     per-pixel background is the crop where uncovered, else the most common background."""
-    im = refs[u["ref"]]
     for flip in (False, True):
         c = cov[(u["glyph"], u["W"], u["H"], flip)]
         for dy in (0, -1, 1):
@@ -206,32 +226,31 @@ def align(u, cov, refs, tol):
                 bg = colors[counts.argmax()]
                 if (np.abs(under - bg) <= tol).all():
                     bgpx = np.where((c == 0)[..., None], crop, bg)
-                    return x, y, flip, crop, tuple(int(v) for v in bg), bgpx
+                    return x, y, flip, crop.copy(), tuple(int(v) for v in bg), bgpx
     return None
 
 
 def fit(occs, cov, alpha):
     """Per pixel (A, R, margin) such that round(R * A/255 + D * (1 - A/255)) equals every
     occurrence's ref pixel; margin <= 0 marks pixels no image can reproduce."""
-    T = np.stack([o["crop"][1:-1, 1:-1] for o in occs]).astype(np.float64)
+    T = np.stack([o["crop"][1:-1, 1:-1] for o in occs]).astype(np.float64) * 255
     D = np.stack([o["bgpx"][1:-1, 1:-1] for o in occs]).astype(np.float64)
     expect = alpha * cov[1:-1, 1:-1]
     shape = T.shape[1:3]
     best = np.full(shape, -1e9)
     out_a, out_r, out_m = np.zeros(shape, int), np.zeros(shape + (3,), int), np.full(shape, -1.0)
     for A in range(256):
-        a = A / 255
-        r0 = np.zeros(shape + (3,)) if A == 0 else np.round((T[0] - D[0] * (1 - a)) / a)
-        for dr in (0,) if A == 0 else (-1, 0, 1):
-            R = np.clip(r0 + dr, 0, 255)
-            margin = 0.5 - np.abs(R * a + D * (1 - a) - T).max(axis=(0, 3))
-            score = np.where(margin >= MARGIN, 1000 - np.abs(A - expect), margin)
-            score = np.where(margin > 0, score, -1e9)
-            better = score > best
-            best = np.where(better, score, best)
-            out_a = np.where(better, A, out_a)
-            out_m = np.where(better, margin, out_m)
-            out_r = np.where(better[..., None], R, out_r)
+        required = T - D * (255 - A)
+        low, high = required.min(axis=0), required.max(axis=0)
+        R = np.clip(np.round((low + high) / (2 * A)), 0, 255) if A else np.zeros_like(low)
+        margin = 0.5 - np.maximum(high - R * A, R * A - low).max(axis=2) / 255
+        score = np.where(margin >= MARGIN, 1000 - np.abs(A - expect), margin)
+        score = np.where(margin > 0, score, -1e9)
+        better = score > best
+        best = np.where(better, score, best)
+        out_a = np.where(better, A, out_a)
+        out_m = np.where(better, margin, out_m)
+        out_r = np.where(better[..., None], R, out_r)
     return out_a, out_r.astype(int), out_m
 
 
@@ -258,7 +277,7 @@ def greedy(occs, cov, alpha):
 def aliases():
     names = collections.defaultdict(list)
     for p in sorted((ROOT / "assets/icons").glob("*.svg")):
-        names[icons.key(p.read_text())].append(p.stem)
+        names[glyph_key(p.read_text())].append(p.stem)
     return names
 
 
@@ -272,15 +291,24 @@ def save(f, path):
 def main():
     uses = read_uses()
     cov = coverage(uses)
-    refs = {r: np.array(Image.open(r).convert("RGB")).astype(np.int64)
-            for r in {u["ref"] for u in uses}}
+    current_ref = None
     names = aliases()
-    shutil.rmtree(OUT, ignore_errors=True)
+    for path in OUT.glob("*/*.png"):
+        if "@" in path.name or path.parent.name.partition("@")[0] not in INDEPENDENT_DEFAULTS:
+            path.unlink()
 
     groups = collections.defaultdict(list)
     skipped = collections.Counter()
+    docked = 0
     for u in uses:
-        hit = align(u, cov, refs, 1 if UNEVEN_BG & set(names.get(u["glyph"], [])) else 0)
+        if u["docked"] and not DOCKED_FOOTER.isdisjoint(names[u["glyph"]]):
+            docked += 1
+            continue
+        if current_ref != u["ref"]:
+            current_ref = u["ref"]
+            with Image.open(current_ref) as image:
+                pixels = np.asarray(image.convert("RGB"), dtype=np.int16)
+        hit = align(u, cov, pixels, 1 if UNEVEN_BG & set(names.get(u["glyph"], [])) else 0)
         if hit is None:
             skipped[u["ref"].parent.name] += 1
             continue
@@ -322,10 +350,11 @@ def main():
 
     (ROOT / "tools/icons/check.json").write_text(json.dumps(cases, indent=0) + "\n")
     no_asset = sum(c["name"] is None for c in cases)
-    print(f"{len(uses)} icon uses; {sum(skipped.values())} skipped (background under the icon "
+    print(f"{len(uses)} icon uses; {docked} runtime docked controls; "
+          f"{sum(skipped.values())} skipped (background under the icon "
           f"is not one color: {dict(skipped)})")
     print(f"{len(cases)} cases, {len(groups)} (glyph, size, color) groups, {written} images; "
-          f"{unfit} cases no image reproduces; {no_asset} cases have no assets/icons svg")
+          f"{unfit} cases not reproduced by the selected image; {no_asset} cases have no assets/icons svg")
 
 
 if __name__ == "__main__":

@@ -4,35 +4,6 @@
     "interactions",
     "pull-requests"
   ],
-  "max_positioned_icon_files": 184,
-  "legacy_ref_readers": [
-    {
-      "path": "tools/icons/check.json",
-      "ref_dir": "refs-26.1029",
-      "count": 834,
-      "reason": "Icon positions and colors need macOS chrome-headless-shell refitting via tools/icons/build.py; 32 of 36 spec files changed SVG counts in 26.1120.",
-      "owner": "macOS icon refit"
-    },
-    {
-      "path": "crates/app/tests/s035.rs",
-      "ref_dir": "refs-26.1029",
-      "count": 1,
-      "reason": "refs/interactions/s035.json recorded icon bounds against refs-26.1029 (book emoji at y=378.5); the macOS 26.1120 capture also uses Apple Color Emoji but shifted it to y=369.5.",
-      "owner": "macOS emoji reference recapture"
-    },
-    {
-      "path": "crates/app/tests/common/mod.rs",
-      "ref_dir": "refs-26.1029",
-      "count": 2,
-      "reason": "Fx::at and its doc comment read 26.1029 specs; all 25 literal callers shifted bounds in 26.1120 and need macOS test verification.",
-      "owner": "macOS click-target migration"
-    },
-    {
-      "path": "crates/app/tests/s006.rs",
-      "ref_dir": "refs-26.1029",
-      "count": 1,
-      "reason": "edit_target reads group/user-message from the 26.1029 thread spec, which shifted by (+2, +2) in 26.1120.",
-      "owner": "test ref migration"
-    }
-  ]
+  "max_positioned_icon_files": 73,
+  "legacy_ref_readers": []
 }
