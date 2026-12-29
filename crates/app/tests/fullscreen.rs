@@ -17,14 +17,16 @@ fn fullscreen_controls_move_and_restore_without_losing_history() -> Result<()> {
         window.toggle_fullscreen();
         window.refresh();
     })?;
-    fx.keys("cmd-,")?;
-    assert_eq!(fx.route(), app::Route::Settings);
+    fx.click(common::RAIL_SCHEDULED)?;
+    assert_eq!(fx.route(), app::Route::Scheduled);
     fx.cx.update_window(fx.window, |_, window, _| {
         window.toggle_fullscreen();
         window.refresh();
     })?;
     fx.advance(Duration::ZERO)?;
     fx.click((22., 22.))?;
+    assert!(!fx.sidebar_open());
+    fx.click((58., 23.))?;
     assert_eq!(fx.route(), app::Route::Home);
     fx.capture_evidence("CGX_FULLSCREEN_PROOF", "fullscreen")?;
     fx.cx.update_window(fx.window, |_, window, _| {
@@ -33,7 +35,7 @@ fn fullscreen_controls_move_and_restore_without_losing_history() -> Result<()> {
     })?;
     fx.advance(Duration::ZERO)?;
     fx.click_id("forward")?;
-    assert_eq!(fx.route(), app::Route::Settings);
+    assert_eq!(fx.route(), app::Route::Scheduled);
     fx.capture_evidence("CGX_FULLSCREEN_PROOF", "windowed-restored")?;
     Ok(())
 }
