@@ -664,7 +664,7 @@ fn main_panel_edge_matches_home_reference() -> Result<()> {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn settings_text_matches_reference() -> Result<()> {
+fn settings_text_and_selected_row_match_reference() -> Result<()> {
     std::panic::set_hook(Box::new(|info| {
         eprintln!("{info}");
         std::process::exit(101);
@@ -690,6 +690,15 @@ fn settings_text_matches_reference() -> Result<()> {
                 "{theme} {w}x{h}: {:.2}% of text pixels differ",
                 counts.text_diff_ratio * 100.
             );
+        }
+        let port = render(&case, Arc::new(theme::Assets), 1280, 832)?;
+        let reference = image::open(refs.join(format!("{theme}@1280x832.png")))?.into_rgba8();
+        for [left, right] in [[118, 134], [650, 666]] {
+            let different = (844..908)
+                .flat_map(|y| (left..right).map(move |x| (x, y)))
+                .filter(|&(x, y)| port.get_pixel(x, y) != reference.get_pixel(x, y))
+                .count();
+            assert_eq!(different, 0, "{theme} selected row corners from x {left}");
         }
     }
     Ok(())

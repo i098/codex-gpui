@@ -1000,7 +1000,7 @@ impl SettingsNav {
             .items_center()
             .gap(px(8.))
             .px(px(8.))
-            .rounded(Theme::RADIUS_LG)
+            .rounded(Theme::RADIUS_MD)
             .hover(move |s| s.bg(fill))
             .child(
                 div()
@@ -1026,10 +1026,10 @@ impl SettingsNav {
             .flex()
             .flex_col()
             .when(selected, |d| {
-                d.child(deco(&self.list, 12.5, Squircle, t.list_hover, None))
+                d.child(deco(&self.list, 10., Round, t.list_hover, None))
             })
-            .child(rounded_clip(Theme::RADIUS_LG, Squircle, row));
-        focus::ring(control, &focus, Theme::RADIUS_LG, px(2.), cx)
+            .child(rounded_clip(Theme::RADIUS_MD, Round, row));
+        focus::ring(control, &focus, Theme::RADIUS_MD, px(2.), cx)
             .debug_selector(move || format!("settings-nav-{label}"))
             .on_mouse_down(gpui::MouseButton::Left, focus_on_pointer(focus))
             .on_click(cx.listener(move |this, _, window, cx| this.open(label, window, cx)))
