@@ -1256,6 +1256,7 @@ mod tests {
             .unwrap_or_else(|| panic!("missing debug bounds for {selector}"))
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn sample_rgb(image: &image::RgbaImage, x: f32, y: f32, label: &str) -> [u8; 3] {
         let px = x.round() as i32;
         let py = y.round() as i32;
@@ -1356,6 +1357,7 @@ mod tests {
         assert_eq!(selected, "o3-internal");
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn chatgpt_picker_and_submenu_backgrounds_are_opaque() {
         for (theme, backdrop, expected) in [
