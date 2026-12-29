@@ -147,8 +147,21 @@ mod tests {
         let dark = Theme::dark();
         // body color rgb(255, 255, 255)
         assert_eq!(bytes(dark.text), [255, 255, 255, 255]);
-        // nav row text oklab(0.999994 0.0000455678 0.0000200868 / 0.85)
-        assert_eq!(bytes(dark.text_default_nav), [255, 255, 255, 217]);
+        // nav row text oklab(0.999994 0.0000455678 0.0000200868 / 0.80)
+        assert_eq!(bytes(dark.text_default_nav), [255, 255, 255, 204]);
+        assert!(dark.text_default_nav.l > 1.0);
+        assert_eq!(bytes(dark.text_secondary), [255, 255, 255, 166]);
+        assert_eq!(bytes(dark.text_description), [255, 255, 255, 166]);
+        assert_eq!(bytes(dark.text_tertiary), [255, 255, 255, 127]);
+        assert_eq!(bytes(dark.text_disabled), [255, 255, 255, 127]);
+        for color in [
+            dark.text_secondary,
+            dark.text_description,
+            dark.text_tertiary,
+            dark.text_disabled,
+        ] {
+            assert_eq!(color.l > 1.0, cfg!(target_os = "macos"));
+        }
         // automations `.text-primary-solid` button label rgb(45, 45, 45)
         assert_eq!(bytes(dark.text_primary_solid), [45, 45, 45, 255]);
 
@@ -157,6 +170,7 @@ mod tests {
         assert_eq!(bytes(light.text), [26, 28, 31, 255]);
         // `_PageSurfaceLayout` color(srgb 0.964706 0.964706 0.964706 / 0.85)
         assert_eq!(bytes(light.page_surface_layout), [246, 246, 246, 217]);
+        assert_eq!(bytes(light.text_default_nav), [26, 28, 31, 204]);
         // muted labels rgba(26, 28, 31, 0.494)
         assert_eq!(bytes(light.text_tertiary), [26, 28, 31, 126]);
         // automations `.text-primary-solid` button label rgb(255, 255, 255)
