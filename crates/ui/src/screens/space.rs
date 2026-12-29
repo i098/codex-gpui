@@ -424,6 +424,7 @@ impl SpacePage {
         let t = cx.theme().clone();
         let search = div()
             .id("space-search")
+            .debug_selector(|| "space-search".into())
             .w(px(240.))
             .h(px(32.))
             .flex()
@@ -497,6 +498,7 @@ impl SpacePage {
             .pb(px(8.))
             .children(View::TABS.into_iter().map(|view| {
                 let id = SharedString::from(format!("space-tab-{}", view.label().to_lowercase()));
+                let selector = id.to_string();
                 let selected = self.view == view;
                 let ready = view.ready();
                 let color = if selected { t.text } else { t.text_secondary };
@@ -525,6 +527,7 @@ impl SpacePage {
                     px(2.),
                     cx,
                 )
+                .debug_selector(move || selector.clone())
                 .when(ready, |d| {
                     d.on_click(cx.listener(move |page, _, _, cx| page.select(view, cx)))
                         .on_key_down(cx.listener(move |page, event: &KeyDownEvent, _, cx| {
@@ -571,9 +574,11 @@ impl SpacePage {
                     .enumerate()
                     .map(|(index, page)| {
                         let group = SharedString::from(format!("page-{}", page.id));
+                        let selector = group.to_string();
                         let (id, title) = (page.id.clone(), page.title.clone());
                         let row = div()
                             .id(group.clone())
+                            .debug_selector(move || selector.clone())
                             .role(gpui::Role::Button)
                             .aria_label(page.title.clone())
                             .cursor_pointer()
