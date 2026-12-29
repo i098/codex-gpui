@@ -733,14 +733,21 @@ pub(crate) async fn app_server_projects(
     bridge
         .initialize("codex-gpui", env!("CARGO_PKG_VERSION"))
         .await?;
+    let exists = |path: &str, _: &str| Ok(local.then(|| Path::new(path).exists()));
     let mut cursor: Option<String> = None;
     let mut seen = HashSet::new();
     let mut projects = serde_json::Map::new();
     let mut order = Vec::new();
     loop {
-        let page: Value = bridge
+        let page: Value = match bridge
             .request("project/list", json!({"cursor": cursor, "limit": 100}))
-            .await?;
+            .await
+        {
+            Err(error) if local && cursor.is_none() && project_list_unsupported(&error) => {
+                return project_rows(&state, home, exists);
+            }
+            result => result?,
+        };
         for project in page["data"].as_array().context("missing project list")? {
             let id = project["id"].as_str().context("missing project ID")?;
             let roots = project["roots"]
@@ -767,8 +774,16 @@ pub(crate) async fn app_server_projects(
     }
     state["local-projects"] = projects.into();
     state["project-order"] = order.into();
-    project_rows(&state, home, |path, _| {
-        Ok(local.then(|| Path::new(path).exists()))
+    project_rows(&state, home, exists)
+}
+
+fn project_list_unsupported(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<bridge::RpcError>().is_some_and(|rpc| {
+        rpc.code == -32601
+            || (rpc.code == -32600
+                && rpc
+                    .message
+                    .starts_with("Invalid request: unknown variant `project/list`"))
     })
 }
 
@@ -3459,13 +3474,13 @@ mod app_server_project_tests {
     use super::*;
 
     /// A server that rejects every request until `initialize` + `initialized`, like app-server.
-    fn strict_server(pages: Vec<Value>) -> Result<(Bridge, std::thread::JoinHandle<()>)> {
+    fn strict_server(replies: Vec<Value>) -> Result<(Bridge, std::thread::JoinHandle<()>)> {
         use std::io::{BufRead, Write};
         let (input, mut response) = std::io::pipe()?;
         let (requests, output) = std::io::pipe()?;
         let (bridge, _) = Bridge::from_io(input, output, None);
         let server = std::thread::spawn(move || {
-            let (mut ready, mut pages) = (false, pages.into_iter());
+            let (mut ready, mut replies) = (false, replies.into_iter());
             for line in std::io::BufReader::new(requests).lines() {
                 let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
                 let reply = match request["method"].as_str() {
@@ -3476,7 +3491,9 @@ mod app_server_project_tests {
                         continue;
                     }
                     Some("project/list") if ready => {
-                        json!({"id": request["id"], "result": pages.next().unwrap()})
+                        let mut reply = replies.next().unwrap();
+                        reply["id"] = request["id"].clone();
+                        reply
                     }
                     _ => json!({"id": request["id"],
                         "error": {"code": -32600, "message": "Not initialized"}}),
@@ -3491,12 +3508,85 @@ mod app_server_project_tests {
     fn projects_read_before_connect_finishes_waits_for_initialize() -> Result<()> {
         let page = json!({"data": [{"id": "p", "name": "p", "roots": [{"path": "/r/p"}],
             "createdAt": 1, "updatedAt": 2}], "nextCursor": null});
-        let (bridge, server) = strict_server(vec![page])?;
+        let (bridge, server) = strict_server(vec![json!({"result": page})])?;
         let home = tempfile::tempdir()?;
         let projects =
             pollster::block_on(app_server_projects(&bridge, home.path(), json!({}), false))?;
         assert_eq!(projects.len(), 1);
         drop(bridge);
+        server.join().unwrap();
+        Ok(())
+    }
+
+    fn saved_projects(root: &Path) -> Value {
+        json!({"local-projects": {"saved": {
+            "id": "saved", "name": "Notes", "rootPaths": [root], "createdAt": 1, "updatedAt": 2
+        }}, "pinned-project-ids": ["saved"]})
+    }
+
+    #[test]
+    fn onboarding_uses_saved_projects_only_for_unsupported_local_lists() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let state = saved_projects(home.path());
+        for (code, message, unsupported) in [
+            (-32601, "Method not found", true),
+            (
+                -32600,
+                "Invalid request: unknown variant `project/list`, expected one of `initialize`, `thread/list`",
+                true,
+            ),
+            (-32600, "Not initialized", false),
+            (
+                -32600,
+                "Invalid request: unknown variant `project/read`, expected `project/list`",
+                false,
+            ),
+            (-32602, "Invalid params", false),
+        ] {
+            for (local, first_page) in [(true, true), (true, false), (false, true), (false, false)]
+            {
+                let mut replies = Vec::new();
+                if !first_page {
+                    replies.push(json!({"result": {"data": [], "nextCursor": "next"}}));
+                }
+                replies.push(json!({"error": {"code": code, "message": message}}));
+                let (bridge, server) = strict_server(replies)?;
+                let result = pollster::block_on(app_server_projects(
+                    &bridge,
+                    home.path(),
+                    state.clone(),
+                    local,
+                ));
+                drop(bridge);
+                server.join().unwrap();
+                if local && first_page && unsupported {
+                    let rows = result?;
+                    assert_eq!(rows.len(), 1);
+                    assert_eq!(rows[0].label.as_ref(), "Notes");
+                    assert!(rows[0].pinned && !rows[0].missing);
+                } else {
+                    let error =
+                        result.expect_err("unrelated or remote failure must reach the caller");
+                    let rpc = error.downcast_ref::<bridge::RpcError>().unwrap();
+                    assert_eq!((rpc.code, rpc.message.as_str()), (code, message));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn local_server_project_list_takes_precedence_over_saved_projects() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        fs::write(
+            home.path().join(".codex-global-state.json"),
+            saved_projects(home.path()).to_string(),
+        )?;
+        let (bridge, server) =
+            strict_server(vec![json!({"result": {"data": [], "nextCursor": null}})])?;
+        let host = LocalHost::new(home.path()).with_bridge(Arc::new(bridge));
+        assert!(host.projects()?.is_empty());
+        drop(host);
         server.join().unwrap();
         Ok(())
     }
