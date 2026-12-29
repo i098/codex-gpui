@@ -861,11 +861,11 @@ mod command_tests {
 
     #[test]
     fn merge_path_preserves_existing_order_and_appends_unique_login_entries() {
-        let merged = merge_path_values(
-            Some(OsStr::new("/custom/bin::/usr/bin:/custom/bin")),
-            Some(OsStr::new("/opt/homebrew/bin:/usr/bin:/usr/local/bin:")),
-        )
-        .unwrap();
+        let existing =
+            std::env::join_paths(["/custom/bin", "", "/usr/bin", "/custom/bin"]).unwrap();
+        let login =
+            std::env::join_paths(["/opt/homebrew/bin", "/usr/bin", "/usr/local/bin", ""]).unwrap();
+        let merged = merge_path_values(Some(existing.as_os_str()), Some(login.as_os_str())).unwrap();
         let entries: Vec<_> = std::env::split_paths(&merged).collect();
         assert_eq!(
             entries,
@@ -876,13 +876,15 @@ mod command_tests {
                 PathBuf::from("/usr/local/bin"),
             ]
         );
+        let login_only = std::env::join_paths(["/opt/homebrew/bin", "/usr/bin"]).unwrap();
+        let existing_only = std::env::join_paths(["/usr/bin", "/bin"]).unwrap();
         assert_eq!(
-            merge_path_values(None, Some(OsStr::new("/opt/homebrew/bin:/usr/bin"))),
-            Some(std::ffi::OsString::from("/opt/homebrew/bin:/usr/bin"))
+            merge_path_values(None, Some(login_only.as_os_str())),
+            Some(login_only)
         );
         assert_eq!(
-            merge_path_values(Some(OsStr::new("/usr/bin:/bin")), None),
-            Some(std::ffi::OsString::from("/usr/bin:/bin"))
+            merge_path_values(Some(existing_only.as_os_str()), None),
+            Some(existing_only)
         );
         assert_eq!(merge_path_values(None, None), None);
     }
