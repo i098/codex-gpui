@@ -1182,6 +1182,10 @@ impl DiffPanel {
             .menu
             .as_ref()
             .is_some_and(|menu| matches!(menu.kind, menu::Kind::Source | menu::Kind::Commits));
+        let options_open = self
+            .menu
+            .as_ref()
+            .is_some_and(|menu| menu.kind == menu::Kind::Options);
         // A button with its own `backdrop-filter: blur(24px)`, nested in the capsule's.
         let lens = |size: f32| {
             shapes::backdrop_blur(
@@ -1324,28 +1328,24 @@ impl DiffPanel {
                                             }
                                         },
                                     ))
-                                    .when(
-                                        self.menu
-                                            .as_ref()
-                                            .is_some_and(|menu| menu.kind == menu::Kind::Options),
-                                        |button| {
-                                            button.child(
-                                                deferred(
-                                                    div().absolute().top_0().right_0().child(
-                                                        gpui::anchored()
-                                                            .anchor(gpui::Anchor::TopRight)
-                                                            .offset(gpui::point(
-                                                                px(menu::SHADOW_SIDE_PADDING),
-                                                                px(29.),
-                                                            ))
-                                                            .snap_to_window_with_margin(px(8.))
-                                                            .child(self.options_popup(window, cx)),
-                                                    ),
-                                                )
-                                                .with_priority(5),
+                                    .debug_selector(|| "diff-options".into())
+                                    .when(options_open, |button| {
+                                        button.bg(t.ghost_hover).child(
+                                            deferred(
+                                                div().absolute().top_0().right_0().child(
+                                                    gpui::anchored()
+                                                        .anchor(gpui::Anchor::TopRight)
+                                                        .offset(gpui::point(
+                                                            px(menu::SHADOW_SIDE_PADDING),
+                                                            px(34.),
+                                                        ))
+                                                        .snap_to_window_with_margin(px(8.))
+                                                        .child(self.options_popup(window, cx)),
+                                                ),
                                             )
-                                        },
-                                    ),
+                                            .with_priority(5),
+                                        )
+                                    }),
                             )
                             .child(
                                 tool("diff-jump-to-file")
@@ -4907,6 +4907,42 @@ mod tests {
                 .unwrap();
             assert_eq!(row.left(), px(367.5), "{row:?}");
         }
+    }
+
+    #[test]
+    fn options_menu_opens_where_the_26_1120_capture_shows_it() {
+        let mut app = gpui::HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            Arc::new(theme::Assets),
+            || Ok(None),
+        );
+        app.update(|cx| cx.set_global(Theme::dark()));
+        let window = app
+            .open_window(gpui::size(px(1280.), px(832.)), |window, cx| {
+                crate::screens::diff::build_menu(window, cx)
+                    .downcast::<SplitScreen>()
+                    .ok()
+                    .unwrap()
+            })
+            .unwrap();
+        app.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        let mut bounds = |selector| {
+            app.debug_bounds(window.into(), selector)
+                .unwrap()
+                .unwrap_or_else(|| panic!("{selector} is not drawn"))
+        };
+        let button = bounds("diff-options");
+        let refresh = bounds("diff-menu-item-0");
+        assert_eq!(
+            (
+                button.top(),
+                refresh.top(),
+                button.right() - refresh.right()
+            ),
+            (px(56.), px(95.), px(5.)),
+            "refs/diff-menu: button [1172, 56, 28, 28], first row [973, 95, 222.05, 28.57]"
+        );
     }
 
     #[test]

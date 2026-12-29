@@ -856,6 +856,7 @@ impl DiffPanel {
                 };
                 let row = div()
                     .id((row_id, i))
+                    .debug_selector(move || format!("{row_id}-{i}"))
                     .role(Role::MenuItem)
                     .aria_label(label.to_owned())
                     .when_some(checked, |d, checked| {
