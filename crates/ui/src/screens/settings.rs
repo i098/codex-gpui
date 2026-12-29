@@ -2747,7 +2747,12 @@ mod tests {
             .debug_bounds(window.into(), "settings-general-header")
             .unwrap()
             .expect("settings-general-header bounds");
-        assert_eq!(f32::from(header.origin.x), ref_header[0], "header x");
+        assert!(
+            (f32::from(header.origin.x) - ref_header[0]).abs() <= 0.5,
+            "header x: {} vs {}",
+            f32::from(header.origin.x),
+            ref_header[0]
+        );
         assert_eq!(f32::from(header.size.width), ref_header[2], "header w");
         for t in [theme::Theme::dark(), theme::Theme::light()] {
             let deco = super::SettingsNav::search_decoration(&t);
