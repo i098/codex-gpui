@@ -13,6 +13,16 @@ mod realtime;
 /// The original's `space-list-v2` query reads at most this many pages (`FDr`).
 const MAX_PAGES: usize = 20;
 
+fn plan_has_pages(plan: &str) -> bool {
+    !matches!(
+        plan,
+        "" | "unknown"
+            | "self_serve_business_usage_based"
+            | "enterprise_cbp_usage_based"
+            | "enterprise_cbp_automation"
+    )
+}
+
 pub(super) fn actions(root: Div, cx: &mut Context<Root>) -> Div {
     root.on_action(
         cx.listener(|this, _: &ui::OpenSpace, window, cx| this.navigate(Route::Space, window, cx)),
@@ -165,9 +175,16 @@ fn create_page(host: &dyn host::Host, idempotency_key: &str) -> Result<space::Pa
 }
 
 impl Root {
-    /// The original's `pagesEnabled` with a space account: ChatGPT sign-in and gate `2200939124`.
+    /// The original's `pagesEnabled` with a space account: ChatGPT sign-in, a plan with Pages
+    /// and gate `2200939124`.
     /// Blocks on HTTP: call off the UI thread.
-    pub(crate) fn pages_enabled(host: &dyn host::Host) -> bool {
+    pub(crate) fn pages_enabled(host: &dyn host::Host, account: Option<&Account>) -> bool {
+        let Some(Account::Chatgpt { plan_type, .. }) = account else {
+            return false;
+        };
+        if !plan_has_pages(plan_type) {
+            return false;
+        }
         let Some(identity) = host.identity() else {
             return false;
         };
@@ -358,6 +375,48 @@ mod tests {
                 json!({"status": 200, "body": r#"{"metadata":{"page_id":"p1","document_type":"page"}}"#}),
             )
         }
+    }
+
+    struct PagesGateOn;
+
+    impl host::Host for PagesGateOn {
+        fn identity(&self) -> Option<host::Identity> {
+            Some(host::Identity {
+                account_id: "workspace".into(),
+                user_id: "user".into(),
+                device_id: "device".into(),
+            })
+        }
+
+        fn fetch(&self, _: &host::Request) -> Result<Value> {
+            let payload = json!({"feature_gates": {"2200939124": {"value": true}}});
+            let body = json!({"statsigPayload": payload.to_string()});
+            Ok(json!({"status": 200, "body": body.to_string()}))
+        }
+    }
+
+    #[test]
+    fn new_page_needs_a_chatgpt_account_on_a_plan_that_has_pages() {
+        let shown_on = |plan: &str| {
+            let account = Account::Chatgpt {
+                email: None,
+                plan_type: plan.into(),
+            };
+            Root::pages_enabled(&PagesGateOn, Some(&account))
+        };
+        for plan in ["free", "plus", "promax", "business", "enterprise"] {
+            assert!(shown_on(plan), "issue 1723: New page is missing on {plan}");
+        }
+        for plan in [
+            "self_serve_business_usage_based",
+            "enterprise_cbp_usage_based",
+            "enterprise_cbp_automation",
+            "unknown",
+        ] {
+            assert!(!shown_on(plan), "issue 1723: New page shows on {plan}");
+        }
+        assert!(!Root::pages_enabled(&PagesGateOn, Some(&Account::ApiKey)));
+        assert!(!Root::pages_enabled(&PagesGateOn, None));
     }
 
     #[test]

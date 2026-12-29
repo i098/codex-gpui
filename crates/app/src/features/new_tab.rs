@@ -38,9 +38,10 @@ impl Root {
         let files = self.host_id == "local" && !cwd.is_empty();
         let page = cx.new(|_| NewTabPage::new(files, changes, bottom_open, recents, suggested));
         let (host, weak) = (self.host.clone(), page.downgrade());
+        let account = self.activity_access.account.clone();
         cx.spawn_in(window, async move |this, cx| {
             if cx
-                .background_spawn(async move { Self::pages_enabled(&*host) })
+                .background_spawn(async move { Self::pages_enabled(&*host, account.as_ref()) })
                 .await
             {
                 // The side panel redraws its tab view only through `sync`.
