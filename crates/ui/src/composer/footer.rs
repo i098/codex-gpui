@@ -68,6 +68,128 @@ fn loading_model(color: Hsla) -> impl IntoElement {
     .flex_none()
 }
 
+const INTERNAL_FLYOUT_WIDTH: f32 = 360.;
+const INTERNAL_FLYOUT_GAP: f32 = 9.;
+const INTERNAL_FLYOUT_TOP_OFFSET: f32 = -4.;
+const INTERNAL_FLYOUT_MARGIN: f32 = 8.;
+
+fn clamp_axis(preferred: Pixels, size: Pixels, limit: Pixels, margin: Pixels) -> Pixels {
+    let max = (limit - margin - size).max(margin);
+    let mut snapped = preferred.round().max(margin).min(max);
+    if limit >= size + margin * 2. && snapped + size > limit - margin {
+        let floored = snapped.floor();
+        snapped = (if floored < snapped {
+            floored
+        } else {
+            snapped - px(1.)
+        })
+        .max(margin);
+    }
+    snapped
+}
+
+fn flyout_origin(
+    trigger: Bounds<Pixels>,
+    flyout_height: Pixels,
+    viewport: Size<Pixels>,
+) -> Point<Pixels> {
+    let width = px(INTERNAL_FLYOUT_WIDTH);
+    let gap = px(INTERNAL_FLYOUT_GAP);
+    let margin = px(INTERNAL_FLYOUT_MARGIN);
+    let right_x = trigger.right() + gap;
+    let left_x = trigger.left() - gap - width;
+    let x = if right_x + width <= viewport.width - margin {
+        right_x
+    } else if left_x >= margin {
+        left_x
+    } else if viewport.width - trigger.right() >= trigger.left() {
+        right_x
+    } else {
+        left_x
+    };
+    let y = trigger.top() + px(INTERNAL_FLYOUT_TOP_OFFSET);
+    point(
+        clamp_axis(x, width, viewport.width, margin),
+        clamp_axis(y, flyout_height, viewport.height, margin),
+    )
+}
+
+struct FlyoutPlacement {
+    child: AnyElement,
+}
+
+impl gpui::Element for FlyoutPlacement {
+    type RequestLayoutState = gpui::LayoutId;
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<gpui::ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&gpui::GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (gpui::LayoutId, Self::RequestLayoutState) {
+        let child_id = self.child.request_layout(window, cx);
+        let style = gpui::Style {
+            position: gpui::Position::Absolute,
+            inset: gpui::Edges::all(gpui::Length::Definite(
+                gpui::AbsoluteLength::Pixels(px(0.)).into(),
+            )),
+            display: gpui::Display::Flex,
+            ..Default::default()
+        };
+        let layout_id = window.request_layout(style, [child_id], cx);
+        (layout_id, child_id)
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&gpui::GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        child_id: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let child_bounds = window.layout_bounds(*child_id);
+        let target = flyout_origin(bounds, child_bounds.size.height, window.viewport_size());
+        let offset = point(
+            target.x - child_bounds.origin.x,
+            target.y - child_bounds.origin.y,
+        );
+        window.with_element_offset(offset, |window| self.child.prepaint(window, cx));
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&gpui::GlobalElementId>,
+        _inspector_id: Option<&gpui::InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _child_id: &mut Self::RequestLayoutState,
+        _prepaint: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
+    }
+}
+
+impl IntoElement for FlyoutPlacement {
+    type Element = Self;
+
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
+
 impl Composer {
     /// The microphone, with the original's tooltip for its dictation state.
     pub(super) fn dictation_button(
@@ -194,7 +316,7 @@ impl Composer {
         let Some(models) = &self.chatgpt_models else {
             return div();
         };
-        popover(t, 254., |d| {
+        opaque_popover(t, 254., |d| {
             d.children(models.rows.iter().enumerate().map(|(i, row)| {
                 let selected = models.current.row == Some(i);
                 let limit = self.chatgpt_row_limit(row);
@@ -237,6 +359,7 @@ impl Composer {
                 d.child(self.chatgpt_internal_trigger(models, t, cx))
             })
         })
+        .debug_selector(|| "chatgpt-models-menu".into())
     }
 
     /// `mh.FlyoutSubmenuItem` `Internal models` and, while open, its `panelWide` (360 px)
@@ -252,6 +375,7 @@ impl Composer {
         let i = models.rows.len();
         let trigger = div()
             .id("chatgpt-internal-models")
+            .debug_selector(|| "chatgpt-internal-models".into())
             .relative()
             .role(gpui::Role::MenuItem)
             .px(px(8.))
@@ -335,21 +459,29 @@ impl Composer {
                     }),
                 )
             };
-        let flyout = popover(t, 360., |d| d.child(search.clone()).child(body));
-        // Right of the 254 px menu's padding box, top-aligned with the trigger's menu box. The
-        // root menu's mouse-down-out guard: the flyout lies outside its box.
+        let flyout = opaque_popover(t, INTERNAL_FLYOUT_WIDTH, |d| {
+            d.child(search.clone()).child(body)
+        });
         let flyout = div()
             .id("chatgpt-internal-flyout")
+            .debug_selector(|| "chatgpt-internal-flyout".into())
             .absolute()
-            .left_full()
-            .ml(px(9.))
-            .top(px(-4.))
+            .left_0()
+            .top_0()
+            .flex_none()
             .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
             .on_hover(
                 cx.listener(|this, hovered: &bool, _, _| this.menu_trigger_hovered = *hovered),
             )
             .child(flyout);
-        trigger.child(deferred(flyout).with_priority(2))
+        trigger.child(
+            div().absolute().inset_0().child(
+                deferred(FlyoutPlacement {
+                    child: flyout.into_any_element(),
+                })
+                .with_priority(2),
+            ),
+        )
     }
 
     pub(super) fn footer(&self, window: &mut Window, t: &Theme, cx: &mut Context<Self>) -> Div {
@@ -923,5 +1055,459 @@ fn limit_tooltip(item: Stateful<Div>, limit: Option<&ChatGptLimit>) -> AnyElemen
         )
         .into_any_element(),
         None => item.into_any_element(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{AppContext as _, HeadlessAppContext, MouseButton, MouseDownEvent, MouseUpEvent};
+    use std::sync::Arc;
+
+    fn sample_models() -> ChatGptModels {
+        let pick_6 = ChatGptPick {
+            slug: "gpt-6".into(),
+            effort: None,
+            row: Some(0),
+            trigger_label: "6".into(),
+            change_from: "Change from 6".into(),
+        };
+        let pick_5 = ChatGptPick {
+            slug: "gpt-6-thinking".into(),
+            effort: None,
+            row: Some(1),
+            trigger_label: "5".into(),
+            change_from: "Change from 5".into(),
+        };
+        let internal_1 = ChatGptPick {
+            slug: "o3-internal".into(),
+            effort: None,
+            row: None,
+            trigger_label: "Alpha Reasoning".into(),
+            change_from: "Change from Alpha Reasoning".into(),
+        };
+        let internal_2 = ChatGptPick {
+            slug: "alpha-limited".into(),
+            effort: None,
+            row: None,
+            trigger_label: "Alpha Limited".into(),
+            change_from: "Change from Alpha Limited".into(),
+        };
+        ChatGptModels {
+            rows: vec![
+                ChatGptModelRow {
+                    label: "6".into(),
+                    pick: pick_6.clone(),
+                    slugs: vec!["gpt-6".into()],
+                },
+                ChatGptModelRow {
+                    label: "5".into(),
+                    pick: pick_5,
+                    slugs: vec!["gpt-6-thinking".into()],
+                },
+            ],
+            options: vec![],
+            internal: vec![
+                ChatGptModelOption {
+                    title: "Alpha Reasoning".into(),
+                    description: "Internal test model".into(),
+                    pick: internal_1,
+                },
+                ChatGptModelOption {
+                    title: "Alpha Limited".into(),
+                    description: "Rate-limited internal model".into(),
+                    pick: internal_2,
+                },
+            ],
+            current: pick_6,
+        }
+    }
+
+    struct PickerScene {
+        composer: Entity<Composer>,
+        left_aligned: bool,
+        backdrop: Option<Hsla>,
+    }
+
+    impl Render for PickerScene {
+        fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let t = cx.theme().clone();
+            let card = div().w(px(640.)).child(self.composer.clone());
+            let body = div()
+                .relative()
+                .flex_1()
+                .h_full()
+                .bg(t.surface)
+                .flex()
+                .flex_col()
+                .justify_center()
+                .when(self.left_aligned, |d| d.items_start().pl(px(16.)))
+                .when(!self.left_aligned, |d| d.items_center())
+                .when_some(self.backdrop, |d, color| {
+                    d.child(div().absolute().inset_0().bg(color))
+                })
+                .child(div().mb(px(14.)).child(text(
+                    "What’s on your mind today?",
+                    32.,
+                    40.,
+                    400.,
+                    t.text,
+                )))
+                .child(card);
+            div()
+                .size_full()
+                .flex()
+                .bg(t.surface)
+                .when(!self.left_aligned, |d| {
+                    d.child(
+                        div()
+                            .w(px(340.))
+                            .h_full()
+                            .border_r_1()
+                            .border_color(t.border)
+                            .bg(t.sidebar_background),
+                    )
+                })
+                .child(body)
+        }
+    }
+
+    fn open_picker_window(
+        theme: Theme,
+        viewport: Size<Pixels>,
+        left_aligned: bool,
+        backdrop: Option<Hsla>,
+    ) -> (HeadlessAppContext, gpui::AnyWindowHandle, Entity<Composer>) {
+        let mut app = HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            Arc::new(theme::Assets),
+            gpui_platform::current_headless_renderer,
+        );
+        app.update(|cx| {
+            cx.set_global(theme);
+            theme::load_fonts(cx);
+            bind_keys(cx);
+        });
+        let mut out_composer = None;
+        let window = app
+            .open_window(viewport, |window, cx| {
+                let composer = cx.new(|cx| {
+                    let mut c = Composer::home(window, cx);
+                    c.set_chat(true, cx);
+                    c.set_chatgpt_models(Some(sample_models()), cx);
+                    c.add_chatgpt_limits(
+                        vec![
+                            ChatGptLimit {
+                                slug: "gpt-6-thinking".into(),
+                                resets_after: (chrono::Utc::now() + chrono::Duration::hours(2))
+                                    .to_rfc3339()
+                                    .into(),
+                            },
+                            ChatGptLimit {
+                                slug: "alpha-limited".into(),
+                                resets_after: (chrono::Utc::now() + chrono::Duration::hours(2))
+                                    .to_rfc3339()
+                                    .into(),
+                            },
+                        ],
+                        cx,
+                    );
+                    c
+                });
+                out_composer = Some(composer.clone());
+                cx.new(|_| PickerScene {
+                    composer,
+                    left_aligned,
+                    backdrop,
+                })
+            })
+            .unwrap();
+        app.run_until_parked();
+        (app, window.into(), out_composer.unwrap())
+    }
+
+    fn render_frame(app: &mut HeadlessAppContext, window: gpui::AnyWindowHandle) {
+        app.test_window(window)
+            .simulate_frame_request(gpui::RequestFrameOptions {
+                require_presentation: true,
+                ..Default::default()
+            });
+        app.run_until_parked();
+    }
+
+    fn save_evidence(app: &mut HeadlessAppContext, window: gpui::AnyWindowHandle, name: &str) {
+        if let Some(dir) = std::env::var_os("CGX_PICKER_TEST_EVIDENCE") {
+            let dir = std::path::PathBuf::from(dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            app.capture_screenshot(window)
+                .unwrap()
+                .save(dir.join(format!("{name}.png")))
+                .unwrap();
+        }
+    }
+
+    fn debug_bounds(
+        app: &mut HeadlessAppContext,
+        window: gpui::AnyWindowHandle,
+        selector: &str,
+    ) -> Bounds<Pixels> {
+        app.debug_bounds(window, selector)
+            .unwrap()
+            .unwrap_or_else(|| panic!("missing debug bounds for {selector}"))
+    }
+
+    fn sample_rgb(image: &image::RgbaImage, x: f32, y: f32, label: &str) -> [u8; 3] {
+        let px = x.round() as i32;
+        let py = y.round() as i32;
+        assert!(
+            px >= 0 && py >= 0 && (px as u32) < image.width() && (py as u32) < image.height(),
+            "{label} sample ({px}, {py}) outside image {}x{}",
+            image.width(),
+            image.height()
+        );
+        let pixel = image.get_pixel(px as u32, py as u32);
+        [pixel[0], pixel[1], pixel[2]]
+    }
+
+    #[test]
+    fn chatgpt_picker_is_opaque_and_internal_submenu_stays_in_viewport() {
+        let (mut dark_app, dark_window, dark_composer) =
+            open_picker_window(Theme::dark(), size(px(1280.), px(832.)), false, None);
+        dark_app
+            .update_window(dark_window, |_, window, cx| {
+                dark_composer.update(cx, |c, cx| {
+                    c.toggle_menu(Menu::ChatGptModels, window, cx);
+                    c.open_chatgpt_internal(window, cx);
+                });
+            })
+            .unwrap();
+        render_frame(&mut dark_app, dark_window);
+        save_evidence(&mut dark_app, dark_window, "internal-submenu-dark");
+
+        let (mut app, window, composer) =
+            open_picker_window(Theme::light(), size(px(1280.), px(832.)), false, None);
+        app.update_window(window, |_, window, cx| {
+            composer.update(cx, |c, cx| c.toggle_menu(Menu::ChatGptModels, window, cx));
+        })
+        .unwrap();
+        render_frame(&mut app, window);
+        save_evidence(&mut app, window, "picker-open-light");
+
+        app.update_window(window, |_, window, cx| {
+            composer.update(cx, |c, cx| c.open_chatgpt_internal(window, cx));
+        })
+        .unwrap();
+        render_frame(&mut app, window);
+        save_evidence(&mut app, window, "internal-submenu-light");
+
+        let trigger = debug_bounds(&mut app, window, "chatgpt-internal-models");
+        let flyout = debug_bounds(&mut app, window, "chatgpt-internal-flyout");
+        assert!(
+            f32::from(flyout.left()) >= 8.,
+            "flyout left {} clipped below 8",
+            f32::from(flyout.left())
+        );
+        assert!(
+            f32::from(flyout.right()) <= 1272.,
+            "flyout right {} clipped past 1272",
+            f32::from(flyout.right())
+        );
+        assert!(
+            f32::from(flyout.right()) <= f32::from(trigger.left()) - 8.,
+            "flyout right {} overlaps trigger left {}",
+            f32::from(flyout.right()),
+            f32::from(trigger.left())
+        );
+        assert!(f32::from(flyout.top()) >= 8.);
+        assert!(f32::from(flyout.bottom()) <= 824.);
+
+        let click_point = point(flyout.left() + px(80.), flyout.top() + px(50.));
+        app.update_window(window, |_, window, cx| {
+            window.dispatch_event(
+                gpui::PlatformInput::MouseDown(MouseDownEvent {
+                    button: MouseButton::Left,
+                    position: click_point,
+                    ..Default::default()
+                }),
+                cx,
+            );
+            window.dispatch_event(
+                gpui::PlatformInput::MouseUp(MouseUpEvent {
+                    button: MouseButton::Left,
+                    position: click_point,
+                    click_count: 1,
+                    ..Default::default()
+                }),
+                cx,
+            );
+        })
+        .unwrap();
+        app.run_until_parked();
+        let selected = app.update(|cx| {
+            composer
+                .read(cx)
+                .chatgpt_models
+                .as_ref()
+                .unwrap()
+                .current
+                .slug
+                .clone()
+        });
+        assert_eq!(selected, "o3-internal");
+    }
+
+    #[test]
+    fn chatgpt_picker_and_submenu_backgrounds_are_opaque() {
+        for (theme, backdrop, expected) in [
+            (Theme::light(), gpui::rgb(0x123456).into(), [255, 255, 255]),
+            (Theme::dark(), gpui::rgb(0xeeeeee).into(), [45, 45, 45]),
+        ] {
+            let (mut app, window, composer) =
+                open_picker_window(theme, size(px(1280.), px(832.)), false, Some(backdrop));
+            app.update_window(window, |_, window, cx| {
+                composer.update(cx, |c, cx| {
+                    c.toggle_menu(Menu::ChatGptModels, window, cx);
+                    c.open_chatgpt_internal(window, cx);
+                });
+            })
+            .unwrap();
+            render_frame(&mut app, window);
+            let menu = debug_bounds(&mut app, window, "chatgpt-models-menu");
+            let flyout = debug_bounds(&mut app, window, "chatgpt-internal-flyout");
+            let image = app.capture_screenshot(window).unwrap();
+            let scale = app
+                .update_window(window, |_, window, _| window.scale_factor())
+                .unwrap();
+            let menu_sample = sample_rgb(
+                &image,
+                f32::from(menu.left() + px(140.)) * scale,
+                f32::from(menu.top() + px(18.)) * scale,
+                "menu",
+            );
+            assert_eq!(
+                menu_sample, expected,
+                "model picker background leaked backdrop"
+            );
+            let flyout_sample = sample_rgb(
+                &image,
+                f32::from(flyout.left() + px(260.)) * scale,
+                f32::from(flyout.top() + px(50.)) * scale,
+                "flyout",
+            );
+            assert_eq!(
+                flyout_sample, expected,
+                "internal submenu background leaked backdrop"
+            );
+        }
+    }
+
+    #[test]
+    fn internal_submenu_opens_right_when_space_allows_and_clamps_when_narrow() {
+        let (mut app, window, composer) =
+            open_picker_window(Theme::light(), size(px(1280.), px(832.)), true, None);
+        app.update_window(window, |_, window, cx| {
+            composer.update(cx, |c, cx| {
+                c.toggle_menu(Menu::ChatGptModels, window, cx);
+                c.open_chatgpt_internal(window, cx);
+            });
+        })
+        .unwrap();
+        render_frame(&mut app, window);
+        let trigger = debug_bounds(&mut app, window, "chatgpt-internal-models");
+        let flyout = debug_bounds(&mut app, window, "chatgpt-internal-flyout");
+        assert!(
+            f32::from(flyout.left()) >= f32::from(trigger.right()) + 8.,
+            "expected flyout right of trigger: flyout={flyout:?} trigger={trigger:?}"
+        );
+        assert!(f32::from(flyout.right()) <= 1272.);
+
+        let (mut narrow_app, narrow_window, narrow_composer) =
+            open_picker_window(Theme::light(), size(px(500.), px(300.)), false, None);
+        narrow_app
+            .update_window(narrow_window, |_, window, cx| {
+                narrow_composer.update(cx, |c, cx| {
+                    c.toggle_menu(Menu::ChatGptModels, window, cx);
+                    c.open_chatgpt_internal(window, cx);
+                });
+            })
+            .unwrap();
+        render_frame(&mut narrow_app, narrow_window);
+        let narrow_flyout = debug_bounds(&mut narrow_app, narrow_window, "chatgpt-internal-flyout");
+        assert!(f32::from(narrow_flyout.left()) >= 8.);
+        assert!(f32::from(narrow_flyout.right()) <= 492.);
+        assert!(f32::from(narrow_flyout.top()) >= 8.);
+        assert!(f32::from(narrow_flyout.bottom()) <= 292.);
+    }
+
+    #[test]
+    fn flyout_origin_stays_in_viewport_and_prefers_right_then_left() {
+        let mut seed = 0xC061_2600_5EED_0001_u64;
+        let mut next = || {
+            seed = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = seed;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            (z ^ (z >> 31)) as f64 / u64::MAX as f64
+        };
+        let flipped = flyout_origin(
+            Bounds::new(point(px(908.), px(370.)), size(px(246.), px(29.))),
+            px(96.),
+            size(px(1280.), px(832.)),
+        );
+        assert_eq!(flipped, point(px(539.), px(366.)));
+        let right = flyout_origin(
+            Bounds::new(point(px(100.), px(370.)), size(px(246.), px(29.))),
+            px(96.),
+            size(px(1280.), px(832.)),
+        );
+        assert_eq!(right, point(px(355.), px(366.)));
+        let fractional = flyout_origin(
+            Bounds::new(point(px(100.), px(700.)), size(px(246.), px(29.))),
+            px(153.199_07),
+            size(px(1280.), px(716.077_45)),
+        );
+        assert!(f32::from(fractional.y) + 153.199_07 <= 716.077_45 - INTERNAL_FLYOUT_MARGIN);
+        for _ in 0..10_000 {
+            let vw = (next() * 2560.) as f32;
+            let vh = (next() * 1600.) as f32;
+            let tw = 40. + (next() * 320.) as f32;
+            let th = 20. + (next() * 60.) as f32;
+            let tx = -100. + (next() * (vw + 200.) as f64) as f32;
+            let ty = -100. + (next() * (vh + 200.) as f64) as f32;
+            let fh = (next() * 1200.) as f32;
+            let trigger = Bounds::new(point(px(tx), px(ty)), size(px(tw), px(th)));
+            let origin = flyout_origin(trigger, px(fh), size(px(vw), px(vh)));
+            let x = f32::from(origin.x);
+            let y = f32::from(origin.y);
+            if vw >= INTERNAL_FLYOUT_WIDTH + 2. * INTERNAL_FLYOUT_MARGIN {
+                assert!(x >= INTERNAL_FLYOUT_MARGIN, "x={x} vw={vw}");
+                assert!(
+                    x + INTERNAL_FLYOUT_WIDTH <= vw - INTERNAL_FLYOUT_MARGIN,
+                    "x={x} vw={vw}"
+                );
+                let right_x = tx + tw + INTERNAL_FLYOUT_GAP;
+                let left_x = tx - INTERNAL_FLYOUT_GAP - INTERNAL_FLYOUT_WIDTH;
+                if right_x >= INTERNAL_FLYOUT_MARGIN
+                    && right_x + INTERNAL_FLYOUT_WIDTH <= vw - INTERNAL_FLYOUT_MARGIN
+                {
+                    assert!((x - right_x).abs() <= 1., "x={x} right_x={right_x} vw={vw}");
+                } else if left_x >= INTERNAL_FLYOUT_MARGIN
+                    && left_x + INTERNAL_FLYOUT_WIDTH <= vw - INTERNAL_FLYOUT_MARGIN
+                {
+                    assert!((x - left_x).abs() <= 1., "x={x} left_x={left_x} vw={vw}");
+                }
+            } else {
+                assert_eq!(x, INTERNAL_FLYOUT_MARGIN);
+            }
+            if vh >= fh + 2. * INTERNAL_FLYOUT_MARGIN {
+                assert!(y >= INTERNAL_FLYOUT_MARGIN, "y={y} vh={vh} fh={fh}");
+                assert!(
+                    y + fh <= vh - INTERNAL_FLYOUT_MARGIN,
+                    "y={y} vh={vh} fh={fh}"
+                );
+            } else {
+                assert_eq!(y, INTERNAL_FLYOUT_MARGIN);
+            }
+        }
     }
 }
