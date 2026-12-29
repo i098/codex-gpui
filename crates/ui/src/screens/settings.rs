@@ -2619,10 +2619,7 @@ mod tests {
         .unwrap();
         let nodes = spec["nodes"].as_array().unwrap();
         let rect_of = |pred: &dyn Fn(&serde_json::Value) -> bool| -> [f32; 4] {
-            let rect = nodes
-                .iter()
-                .find(|n| pred(n))
-                .expect("spec node")["rect"]
+            let rect = nodes.iter().find(|n| pred(n)).expect("spec node")["rect"]
                 .as_array()
                 .unwrap();
             [0, 1, 2, 3].map(|i| rect[i].as_f64().unwrap() as f32)
@@ -2646,13 +2643,8 @@ mod tests {
         let window = app
             .open_window(size(px(1440.), px(900.)), |_, cx| {
                 let integrations = cx.new(|_| super::integrations::State::default());
-                let (shell, _) = super::shell(
-                    &json!({}),
-                    &json!({}),
-                    Some("General"),
-                    integrations,
-                    cx,
-                );
+                let (shell, _) =
+                    super::shell(&json!({}), &json!({}), Some("General"), integrations, cx);
                 shell
             })
             .unwrap();
