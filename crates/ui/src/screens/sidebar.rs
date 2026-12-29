@@ -5042,6 +5042,8 @@ fn rule(t: &Theme) -> Div {
         }))
 }
 
+const ANTIALIASED_CLIP_RADIUS: Pixels = px(1.);
+
 /// A command menu row. CSS dims unselected rows with `opacity: .75` and the `kbd` with `.8`.
 /// Icons take the alpha in their color (Chromium folds a lone draw's opacity). Query matches
 /// show in the text color, the rest of a filtered title in the description color. A chat
@@ -5231,9 +5233,18 @@ fn menu_row(
                             // `navigateForward` is the back arrow with `-scale-x-100`.
                             // Chromium rasterizes it in the `overflow: auto` list's own layer,
                             // a transparent tile except under the selected row's highlight.
-                            icon(name, 16., fg.opacity(row_opacity))
-                                .composited((!selected).then_some(list))
-                                .when(item.label == "Forward", |i| i.flip_x())
+                            let glyph = icon(name, 16., fg.opacity(row_opacity))
+                                .when(item.label == "Forward", |i| i.flip_x());
+                            if selected {
+                                crate::rounded_clip(
+                                    ANTIALIASED_CLIP_RADIUS,
+                                    shapes::Corner::Round,
+                                    glyph.runtime(),
+                                )
+                                .into_any_element()
+                            } else {
+                                glyph.composited(Some(list)).into_any_element()
+                            }
                         }))
                     }
                 }))
