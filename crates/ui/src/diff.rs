@@ -5011,7 +5011,10 @@ mod tests {
                 }
             }
         }
-        assert_ne!(relative("/tmpfoo/proj", "/private/tmpfoo/proj/a.py"), "a.py");
+        assert_ne!(
+            relative("/tmpfoo/proj", "/private/tmpfoo/proj/a.py"),
+            "a.py"
+        );
         let read: ThreadReadResponse = fixture::response("readback.jsonl", "thread/read", 1);
         let panel = DiffPanel::last_turn(
             "/tmp/cgx-mac/proj",
