@@ -12,14 +12,14 @@ PORT=${PORT:-29601}
 R1_APP_VERSION=$(jq -r .version "$R/asar/package.json" 2>/dev/null || true)
 export R1_APP_VERSION
 here=$(cd "$(dirname "$0")" && pwd)
-MAIN="home sidebar composer settings mobile automations screenshot"
+MAIN="home sidebar composer settings mobile automations"
 jobs=()
 if [ $# -eq 3 ]; then
   jobs=("$1 $2 $3")
 else
   for theme in dark light; do
     for size in 1280x832 1440x900; do
-      jobs+=("$theme $size $MAIN" "$theme $size thread" "$theme $size diff" "$theme $size terminal")
+      jobs+=("$theme $size $MAIN" "$theme $size thread" "$theme $size diff" "$theme $size terminal" "$theme $size screenshot")
     done
     jobs+=("$theme 1280x832 profile-menu")
   done

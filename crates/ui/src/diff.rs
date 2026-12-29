@@ -4813,6 +4813,8 @@ fn under_cwd(workspace_root: &str, cwd: &str, path: &str) -> String {
 
 /// `path` relative to directory `base`, both absolute (`path.relative` of the original).
 fn relative(base: &str, path: &str) -> String {
+    let base = crate::screens::new_tab::macos_alias(base);
+    let path = crate::screens::new_tab::macos_alias(path);
     let base: Vec<_> = base.split('/').filter(|s| !s.is_empty()).collect();
     let path: Vec<_> = path.split('/').filter(|s| !s.is_empty()).collect();
     let common = base.iter().zip(&path).take_while(|(a, b)| a == b).count();
@@ -4994,5 +4996,29 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![vec![4..5], vec![4..5], vec![4..5], vec![4..5], vec![]]
         );
+    }
+
+    #[test]
+    fn relative_treats_macos_private_prefix_as_same_root() {
+        for root in ["/tmp", "/var", "/etc"] {
+            for base_prefix in ["", "/private"] {
+                for path_prefix in ["", "/private"] {
+                    let base = format!("{base_prefix}{root}/cgx-mac/proj");
+                    let child = format!("{path_prefix}{root}/cgx-mac/proj/src/math.py");
+                    let sibling = format!("{path_prefix}{root}/cgx-mac/other/a.py");
+                    assert_eq!(relative(&base, &child), "src/math.py");
+                    assert_eq!(relative(&base, &sibling), "../other/a.py");
+                }
+            }
+        }
+        assert_ne!(relative("/tmpfoo/proj", "/private/tmpfoo/proj/a.py"), "a.py");
+        let read: ThreadReadResponse = fixture::response("readback.jsonl", "thread/read", 1);
+        let panel = DiffPanel::last_turn(
+            "/tmp/cgx-mac/proj",
+            "/private/tmp/cgx-mac/proj",
+            &read.thread.turns,
+        );
+        assert_eq!(panel.files[0].dir, "src/");
+        assert_eq!(panel.files[0].name, "math.py");
     }
 }

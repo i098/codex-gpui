@@ -134,7 +134,8 @@ const FLOWS: &[(&str, Flow)] = &[
             fx.wait_thread(SUBTRACT)?;
             // The thread column centers in the window; `at` reads the 1280 px reference.
             let (x, y) = fx.at("thread", "View changes")?;
-            fx.click((x + (fx.size.0 - 1280.) / 2., y))
+            fx.click((x + (fx.size.0 - 1280.) / 2., y))?;
+            fx.hover((fx.size.0 * 0.6, 6.))
         })
     }),
     ("background_terminal_tab", background_terminal_tab),
@@ -1508,6 +1509,17 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
             params: line["msg"]["params"].clone(),
         })
         .collect();
+    if let Some(thread) = fx.read(|r, _| r.thread().cloned()) {
+        thread.update(&mut fx.cx, |view, cx| {
+            view.set_clock(
+                ui::screens::thread::view::Clock {
+                    pinned_now: Some(ui::screens::terminal::FOLLOW_UP_AT + 15),
+                    ..ui::screens::thread::CAPTURE_CLOCK
+                },
+                cx,
+            );
+        });
+    }
     let mut events =
         ui::screens::terminal::running_command_replay(ui::screens::terminal::FOLLOW_UP_AT);
     ensure!(status.len() == 2, "recorded active and idle statuses");

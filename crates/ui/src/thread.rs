@@ -511,6 +511,11 @@ impl ThreadView {
         cx.notify();
     }
 
+    pub fn set_clock(&mut self, clock: Clock, cx: &mut Context<Self>) {
+        self.clock = clock;
+        cx.notify();
+    }
+
     /// The main surface's rounded corners the view draws (`clip_right`, `clip_top_left`).
     pub fn set_clips(&mut self, right: bool, top_left: bool, cx: &mut Context<Self>) {
         if (self.clip_right, self.clip_top_left) != (right, top_left) {
@@ -2554,9 +2559,14 @@ impl ThreadView {
                         }
                     }
                     None => {
+                        let follow = !self.turns.is_empty()
+                            && self.scroll.offset().y <= -self.scroll.max_offset().y + px(1.);
                         n.turn.items.iter_mut().for_each(cache_automation_result);
                         self.live_turn = Some(n.turn.id.clone());
                         self.turns.push(n.turn);
+                        if follow {
+                            self.scroll.scroll_to_bottom();
+                        }
                     }
                 }
                 if self.is_running() {
@@ -5828,5 +5838,61 @@ mod tests {
                 "23,24,24,24,23,24,24,24,23,24,24,24,23,24,24,24",
             ]
         );
+    }
+
+    #[gpui::test]
+    fn terminal_follow_up_matches_26_1120_clock_duration_and_diff_card(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let start = crate::screens::terminal::FOLLOW_UP_AT;
+        let utc_offset = crate::screens::thread::CAPTURE_CLOCK.utc_offset;
+        assert_eq!(
+            day_and_time(start, start + 15, utc_offset),
+            ("Today".into(), " 5:16 PM".into())
+        );
+        let read: bridge::types::ThreadReadResponse =
+            crate::fixture::response("readback.jsonl", "thread/read", 1);
+        let composer = cx.new(|_| gpui::EmptyView).into();
+        let view = cx.new(|_| {
+            ThreadView::new(
+                read.thread,
+                Clock {
+                    utc_offset,
+                    pinned_now: Some(1_792_083_600),
+                    elapsed_since: None,
+                },
+                composer,
+            )
+        });
+        view.update(cx, |view, cx| {
+            view.set_clock(
+                Clock {
+                    utc_offset,
+                    pinned_now: Some(start + 15),
+                    elapsed_since: None,
+                },
+                cx,
+            );
+            for event in crate::screens::terminal::running_command_replay(start) {
+                view.apply(&event, cx);
+            }
+        });
+        view.read_with(cx, |view, _| {
+            let turn = view.turns.last().unwrap();
+            assert_eq!(view.answer_secs.get(&turn.id).copied(), Some(15));
+            assert!(turn.items.iter().any(|item| matches!(
+                item,
+                ThreadItem::FileChange { changes, .. }
+                    if changes.iter().any(|change| change.path.ends_with("src/math.py"))
+            )));
+            assert_eq!(
+                day_and_time(
+                    view.turns[0].started_at.unwrap(),
+                    view.clock.now(),
+                    view.clock.utc_offset,
+                ),
+                ("Yesterday".into(), " 9:54 PM".into())
+            );
+        });
     }
 }

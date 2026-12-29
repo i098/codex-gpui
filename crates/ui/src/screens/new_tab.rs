@@ -31,7 +31,7 @@ pub fn canonical_path(path: &str) -> String {
     }
 }
 
-fn macos_alias(path: &str) -> String {
+pub(crate) fn macos_alias(path: &str) -> String {
     for dir in ["/tmp", "/var", "/etc"] {
         if path
             .strip_prefix(dir)

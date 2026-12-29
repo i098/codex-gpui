@@ -182,4 +182,20 @@ mod tests {
         assert!(Assets.load("icons/home.svg").unwrap().is_some());
         assert_eq!(Assets.list("fonts/").unwrap().len(), 4);
     }
+
+    #[test]
+    fn dark_surface_blends_match_26_1120_refs() {
+        fn div255(value: u32) -> u32 {
+            (value + ((value + 128) >> 8) + 128) >> 8
+        }
+        fn over_dark_surface(color: Hsla) -> u8 {
+            let [r, _, _, a] = bytes(color).map(u32::from);
+            let src = div255(r * a);
+            (src + div255(24 * (255 - a))) as u8
+        }
+        let dark = Theme::dark();
+        assert_eq!(over_dark_surface(dark.composer_surface), 54);
+        assert_eq!(over_dark_surface(dark.composer_surface.opacity(0.95)), 52);
+        assert_eq!(over_dark_surface(dark.user_message_background), 47);
+    }
 }
