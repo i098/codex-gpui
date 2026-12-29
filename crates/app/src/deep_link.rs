@@ -219,7 +219,11 @@ fn https_link(url: &Url) -> Option<Link> {
                 && url
                     .query_pairs()
                     .any(|(key, value)| key == "target" && value == "team-join")
-                && url.query_pairs().filter(|(key, _)| key == "team_id").count() == 1 =>
+                && url
+                    .query_pairs()
+                    .filter(|(key, _)| key == "team_id")
+                    .count()
+                    == 1 =>
         {
             let team_id = url
                 .query_pairs()
@@ -1015,14 +1019,13 @@ mod tests {
                                 "a+b" => Some("a b"),
                                 _ => None,
                             };
-                            let expected = if target == "team-join"
-                                && extra.is_empty()
-                                && fragment.is_empty()
-                            {
-                                trimmed.map(|id| Link::TeamJoin(id.into()))
-                            } else {
-                                None
-                            };
+                            let expected =
+                                if target == "team-join" && extra.is_empty() && fragment.is_empty()
+                                {
+                                    trimmed.map(|id| Link::TeamJoin(id.into()))
+                                } else {
+                                    None
+                                };
                             assert_eq!(parse(&url), expected, "{url}");
                         }
                     }
