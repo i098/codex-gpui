@@ -133,7 +133,7 @@ pub(crate) fn sync_standalone_tab(tab: &Entity<BrowserTab>, cx: &mut App) {
     sync_blocked(tab, cx);
     if let Some(root) = crate::windows::primary(cx).and_then(|handle| handle.downcast::<Root>()) {
         let tab = tab.clone();
-        let _ = root.update(cx, |root, cx| {
+        let _ = root.update(cx, |root, _, cx| {
             let gates = standalone_gates(cx);
             root.refresh_annotation_gates_in(&tab, &gates, cx);
         });
@@ -1142,7 +1142,7 @@ mod standalone_tests {
                 let gates = standalone_gates(cx);
                 gates.update(cx, |gates, cx| gates.refresh(&tab, old, cx));
                 if ordering == 2 {
-                    gates.cancel(tab.entity_id());
+                    gates.update(cx, |gates, _| gates.cancel(tab.entity_id()));
                 }
                 gates.update(cx, |gates, cx| gates.refresh(&tab, new, cx));
             });
