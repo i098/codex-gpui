@@ -14175,6 +14175,48 @@
 "alt_bg": false
 },
 {
+"ref": "refs/screenshot/light@1280x832.png",
+"name": "bell",
+"flip": false,
+"w": 16,
+"h": 16,
+"x": 548,
+"y": 122,
+"color": "1a1c1f7e",
+"bg": [
+250,
+250,
+250
+],
+"css_color": "1a1c1f7e",
+"opacity": 1.0,
+"fitted": true,
+"covered": false,
+"runtime": false,
+"alt_bg": false
+},
+{
+"ref": "refs/screenshot/light@1440x900.png",
+"name": "bell",
+"flip": false,
+"w": 16,
+"h": 16,
+"x": 548,
+"y": 122,
+"color": "1a1c1f7e",
+"bg": [
+250,
+250,
+250
+],
+"css_color": "1a1c1f7e",
+"opacity": 1.0,
+"fitted": true,
+"covered": false,
+"runtime": false,
+"alt_bg": false
+},
+{
 "ref": "refs/sidebar/light@1280x832.png",
 "name": "bell",
 "flip": false,
@@ -14659,6 +14701,48 @@
 },
 {
 "ref": "refs/profile-menu/dark@1280x832.png",
+"name": "bell",
+"flip": false,
+"w": 16,
+"h": 16,
+"x": 548,
+"y": 122,
+"color": "ffffff7f",
+"bg": [
+30,
+30,
+30
+],
+"css_color": "ffffff7f",
+"opacity": 1.0,
+"fitted": true,
+"covered": false,
+"runtime": false,
+"alt_bg": false
+},
+{
+"ref": "refs/screenshot/dark@1280x832.png",
+"name": "bell",
+"flip": false,
+"w": 16,
+"h": 16,
+"x": 548,
+"y": 122,
+"color": "ffffff7f",
+"bg": [
+30,
+30,
+30
+],
+"css_color": "ffffff7f",
+"opacity": 1.0,
+"fitted": true,
+"covered": false,
+"runtime": false,
+"alt_bg": false
+},
+{
+"ref": "refs/screenshot/dark@1440x900.png",
 "name": "bell",
 "flip": false,
 "w": 16,
