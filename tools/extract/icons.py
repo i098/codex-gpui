@@ -41,7 +41,8 @@ NAMES = {
     "915d9f4750": "new-tab",
     # Recents `Chat sidebar options` menu
     "86c54dea26": "sidebar-sort",
-    "95ef661454": "sidebar-organize-project",
+    "f72d23dd16": "sidebar-organize-project",
+    "93f84c7e02": "sidebar-organize-connection",
     "d818a5d859": "sidebar-organize-list",
     # 26.1120: the sliders trigger, `Show`, the `Sort by` rows' icons, the 16 px check
     "c9ac6ba79f": "sidebar-options",
