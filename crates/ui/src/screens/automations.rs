@@ -500,6 +500,18 @@ fn oracle(key: &str) -> Value {
 fn landing_examples() -> Vec<Suggestion> {
     [
         (
+            "💰",
+            "Weekly finances update",
+            "Review my recent spending, and anything that needs attention.",
+            "Help me set up a weekly review of my recent spending, recurring charges, and anything that needs attention. Ask which financial information I want to use and what day and time works for me before scheduling.",
+        ),
+        (
+            "✉️",
+            "Email monitor",
+            "Scan my emails and let me know anything that needs my attention.",
+            "Help me set up an email monitor that flags messages needing my attention. Ask which inbox or senders to watch, what counts as important, and how often to check before scheduling. Help me connect email if needed.",
+        ),
+        (
             "🛩",
             "Find flights for a trip",
             "Find the best deal on flights for an upcoming trip.",
@@ -516,18 +528,6 @@ fn landing_examples() -> Vec<Suggestion> {
             "Weekly meal plan",
             "Plan meals for the week and make a grocery list.",
             "Help me set up a weekly meal plan with a grocery list. Ask about my dietary preferences, household size, and when I’d like to receive it before scheduling.",
-        ),
-        (
-            "✉️",
-            "Email monitor",
-            "Scan my emails and let me know anything that needs my attention.",
-            "Help me set up an email monitor that flags messages needing my attention. Ask which inbox or senders to watch, what counts as important, and how often to check before scheduling. Help me connect email if needed.",
-        ),
-        (
-            "💰",
-            "Weekly finances update",
-            "Review my recent spending, and anything that needs attention.",
-            "Help me set up a weekly review of my recent spending, recurring charges, and anything that needs attention. Ask which financial information I want to use and what day and time works for me before scheduling.",
         ),
     ]
     .into_iter()
@@ -1667,9 +1667,9 @@ impl Render for ScheduledSidebar {
                     .px(px(8.))
                     .child(
                         div()
-                            .h(px(52.))
+                            .debug_selector(|| "scheduled-sidebar-header".into())
+                            .h(px(46.))
                             .ml(px(8.))
-                            .pr(px(4.))
                             .flex()
                             .items_center()
                             .child(div().flex_1().font_family("OpenAI Sans").child(text(
@@ -1677,13 +1677,14 @@ impl Render for ScheduledSidebar {
                                 18.,
                                 24.,
                                 600.,
-                                t.text_default_nav,
+                                t.text,
                             )))
                             .child(
                                 div()
+                                    .debug_selector(|| "scheduled-sidebar-actions".into())
                                     .flex()
                                     .items_center()
-                                    .gap(px(6.))
+                                    .gap(px(8.))
                                     .child(
                                         div()
                                             .relative()
@@ -1861,11 +1862,7 @@ impl AutomationsPage {
                     .flex()
                     .flex_col()
                     .gap(px(2.))
-                    .child(
-                        text(s.title.clone(), 16., 26., 400., t.text)
-                            .font_features(textsys::letter_spacing(-0.32))
-                            .whitespace_normal(),
-                    )
+                    .child(text(s.title.clone(), 16., 26., 400., t.text).whitespace_normal())
                     .child(
                         text(
                             if self.starting == Some(i) {
@@ -1940,8 +1937,7 @@ impl Render for AutomationsPage {
                                                     .items_center()
                                                     .gap(px(2.))
                                                     .child(
-                                                        text("Schedule a task", 18., 26., 400., t.text)
-                                                            .font_features(textsys::letter_spacing(-0.45)),
+                                                        text("Schedule a task", 18., 26., 400., t.text),
                                                     )
                                                     .child(
                                                         text(
@@ -1950,8 +1946,7 @@ impl Render for AutomationsPage {
                                                             20.,
                                                             400.,
                                                             t.text_tertiary,
-                                                        )
-                                                        .font_features(textsys::letter_spacing(-0.14)),
+                                                        ),
                                                     ),
                                             ),
                                     )
@@ -2317,5 +2312,57 @@ mod tests {
         assert_eq!(runs[0].team_name.as_ref().map(AsRef::as_ref), Some("Core"));
         assert!(runs[1].team_id.is_none());
         assert!(runs[1].team_name.is_none());
+    }
+
+    #[test]
+    fn landing_cards_match_26_1120_majority_refs() {
+        let server: Vec<super::Suggestion> =
+            serde_json::from_value(super::oracle("\"url\":\"/suggested_automations\""))
+                .expect("suggested_automations shape");
+        let titles: Vec<_> = super::cards(server)
+            .into_iter()
+            .map(|c| c.title.to_string())
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                "AP Lang practice",
+                "TrueNAS homelab upkeep",
+                "Tempus AI developments",
+                "Weekly finances update",
+                "Email monitor",
+                "Find flights for a trip",
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn scheduled_sidebar_header_matches_26_1120_geometry(cx: &mut gpui::TestAppContext) {
+        struct Wrap(gpui::AnyView);
+        impl gpui::Render for Wrap {
+            fn render(
+                &mut self,
+                _: &mut gpui::Window,
+                _: &mut gpui::Context<Self>,
+            ) -> impl gpui::IntoElement {
+                self.0.clone()
+            }
+        }
+        let window = cx.open_window(gpui::size(gpui::px(1280.), gpui::px(832.)), |_, cx| {
+            cx.set_global(theme::Theme::dark());
+            let (_, sidebar, _) = super::shell(Vec::new(), None, 0, cx);
+            Wrap(sidebar.into())
+        });
+        let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
+        visual.run_until_parked();
+        let header = visual
+            .debug_bounds("scheduled-sidebar-header")
+            .expect("scheduled-sidebar-header bounds");
+        let actions = visual
+            .debug_bounds("scheduled-sidebar-actions")
+            .expect("scheduled-sidebar-actions bounds");
+        assert_eq!(header.size.height, gpui::px(46.));
+        assert_eq!(actions.right(), gpui::px(1272.));
+        assert_eq!(actions.size.width, gpui::px(64.));
     }
 }
