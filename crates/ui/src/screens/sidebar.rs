@@ -4774,8 +4774,6 @@ impl Render for CommandMenu {
                                 430.,
                                 t.text_tertiary,
                             ))
-                            // The list's own transparent tile, blended into the dialog's layer.
-                            .saved_layer()
                             .when(searching, |d| {
                                 d.child(icon("sidebar-cmd-spinner", 12., t.text_tertiary))
                             }),
@@ -4896,6 +4894,7 @@ impl Render for CommandMenu {
                     .min_h_0()
                     .when(has_input, |list| list.mt(px(-4.)))
                     .overflow_y_scroll()
+                    .layer()
                     .flex()
                     .flex_col()
                     .children(groups)
@@ -5043,35 +5042,10 @@ fn rule(t: &Theme) -> Div {
         }))
 }
 
-/// `color` inside nested CSS `opacity` layers the way Skia scales an 8-bit premultiplied
-/// pixel per layer: `(v * (round(opacity * 255) + 1)) >> 8`, for the alpha and each channel.
-/// A channel that stays at the alpha keeps its color (white's float-pipeline hair).
-fn layered(color: Hsla, opacities: &[f32]) -> Hsla {
-    let rgba = gpui::Rgba::from(color);
-    let byte = |v: f32| (v * 255.).round() as u32;
-    let scale = |v: u32| opacities.iter().fold(v, |v, o| (v * (byte(*o) + 1)) >> 8);
-    let a0 = byte(rgba.a);
-    let a = scale(a0);
-    let channel = |c: f32| {
-        let v = scale((c * a0 as f32).round() as u32);
-        if v == a || a == 0 {
-            c
-        } else {
-            v as f32 / a as f32
-        }
-    };
-    gpui::Rgba {
-        r: channel(rgba.r),
-        g: channel(rgba.g),
-        b: channel(rgba.b),
-        a: a as f32 / 255.,
-    }
-    .into()
-}
+const ANTIALIASED_CLIP_RADIUS: Pixels = px(1.);
 
-/// A command menu row. CSS dims unselected rows with `opacity: .75` and the `kbd` with `.8`:
-/// the glyphs blend through those layers (element `opacity`); fills take [`layered`] alphas
-/// and icons the alpha in their color (Chromium folds a lone draw's opacity). Query matches
+/// A command menu row. CSS dims unselected rows with `opacity: .75` and the `kbd` with `.8`.
+/// Icons take the alpha in their color (Chromium folds a lone draw's opacity). Query matches
 /// show in the text color, the rest of a filtered title in the description color. A chat
 /// matching by content shows its snippet under the title, a command whose title does not
 /// match its matching description. `(id, chat, show_keys)`: the row's element id, its `⌃n`
@@ -5191,23 +5165,25 @@ fn menu_row(
             |d, keys| {
                 // `kbd` sits on the 21 px line's baseline, 3 px below its top.
                 d.child(
-                    div().flex_none().h(px(21.)).pt(px(3.)).child(
+                    div().flex_none().opacity(row_opacity).child(
                         div()
-                            .relative()
-                            .h(px(16.))
-                            .px(px(6.))
-                            .flex()
-                            .items_center()
-                            .child(shapes::decoration(shapes::Decoration {
-                                radius: Corners::all(px(8.)),
-                                fill: Some(layered(t.text_alpha_10, &[0.8, row_opacity])),
-                                ..Default::default()
-                            }))
+                            .h(px(21.))
+                            .pt(px(3.))
+                            .opacity(0.8)
+                            .saved_layer()
                             .child(
                                 div()
                                     .relative()
-                                    .opacity(row_opacity)
-                                    .child(text(keys, 12., 12., 430., fg).opacity(0.8)),
+                                    .h(px(16.))
+                                    .px(px(6.))
+                                    .flex()
+                                    .items_center()
+                                    .child(shapes::decoration(shapes::Decoration {
+                                        radius: Corners::all(px(8.)),
+                                        fill: Some(t.text_alpha_10),
+                                        ..Default::default()
+                                    }))
+                                    .child(div().relative().child(text(keys, 12., 12., 430., fg))),
                             ),
                     ),
                 )
@@ -5227,15 +5203,12 @@ fn menu_row(
         .flex()
         .items_center()
         .gap(px(8.))
-        // The selected row's highlight and content share the list's transparent tile (a saved
-        // layer here), which Chromium blends into the dialog's layer: `primary-ghost-hover`.
         .when(selected, |d| {
-            d.saved_layer()
-                .child(shapes::decoration(shapes::Decoration {
-                    radius: Corners::all(px(10.)),
-                    fill: Some(t.ghost_hover),
-                    ..Default::default()
-                }))
+            d.child(shapes::decoration(shapes::Decoration {
+                radius: Corners::all(px(10.)),
+                fill: Some(t.ghost_hover),
+                ..Default::default()
+            }))
         })
         // The original draws no slot for icon-less commands.
         .when(
@@ -5260,9 +5233,18 @@ fn menu_row(
                             // `navigateForward` is the back arrow with `-scale-x-100`.
                             // Chromium rasterizes it in the `overflow: auto` list's own layer,
                             // a transparent tile except under the selected row's highlight.
-                            icon(name, 16., fg.opacity(row_opacity))
-                                .composited((!selected).then_some(list))
-                                .when(item.label == "Forward", |i| i.flip_x())
+                            let glyph = icon(name, 16., fg.opacity(row_opacity))
+                                .when(item.label == "Forward", |i| i.flip_x());
+                            if selected {
+                                crate::rounded_clip(
+                                    ANTIALIASED_CLIP_RADIUS,
+                                    shapes::Corner::Round,
+                                    glyph.runtime(),
+                                )
+                                .into_any_element()
+                            } else {
+                                glyph.composited(Some(list)).into_any_element()
+                            }
                         }))
                     }
                 }))
@@ -5272,8 +5254,6 @@ fn menu_row(
             div()
                 .flex_1()
                 .min_w_0()
-                // Chromium rasterizes it in the list's transparent tile, as the icons above.
-                .when(!selected, |d| d.saved_layer())
                 .flex()
                 .flex_col()
                 .child(line)
@@ -5405,19 +5385,37 @@ mod tests {
         assert_eq!(titles, ["😀🚀 status", "Release 🚀"]);
     }
 
-    #[test]
-    fn layered_matches_skia() {
-        let t = Theme::dark();
-        let alpha = |c: Hsla| (c.a * 255.).round() as u8;
-        // `kbd`'s 10% white (26) in `opacity: .8` (20), in the unselected row's `.75` (15).
-        assert_eq!(alpha(layered(t.text_alpha_10, &[0.8])), 20);
-        assert_eq!(alpha(layered(t.text_alpha_10, &[0.8, 0.75])), 15);
-        // Light's `#1a1c1f` at 26 premultiplies to 3, then 2, then 1 in the row: grey 17.
-        let light = gpui::Rgba::from(layered(Theme::light().text_alpha_10, &[0.8, 0.75]));
-        assert_eq!(
-            ((light.r * 255.).round(), (light.a * 255.).round()),
-            (17., 15.)
-        );
+    #[cfg(not(target_os = "macos"))]
+    #[gpui::test]
+    fn shortcut_badges_fade_with_their_row(cx: &mut gpui::TestAppContext) {
+        let window = cx.open_window(size(px(1280.), px(832.)), |window, cx| {
+            cx.set_global(Theme::dark());
+            Overlaid {
+                base: crate::screens::home::build(window, cx),
+                top: cx.new(|cx| CommandMenu::new("", cx)).into(),
+            }
+        });
+        let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
+        visual.run_until_parked();
+        visual.update(|window, _| {
+            let scale = window.scale_factor();
+            let mut badges: Vec<u8> = window
+                .painted_quads()
+                .iter()
+                .filter(|q| {
+                    q.bounds.size.height == px(16.).scale(scale)
+                        && q.corner_radii == Corners::all(px(8.).scale(scale))
+                })
+                .filter_map(|q| Some((q.background.as_solid()?.a * 255.).round() as u8))
+                .collect();
+            badges.sort_unstable();
+            let (selected, rest) = badges.split_last().expect("shortcut badges");
+            assert_eq!(*selected, 20, "{badges:?}");
+            assert!(
+                !rest.is_empty() && rest.iter().all(|&a| a == 15),
+                "{badges:?}"
+            );
+        });
     }
 
     #[test]

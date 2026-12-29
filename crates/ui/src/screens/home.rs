@@ -1459,15 +1459,33 @@ fn utility_bar(
             .px(px(6.))
             .pb(px(4.))
             .relative()
-            .child(shapes::decoration(shapes::Decoration {
-                radius: Corners {
-                    top_left: px(16.),
-                    top_right: px(16.),
-                    ..Default::default()
-                },
-                fill: Some(t.composer_action_bar),
-                ..Default::default()
-            }))
+            .child(crate::rounded_clip(
+                px(16.),
+                shapes::Corner::Round,
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .bottom(px(-16.))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .right_0()
+                            .bottom(px(16.))
+                            .child(shapes::decoration(shapes::Decoration {
+                                radius: Corners {
+                                    top_left: px(16.),
+                                    top_right: px(16.),
+                                    ..Default::default()
+                                },
+                                fill: Some(t.composer_action_bar),
+                                ..Default::default()
+                            })),
+                    ),
+            ))
             // The mask covers the viewport, not the translated scroll contents.
             .child(
                 div().py(px(4.)).child(
@@ -1659,7 +1677,7 @@ fn project_chip(
     let open = project_menu.is_some();
     let chip = chip(
         "choose-project",
-        "folder",
+        "sidebar-organize-project",
         project.unwrap_or_else(|| "Choose project".into()),
         fg,
         compact,
