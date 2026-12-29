@@ -512,7 +512,7 @@ impl SpacePage {
         cx.notify();
     }
 
-    fn apply_toolbar_format(&mut self, format: Format, cx: &mut Context<Self>) {
+    fn update_block(&mut self, id: String, markdown: String, cx: &mut Context<Self>) {
         let Some(document) = self.document.as_mut() else {
             return;
         };
@@ -524,31 +524,51 @@ impl SpacePage {
         else {
             return;
         };
+        let Some(block) = blocks.iter_mut().find(|b| b.id == id) else {
+            return;
+        };
+        if edit
+            .try_send(Edit::Block {
+                id,
+                markdown: markdown.clone(),
+            })
+            .is_ok()
+        {
+            block.markdown = markdown.clone();
+            self.body_field
+                .update(cx, |field, cx| field.set_text(&markdown, cx));
+            cx.notify();
+        }
+    }
+
+    fn apply_toolbar_format(&mut self, format: Format, cx: &mut Context<Self>) {
+        let Some(document) = self.document.as_ref() else {
+            return;
+        };
+        let Content::Ready {
+            blocks,
+            edit: Some(_),
+            ..
+        } = &document.content
+        else {
+            return;
+        };
         if let Some(active_id) = document.ui.active_block.clone()
-            && let Some(block) = blocks.iter_mut().find(|b| b.id == active_id)
+            && let Some(block) = blocks.iter().find(|b| b.id == active_id)
         {
             let next = apply_format(&block.markdown, format);
-            if edit
-                .try_send(Edit::Block {
-                    id: active_id,
-                    markdown: next.clone(),
-                })
-                .is_ok()
-            {
-                block.markdown = next.clone();
-                self.body_field
-                    .update(cx, |field, cx| field.set_text(&next, cx));
-                cx.notify();
-            }
+            self.update_block(active_id, next, cx);
             return;
         }
         let next = apply_format("", format);
         let after = blocks.last().map(|b| b.id.clone());
-        let _ = edit.try_send(Edit::InsertBlock {
-            after,
-            markdown: next,
-        });
-        cx.notify();
+        self.send_edit(
+            Edit::InsertBlock {
+                after,
+                markdown: next,
+            },
+            cx,
+        );
     }
 
     fn insert_block_kind(&mut self, kind: BlockKind, cx: &mut Context<Self>) {
@@ -564,10 +584,7 @@ impl SpacePage {
             .and_then(|d| d.ui.active_block.clone())
             .filter(|_| self.body_field.read(cx).field_text() == "/");
         if let Some(id) = clear_slash {
-            let markdown = kind.markdown().to_owned();
-            self.body_field
-                .update(cx, |field, cx| field.set_text(&markdown, cx));
-            self.send_edit(Edit::Block { id, markdown }, cx);
+            self.update_block(id, kind.markdown().to_owned(), cx);
         } else {
             self.send_edit(
                 Edit::InsertBlock {

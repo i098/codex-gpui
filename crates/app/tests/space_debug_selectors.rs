@@ -322,6 +322,27 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
         ],
     )?;
 
+    let assert_block_edit = |fx: &mut Fx, selector: &str, expected: &str| -> Result<()> {
+        let edits = drain_edits(&edit_rx);
+        let want = Edit::Block {
+            id: "b1".into(),
+            markdown: expected.into(),
+        };
+        ensure!(edits == vec![want], "unexpected {selector} edits: {edits:?}");
+        let markdown = fx.read(|_, cx| {
+            let doc = page.read(cx).document.as_ref()?;
+            let Content::Ready { blocks, .. } = &doc.content else {
+                return None;
+            };
+            blocks
+                .iter()
+                .find(|b| b.id == "b1")
+                .map(|b| b.markdown.clone())
+        });
+        ensure!(markdown.as_deref() == Some(expected), "{selector}: {markdown:?}");
+        Ok(())
+    };
+
     for (selector, formatted) in [
         ("fmt-bold", "**Hello world**"),
         ("fmt-italic", "*Hello world*"),
@@ -332,24 +353,43 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
         for expected in [formatted, "Hello world"] {
             fx.click_id(selector)?;
             fx.cx.run_until_parked();
-            let edits = drain_edits(&edit_rx);
-            let want = Edit::Block {
-                id: "b1".into(),
-                markdown: expected.into(),
-            };
-            ensure!(edits == vec![want], "unexpected {selector} edits: {edits:?}");
-            let markdown = fx.read(|_, cx| {
-                let doc = page.read(cx).document.as_ref()?;
-                let Content::Ready { blocks, .. } = &doc.content else {
-                    return None;
-                };
-                blocks
-                    .iter()
-                    .find(|b| b.id == "b1")
-                    .map(|b| b.markdown.clone())
-            });
-            ensure!(markdown.as_deref() == Some(expected), "{selector}: {markdown:?}");
+            assert_block_edit(&mut fx, selector, expected)?;
         }
+    }
+
+    for (selector, expected) in [
+        ("insert-block-Text", ""),
+        ("insert-block-Heading", "## Heading"),
+        ("insert-block-Bullet list", "- Item"),
+        ("insert-block-Checklist", "- [ ] Task"),
+        ("insert-block-Callout", "> [!CALLOUT] 💡\n> Note"),
+        ("insert-block-Code block", "```\n\n```"),
+        ("insert-block-Divider", "---"),
+    ] {
+        fx.cx.update(|cx| {
+            page.update(cx, |p, cx| {
+                p.set_document(
+                    "doc-1",
+                    Content::Ready {
+                        title: "Welcome".into(),
+                        blocks: vec![BlockEntry {
+                            id: "b1".into(),
+                            markdown: "/".into(),
+                        }],
+                        edit: Some(edit_tx.clone()),
+                    },
+                    cx,
+                );
+            });
+        });
+        fx.cx.run_until_parked();
+        fx.click_id("toolbar-add-block")?;
+        fx.advance(ui::motion::BASIC)?;
+        require_selectors(&mut fx, &["page-insert-menu-panel", selector])?;
+        fx.click_id(selector)?;
+        fx.advance(ui::motion::BASIC)?;
+        fx.cx.run_until_parked();
+        assert_block_edit(&mut fx, selector, expected)?;
     }
 
     fx.click_id("toolbar-add-block")?;
