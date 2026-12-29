@@ -609,7 +609,7 @@
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -1517,8 +1517,8 @@
 "flip": false,
 "w": 14,
 "h": 14,
-"x": 930,
-"y": 719,
+"x": 936,
+"y": 766,
 "color": "ffffff7f",
 "bg": [
 24,
@@ -2679,7 +2679,7 @@
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -3146,6 +3146,24 @@
 255
 ],
 "css_color": "1a1c1f7e",
+"opacity": 1.0,
+"fitted": true
+},
+{
+"ref": "refs/files-find/dark@1280x832.png",
+"name": "composer-model",
+"flip": false,
+"w": 16,
+"h": 16,
+"x": 1101,
+"y": 1572,
+"color": "ffffff7f",
+"bg": [
+52,
+52,
+52
+],
+"css_color": "ffffff7f",
 "opacity": 1.0,
 "fitted": true
 },
@@ -3777,7 +3795,7 @@
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -4320,7 +4338,7 @@
 "fitted": true
 },
 {
-"ref": "refs/files-find/dark@1280x832.png",
+"ref": "refs/plugins/dark@1280x832.png",
 "name": null,
 "flip": false,
 "w": 16,
@@ -4338,24 +4356,6 @@
 "fitted": true
 },
 {
-"ref": "refs/plugins/dark@1280x832.png",
-"name": null,
-"flip": false,
-"w": 16,
-"h": 16,
-"x": 620,
-"y": 122,
-"color": "ffffff7f",
-"bg": [
-30,
-30,
-30
-],
-"css_color": "ffffff7f",
-"opacity": 1.0,
-"fitted": false
-},
-{
 "ref": "refs/skills/dark@1280x832.png",
 "name": null,
 "flip": false,
@@ -4371,7 +4371,7 @@
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/plugins/dark@1280x832.png",
@@ -4570,24 +4570,6 @@
 "css_color": "ffffffff",
 "opacity": 1.0,
 "fitted": true
-},
-{
-"ref": "refs/files-find/dark@1280x832.png",
-"name": "diff-full-view",
-"flip": false,
-"w": 16,
-"h": 16,
-"x": 2428,
-"y": 30,
-"color": "ffffffff",
-"bg": [
-24,
-24,
-24
-],
-"css_color": "ffffffff",
-"opacity": 1.0,
-"fitted": false
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -5433,7 +5415,7 @@
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -7809,7 +7791,7 @@
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -8619,7 +8601,7 @@
 ],
 "css_color": "ffffffff",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -8933,8 +8915,8 @@
 "flip": false,
 "w": 16,
 "h": 16,
-"x": 735,
-"y": 1120,
+"x": 737,
+"y": 1164,
 "color": "ffffff7f",
 "bg": [
 24,
@@ -9689,8 +9671,8 @@
 "flip": false,
 "w": 14,
 "h": 14,
-"x": 986,
-"y": 1003,
+"x": 976,
+"y": 1048,
 "color": "ffffffff",
 "bg": [
 35,
@@ -10077,7 +10059,7 @@
 ],
 "css_color": "ffffffff",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-open/dark@1280x832.png",
@@ -10095,7 +10077,7 @@
 ],
 "css_color": "ffffffff",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-tabs/dark@1280x832.png",
@@ -12564,6 +12546,24 @@
 "fitted": true
 },
 {
+"ref": "refs/files-find/dark@1280x832.png",
+"name": "bell",
+"flip": false,
+"w": 16,
+"h": 16,
+"x": 548,
+"y": 122,
+"color": "ffffff7f",
+"bg": [
+30,
+30,
+30
+],
+"css_color": "ffffff7f",
+"opacity": 1.0,
+"fitted": true
+},
+{
 "ref": "refs/files-markdown/dark@1280x832.png",
 "name": "bell",
 "flip": false,
@@ -13174,24 +13174,6 @@
 "css_color": "ffffffff",
 "opacity": 1.0,
 "fitted": true
-},
-{
-"ref": "refs/files-find/dark@1280x832.png",
-"name": "automations-plus",
-"flip": false,
-"w": 16,
-"h": 16,
-"x": 1829,
-"y": 29,
-"color": "ffffffff",
-"bg": [
-24,
-24,
-24
-],
-"css_color": "ffffffff",
-"opacity": 1.0,
-"fitted": false
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -14472,6 +14454,24 @@
 "fitted": true
 },
 {
+"ref": "refs/files-find/dark@1280x832.png",
+"name": "chevron-right",
+"flip": false,
+"w": 16,
+"h": 16,
+"x": 2371,
+"y": 45,
+"color": "ffffff7f",
+"bg": [
+20,
+20,
+20
+],
+"css_color": "ffffff7f",
+"opacity": 1.0,
+"fitted": true
+},
+{
 "ref": "refs/profile-menu/dark@1280x832.png",
 "name": "chevron-right",
 "flip": false,
@@ -14955,7 +14955,7 @@
 ],
 "css_color": "ffffffff",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -15837,7 +15837,7 @@
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -16727,8 +16727,8 @@
 "flip": false,
 "w": 16,
 "h": 16,
-"x": 903,
-"y": 1120,
+"x": 905,
+"y": 1164,
 "color": "ffffff7f",
 "bg": [
 24,
@@ -17007,7 +17007,7 @@
 ],
 "css_color": "ffffffff",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-find/dark@1280x832.png",
@@ -17015,17 +17015,17 @@
 "flip": false,
 "w": 16,
 "h": 16,
-"x": 2416,
+"x": 2218,
 "y": 124,
 "color": "ffffffff",
 "bg": [
-45,
-45,
-45
+20,
+20,
+20
 ],
 "css_color": "ffffffff",
 "opacity": 1.0,
-"fitted": true
+"fitted": false
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -17403,7 +17403,7 @@
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -17492,6 +17492,24 @@
 42
 ],
 "css_color": "ffffff7f",
+"opacity": 1.0,
+"fitted": true
+},
+{
+"ref": "refs/files-find/dark@1280x832.png",
+"name": null,
+"flip": false,
+"w": 16,
+"h": 16,
+"x": 1881,
+"y": 45,
+"color": "ffffffff",
+"bg": [
+20,
+20,
+20
+],
+"css_color": "ffffffff",
 "opacity": 1.0,
 "fitted": true
 },
@@ -18177,7 +18195,7 @@
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -18851,8 +18869,8 @@
 "flip": false,
 "w": 24,
 "h": 24,
-"x": 773,
-"y": 993,
+"x": 775,
+"y": 1038,
 "color": "ffffffa6",
 "bg": [
 20,
@@ -19188,6 +19206,24 @@
 "fitted": true
 },
 {
+"ref": "refs/files-find/dark@1280x832.png",
+"name": null,
+"flip": false,
+"w": 16,
+"h": 16,
+"x": 2459,
+"y": 45,
+"color": "ffffffff",
+"bg": [
+20,
+20,
+20
+],
+"css_color": "ffffffff",
+"opacity": 1.0,
+"fitted": true
+},
+{
 "ref": "refs/diff/light@1280x832.png",
 "name": "thread-summary",
 "flip": false,
@@ -19329,7 +19365,7 @@
 ],
 "css_color": "ffffffff",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -19758,6 +19794,24 @@
 24,
 24,
 24
+],
+"css_color": "ffffff7f",
+"opacity": 1.0,
+"fitted": true
+},
+{
+"ref": "refs/files-find/dark@1280x832.png",
+"name": "diff-find-next",
+"flip": false,
+"w": 16,
+"h": 16,
+"x": 1881,
+"y": 126,
+"color": "ffffff7f",
+"bg": [
+20,
+20,
+20
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
@@ -20445,7 +20499,7 @@
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -21006,24 +21060,6 @@
 "fitted": true
 },
 {
-"ref": "refs/files-find/dark@1280x832.png",
-"name": "sidebar",
-"flip": true,
-"w": 16,
-"h": 16,
-"x": 2496,
-"y": 30,
-"color": "ffffffff",
-"bg": [
-42,
-42,
-42
-],
-"css_color": "ffffffff",
-"opacity": 1.0,
-"fitted": false
-},
-{
 "ref": "refs/files-markdown/dark@1280x832.png",
 "name": "sidebar",
 "flip": true,
@@ -21551,8 +21587,8 @@
 "flip": false,
 "w": 16,
 "h": 16,
-"x": 847,
-"y": 1120,
+"x": 849,
+"y": 1164,
 "color": "ffffff7f",
 "bg": [
 24,
@@ -22281,7 +22317,7 @@
 ],
 "css_color": "ffffff7f",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -22732,24 +22768,6 @@
 "css_color": "ffffff7f",
 "opacity": 1.0,
 "fitted": true
-},
-{
-"ref": "refs/files-find/dark@1280x832.png",
-"name": "diff-show-files",
-"flip": false,
-"w": 16,
-"h": 16,
-"x": 2496,
-"y": 124,
-"color": "ffffff7f",
-"bg": [
-45,
-45,
-45
-],
-"css_color": "ffffff7f",
-"opacity": 1.0,
-"fitted": false
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -23207,8 +23225,8 @@
 "flip": false,
 "w": 16,
 "h": 16,
-"x": 791,
-"y": 1120,
+"x": 793,
+"y": 1164,
 "color": "ffffff7f",
 "bg": [
 24,
@@ -24027,7 +24045,7 @@
 ],
 "css_color": "ffffffff",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
@@ -25071,7 +25089,7 @@
 ],
 "css_color": "ffffffcc",
 "opacity": 1.0,
-"fitted": false
+"fitted": true
 },
 {
 "ref": "refs/files-markdown/dark@1280x832.png",
