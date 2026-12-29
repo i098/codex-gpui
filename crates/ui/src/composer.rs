@@ -4910,37 +4910,45 @@ mod tests {
     }
 
     #[test]
-    fn slider_ring_hidden_on_mouse_click_and_shown_on_keyboard() {
+    fn effort_ring_follows_focus_when_the_picker_opens() {
         let (mut app, window, composer) = open_home_composer_window(1440., 900.);
-        app.update_window(window, |_, window, cx| {
-            let focus = composer.read(cx).focus_handle.clone();
-            focus.focus(window, cx);
-            window.dispatch_keystroke(gpui::Keystroke::parse("a").unwrap(), cx);
-            assert!(composer.read(cx).focus_handle.is_focused(window));
-        })
-        .unwrap();
-        app.run_until_parked();
-        app.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+        let check_ring = |app: &mut gpui::HeadlessAppContext, expected| {
+            app.update_window(window, |_, window, cx| {
+                let c = composer.read(cx);
+                assert!(c.menu == Some(Menu::Effort));
+                let slider = c.slider_focus.read(cx);
+                assert!(slider.handle.is_focused(window));
+                assert_eq!(slider.visible(window), expected, "effort slider focus ring");
+            })
             .unwrap();
-        let trigger = app
-            .debug_bounds(window, "model-picker")
-            .unwrap()
-            .expect("model-picker bounds");
-        click_bounds_center(&mut app, window, trigger);
-        app.update_window(window, |_, window, cx| {
-            let c = composer.read(cx);
-            assert!(c.menu == Some(Menu::Effort));
-            assert!(
-                !c.slider_focus.read(cx).visible(window),
-                "slider ring must stay hidden after mouse click"
-            );
-        })
-        .unwrap();
-        app.update_window(window, |_, window, cx| {
-            window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
-        })
-        .unwrap();
-        app.run_until_parked();
+        };
+        for from_editor in [false, true] {
+            app.update_window(window, |_, window, cx| {
+                if from_editor {
+                    let focus = composer.read(cx).focus_handle.clone();
+                    focus.focus(window, cx);
+                    window.dispatch_keystroke(gpui::Keystroke::parse("a").unwrap(), cx);
+                } else {
+                    window.blur(cx);
+                }
+                assert_eq!(
+                    composer.read(cx).focus_handle.is_focused(window),
+                    from_editor
+                );
+            })
+            .unwrap();
+            app.run_until_parked();
+            app.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            let trigger = app.debug_bounds(window, "model-picker").unwrap().unwrap();
+            click_bounds_center(&mut app, window, trigger);
+            check_ring(&mut app, from_editor);
+            app.update_window(window, |_, window, cx| {
+                window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
+            })
+            .unwrap();
+            app.run_until_parked();
+        }
         app.update_window(window, |_, window, cx| {
             let model_focus = composer.read(cx).model_focus.clone();
             model_focus.focus(window, cx);
@@ -4949,18 +4957,10 @@ mod tests {
         .unwrap();
         app.run_until_parked();
         app.update_window(window, |_, window, cx| {
-            window.draw(cx).clear(cx);
-            let slider = {
-                let c = composer.read(cx);
-                assert!(c.menu == Some(Menu::Effort));
-                c.slider_focus.read(cx).handle.clone()
-            };
+            let slider = composer.read(cx).slider_focus.read(cx).handle.clone();
             slider.focus(window, cx);
-            assert!(
-                composer.read(cx).slider_focus.read(cx).visible(window),
-                "slider ring must show for keyboard focus"
-            );
         })
         .unwrap();
+        check_ring(&mut app, true);
     }
 }
