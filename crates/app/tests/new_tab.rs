@@ -224,7 +224,7 @@ fn page_tab(fx: &Fx) -> Option<String> {
     })
 }
 
-fn click_left(fx: &mut Fx, id: &str) -> Result<()> {
+pub(crate) fn click_left(fx: &mut Fx, id: &str) -> Result<()> {
     let row = fx.require_bounds_id(id)?;
     fx.click((f32::from(row.origin.x) + 20., f32::from(row.center().y)))
 }

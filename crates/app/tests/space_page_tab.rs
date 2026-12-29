@@ -34,6 +34,12 @@ struct Rooms(Mutex<HashMap<String, Room>>);
 
 impl Rooms {
     fn with_page(id: &str, title: &str, blocks: &[(&str, &str)]) -> Arc<Self> {
+        let rooms = Arc::new(Self(Mutex::default()));
+        rooms.add(id, title, blocks);
+        rooms
+    }
+
+    fn add(&self, id: &str, title: &str, blocks: &[(&str, &str)]) {
         let doc = Doc::new();
         {
             let mut txn = doc.transact_mut();
@@ -48,7 +54,7 @@ impl Rooms {
             frames: None,
             left: false,
         };
-        Arc::new(Self(Mutex::new(HashMap::from([(id.to_owned(), room)]))))
+        self.0.lock().unwrap().insert(id.to_owned(), room);
     }
 
     fn commit(&self, id: &str, change: impl FnOnce(&mut TransactionMut)) -> Result<()> {
@@ -144,6 +150,7 @@ fn add_block(txn: &mut TransactionMut, id: &str, markdown: &str) {
 }
 
 struct PagesHost {
+    rooms: Arc<Rooms>,
     endpoint: String,
     scopes: Mutex<Vec<String>>,
 }
@@ -152,13 +159,15 @@ impl PagesHost {
     fn serving(rooms: Arc<Rooms>) -> Result<Arc<Self>> {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let endpoint = format!("ws://{}/ws", listener.local_addr()?);
+        let served = rooms.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let rooms = rooms.clone();
+                let rooms = served.clone();
                 std::thread::spawn(move || rooms.serve(stream));
             }
         });
         Ok(Arc::new(Self {
+            rooms,
             endpoint,
             scopes: Mutex::default(),
         }))
@@ -184,14 +193,18 @@ impl Host for PagesHost {
                 }],
                 "next_cursor": null,
             }),
-            ("POST", "/pages/page_plan/realtime-token") => {
+            ("POST", "/pages") => {
+                self.rooms.add("page_new", "", &[]);
+                json!({"metadata": {"page_id": "page_new", "document_type": "page"}})
+            }
+            ("POST", "/pages/page_plan/realtime-token" | "/pages/page_new/realtime-token") => {
                 let body: Value = serde_json::from_str(http["body"].as_str().context("body")?)?;
                 let scope = body["requested_scope"]
                     .as_str()
                     .context("scope")?
                     .to_owned();
                 self.scopes.lock().unwrap().push(scope.clone());
-                if scope == "write" {
+                if scope == "write" && path.contains("page_plan") {
                     return Ok(json!({"status": 403, "body": "{}"}));
                 }
                 json!({
@@ -355,5 +368,37 @@ fn space_and_a_chat_keep_their_own_tabs() -> Result<()> {
     fx.action(Box::new(ui::OpenSpace))?;
     ensure!(tab_names(&fx) == ["Launch plan"], "{:?}", tab_names(&fx));
     ensure!(!rooms.left("page_plan"));
+    Ok(())
+}
+
+#[test]
+fn new_page_in_the_space_tabs_puts_the_cursor_in_its_title() -> Result<()> {
+    let rooms = Rooms::with_page("page_plan", "Launch plan", &[("b1", "Goals for the week")]);
+    let (mut fx, _host) = open_from_list(&rooms)?;
+    fx.click_id("strip-new-tab")?;
+    fx.wait("New page", |fx| fx.visible_id("new-tab-new-page"))?;
+    crate::new_tab::click_left(&mut fx, "new-tab-new-page")?;
+    fx.wait("the editable new Page", |fx| {
+        shown(fx) == Some((String::new(), Vec::new(), true))
+    })?;
+    ensure!(
+        tab_names(&fx) == ["Launch plan", "Page"],
+        "{:?}",
+        tab_names(&fx)
+    );
+
+    fx.advance(Duration::ZERO)?;
+    fx.type_text("Ideas")?;
+    ensure!(
+        shown(&fx) == Some(("Ideas".into(), Vec::new(), true)),
+        "{:?}",
+        shown(&fx)
+    );
+    ensure!(
+        tab_names(&fx) == ["Launch plan", "Ideas"],
+        "{:?}",
+        tab_names(&fx)
+    );
+    ensure!(listed(&fx) == ["Ideas", "Launch plan"], "{:?}", listed(&fx));
     Ok(())
 }
