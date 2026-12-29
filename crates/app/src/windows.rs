@@ -8,8 +8,8 @@ use async_channel::Receiver;
 use bridge::{Bridge, Event};
 use gpui::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, Div, Entity, Global,
-    InteractiveElement as _, Render, SharedString, TitlebarOptions, Window, WindowBounds,
-    WindowHandle, WindowId, WindowKind, WindowOptions, actions, point, px, size,
+    InteractiveElement as _, Render, SharedString, TitlebarOptions, WeakEntity, Window,
+    WindowBounds, WindowHandle, WindowId, WindowKind, WindowOptions, actions, point, px, size,
 };
 use std::{collections::HashMap, path::Path};
 
@@ -173,6 +173,7 @@ struct Entry {
 #[derive(Default)]
 struct Windows {
     entries: HashMap<WindowId, Entry>,
+    browser_tabs: HashMap<WindowId, WeakEntity<ui::browser::BrowserTab>>,
     last_primary: Option<WindowId>,
     #[cfg(target_os = "macos")]
     primary_active_at: Option<std::time::Instant>,
@@ -185,19 +186,24 @@ pub fn init(cx: &mut App) {
     }
     cx.set_global(Windows::default());
     cx.on_window_closed(|cx, id| {
-        let dependents = {
+        let (dependents, closed_browser) = {
             let windows = cx.global_mut::<Windows>();
             windows.entries.remove(&id);
+            let closed_browser = windows.browser_tabs.remove(&id);
             if windows.last_primary == Some(id) {
                 windows.last_primary = None;
             }
-            windows
+            let dependents = windows
                 .entries
                 .values()
                 .filter(|entry| entry.owner == Some(id) && entry.kind == Kind::BrowserCommentPopup)
                 .map(|entry| entry.handle)
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            (dependents, closed_browser)
         };
+        if let Some(tab) = closed_browser {
+            crate::browser_site_annotation::forget_standalone_annotation_gates(tab.entity_id(), cx);
+        }
         for handle in dependents {
             let _ = handle.update(cx, |_, window, _| window.remove_window());
         }
@@ -331,10 +337,64 @@ pub fn open_plan_summary(owner: AnyWindowHandle, plan: &str, cx: &mut App) -> Re
 /// A browser window (`Kind::Page`) holding one `BrowserTab` at `url`.
 pub fn open_browser(url: url::Url, cx: &mut App) -> Result<()> {
     let title = url.host_str().unwrap_or("Browser").to_owned();
-    open(Spec::new(Kind::Page, title), cx, move |window, cx| {
+    let handle = open(Spec::new(Kind::Page, title), cx, move |window, cx| {
         cx.new(|cx| ui::browser::BrowserTab::new(Some(url), window, cx))
     })?;
+    let tab = handle.update(cx, |_, _, cx| {
+        let tab = cx.entity();
+        let weak = tab.downgrade();
+        cx.subscribe(
+            &tab,
+            move |tab, _, event: &ui::browser::BrowserEvent, cx| {
+                if matches!(event, ui::browser::BrowserEvent::Navigated { .. }) {
+                    let blocked = crate::browser_site_annotation::is_blocked(tab, cx);
+                    tab.set_site_annotation_blocked(blocked);
+                    if let Some(tab) = weak.upgrade() {
+                        cx.defer(move |cx| {
+                            crate::browser_site_annotation::sync_standalone_tab(&tab, cx);
+                        });
+                    }
+                }
+            },
+        )
+        .detach();
+        cx.observe_global::<host_settings::Settings>(|tab, cx| {
+            let blocked = crate::browser_site_annotation::is_blocked(tab, cx);
+            tab.set_site_annotation_blocked(blocked);
+        })
+        .detach();
+        tab
+    })?;
+    cx.global_mut::<Windows>()
+        .browser_tabs
+        .insert(handle.window_id(), tab.downgrade());
+    crate::browser_site_annotation::sync_standalone_tab(&tab, cx);
     Ok(())
+}
+
+pub(crate) fn browser_tabs(cx: &App) -> Vec<Entity<ui::browser::BrowserTab>> {
+    cx.try_global::<Windows>()
+        .into_iter()
+        .flat_map(|windows| windows.browser_tabs.values())
+        .filter_map(WeakEntity::upgrade)
+        .collect()
+}
+
+#[cfg(test)]
+pub(crate) fn register_primary(handle: AnyWindowHandle, cx: &mut App) {
+    init(cx);
+    let id = handle.window_id();
+    let windows = cx.global_mut::<Windows>();
+    windows.entries.insert(
+        id,
+        Entry {
+            handle,
+            kind: Kind::Primary,
+            owner: None,
+            hide_after_fullscreen: false,
+        },
+    );
+    windows.last_primary = Some(id);
 }
 
 /// The original's macOS backdrop (`applyWindowBackdrop`): `vibrancy: 'menu'` under the page
@@ -677,6 +737,7 @@ pub(crate) fn bind_root(window: &mut Window, cx: &mut Context<Root>) {
     cx.observe_window_activation(window, |root, window, cx| {
         if window.is_window_active() {
             cx.set_global(ui::screens::settings::AppServer(root.bridge.clone()));
+            crate::browser_site_annotation::sync_standalone_tabs(root, cx);
         }
         crate::hotkey::activation_changed(root, window, cx);
     })

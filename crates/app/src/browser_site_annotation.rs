@@ -1,7 +1,7 @@
 #[cfg(target_os = "macos")]
 use crate::chatgpt::Gate;
 use crate::{Root, SidePanel, Toast, host_settings::Settings};
-use gpui::{App, AppContext as _, Context, Entity, EntityId, Task, Window};
+use gpui::{App, AppContext as _, Context, Entity, EntityId, Global, Task, Window};
 use serde_json::Value;
 use std::collections::HashMap;
 use ui::browser::{BrowserTab, SiteAnnotationRequest};
@@ -84,11 +84,15 @@ fn hostname(url: &url::Url) -> Option<&str> {
     Some(host.strip_suffix('.').unwrap_or(host))
 }
 
-pub(crate) fn sync_blocked(tab: &Entity<BrowserTab>, cx: &mut App) {
-    let blocked = tab.read(cx).url().and_then(hostname).is_some_and(|host| {
+pub(crate) fn is_blocked(tab: &BrowserTab, cx: &App) -> bool {
+    tab.url().and_then(hostname).is_some_and(|host| {
         cx.try_global::<Settings>()
             .is_some_and(|settings| contains(settings.read_all().get(BLOCKED), host))
-    });
+    })
+}
+
+pub(crate) fn sync_blocked(tab: &Entity<BrowserTab>, cx: &mut App) {
+    let blocked = is_blocked(tab.read(cx), cx);
     tab.update(cx, |tab, _| tab.set_site_annotation_blocked(blocked));
 }
 
@@ -106,12 +110,55 @@ pub(crate) fn apply_gates(
     });
 }
 
+struct StandaloneAnnotationGates(Entity<AnnotationGates>);
+impl Global for StandaloneAnnotationGates {}
+
+fn standalone_gates(cx: &mut App) -> Entity<AnnotationGates> {
+    if let Some(gates) = cx.try_global::<StandaloneAnnotationGates>() {
+        return gates.0.clone();
+    }
+    let gates = cx.new(|_| AnnotationGates::default());
+    cx.set_global(StandaloneAnnotationGates(gates.clone()));
+    gates
+}
+
+pub(crate) fn forget_standalone_annotation_gates(tab: EntityId, cx: &mut App) {
+    if let Some(gates) = cx.try_global::<StandaloneAnnotationGates>() {
+        let gates = gates.0.clone();
+        gates.update(cx, |gates, _| gates.cancel(tab));
+    }
+}
+
+pub(crate) fn sync_standalone_tab(tab: &Entity<BrowserTab>, cx: &mut App) {
+    sync_blocked(tab, cx);
+    if let Some(root) = crate::windows::primary(cx).and_then(|handle| handle.downcast::<Root>()) {
+        let tab = tab.clone();
+        let _ = root.update(cx, |root, cx| {
+            let gates = standalone_gates(cx);
+            root.refresh_annotation_gates_in(&tab, &gates, cx);
+        });
+    }
+}
+
+pub(crate) fn sync_standalone_tabs(root: &Root, cx: &mut Context<Root>) {
+    let tabs = crate::windows::browser_tabs(cx);
+    if tabs.is_empty() {
+        return;
+    }
+    let gates = standalone_gates(cx);
+    for tab in tabs {
+        sync_blocked(&tab, cx);
+        root.refresh_annotation_gates_in(&tab, &gates, cx);
+    }
+}
+
 /// Applies the blocked-site lists and re-reads the gates for every tab that is already open.
 pub(crate) fn sync_open_tabs(root: &Root, cx: &mut Context<Root>) {
     for (_, tab) in &root.browser_tabs {
         sync_blocked(tab, cx);
         root.refresh_annotation_gates(tab, cx);
     }
+    sync_standalone_tabs(root, cx);
 }
 
 /// Remembers the newest gate read of each tab, so a slower, older read cannot overwrite it.
@@ -186,6 +233,14 @@ pub(crate) fn reset_open_tabs(root: &Root, cx: &mut Context<Root>) {
             .update(cx, |gates, _| gates.cancel(tab.entity_id()));
         apply_gates(tab, false, None, cx);
     }
+    let tabs = crate::windows::browser_tabs(cx);
+    if !tabs.is_empty() {
+        let gates = standalone_gates(cx);
+        for tab in tabs {
+            gates.update(cx, |gates, _| gates.cancel(tab.entity_id()));
+            apply_gates(&tab, false, None, cx);
+        }
+    }
 }
 
 impl Root {
@@ -195,11 +250,10 @@ impl Root {
             .update(cx, |gates, _| gates.cancel(tab.entity_id()));
     }
 
-    /// Re-reads the gates in the background so a tab that is already open follows changes;
-    /// runs when the tab opens, on each navigation, after a config write and on account changes.
-    pub(crate) fn refresh_annotation_gates(
+    fn refresh_annotation_gates_in(
         &self,
         tab: &Entity<BrowserTab>,
+        gates: &Entity<AnnotationGates>,
         cx: &mut Context<Self>,
     ) {
         if self.annotation_gates.read(cx).signed_out {
@@ -220,8 +274,17 @@ impl Root {
             let permission = None;
             (multi_select, permission)
         });
-        self.annotation_gates
-            .update(cx, |gates, cx| gates.refresh(tab, read, cx));
+        gates.update(cx, |gates, cx| gates.refresh(tab, read, cx));
+    }
+
+    /// Re-reads the gates in the background so a tab that is already open follows changes;
+    /// runs when the tab opens, on each navigation, after a config write and on account changes.
+    pub(crate) fn refresh_annotation_gates(
+        &self,
+        tab: &Entity<BrowserTab>,
+        cx: &mut Context<Self>,
+    ) {
+        self.refresh_annotation_gates_in(tab, &self.annotation_gates, cx);
     }
 
     pub(crate) fn request_site_annotation(
@@ -631,5 +694,507 @@ mod root_tests {
         std::thread::sleep(Duration::from_millis(200));
         f.cx.run_until_parked();
         assert_eq!(started(&f), before, "an annotation read started");
+    }
+}
+
+#[cfg(test)]
+mod standalone_tests {
+    use super::*;
+    use crate::{State, chatgpt::Gate, host, windows};
+    use bridge::Bridge;
+    use serde_json::json;
+    use std::io::Write as _;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    #[derive(Default)]
+    struct Account {
+        granted: AtomicBool,
+        reads: AtomicUsize,
+        gate: std::sync::Mutex<Option<(async_channel::Sender<()>, async_channel::Receiver<()>)>>,
+    }
+
+    impl host::Host for Account {
+        fn identity(&self) -> Option<host::Identity> {
+            Some(host::Identity {
+                account_id: "account".into(),
+                user_id: "user".into(),
+                device_id: "device".into(),
+            })
+        }
+
+        fn fetch(&self, request: &host::Request) -> anyhow::Result<Value> {
+            if matches!(request, host::Request::Http(http) if http["url"].as_str().is_some_and(|url| url.ends_with("/statsig/bootstrap")))
+            {
+                self.reads.fetch_add(1, Ordering::SeqCst);
+                let wait = self.gate.lock().unwrap().take();
+                if let Some((entered, release)) = wait {
+                    let _ = entered.send_blocking(());
+                    let _ = release.recv_blocking();
+                }
+            }
+            let gate = Gate::BrowserAnnotationMultiSelect.id();
+            let body =
+                json!({"feature_gates": {gate: {"value": self.granted.load(Ordering::SeqCst)}}});
+            Ok(
+                json!({"responseType": "success", "status": 200, "bodyJsonString": body.to_string()}),
+            )
+        }
+    }
+
+    fn signed_in() -> bridge::types::AccountReadResponse {
+        bridge::types::AccountReadResponse {
+            account: Some(bridge::types::Account::ApiKey),
+            requires_openai_auth: false,
+        }
+    }
+
+    fn pump(cx: &mut gpui::HeadlessAppContext, done: impl Fn(&gpui::HeadlessAppContext) -> bool) {
+        let started = Instant::now();
+        loop {
+            cx.run_until_parked();
+            if done(cx) {
+                return;
+            }
+            assert!(started.elapsed() < Duration::from_secs(30), "timed out");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn headless_context() -> gpui::HeadlessAppContext {
+        #[cfg(not(target_os = "linux"))]
+        let renderer = gpui_platform::current_headless_renderer;
+        #[cfg(target_os = "linux")]
+        let renderer = || Ok(None);
+        let mut cx = gpui::HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            Arc::new(theme::Assets),
+            renderer,
+        );
+        cx.update(|cx| {
+            theme::load_fonts(cx);
+            cx.set_global(theme::Theme::dark());
+            crate::init(cx);
+        });
+        cx.allow_parking();
+        cx
+    }
+
+    fn recording_bridge() -> (
+        Bridge,
+        async_channel::Receiver<bridge::Event>,
+        tempfile::NamedTempFile,
+    ) {
+        let mut recording = tempfile::NamedTempFile::new().unwrap();
+        for line in [
+            json!({"dir": "send", "msg": {"id": 1, "method": "config/value/write", "params": {}}}),
+            json!({"dir": "recv", "msg": {"id": 1, "result": {"status": "ok"}}}),
+            json!({"dir": "send", "msg": {"id": 2, "method": "account/logout", "params": {}}}),
+            json!({"dir": "recv", "msg": {"id": 2, "result": {}}}),
+            json!({"dir": "send", "msg": {"id": 3, "method": "account/read", "params": {}}}),
+            json!({"dir": "recv", "msg": {"id": 3, "result": {"account": null, "requiresOpenaiAuth": true}}}),
+        ] {
+            writeln!(recording, "{line}").unwrap();
+        }
+        let (bridge, events) = Bridge::replay(recording.path()).unwrap();
+        (bridge, events, recording)
+    }
+
+    struct Fixture {
+        cx: gpui::HeadlessAppContext,
+        root: Entity<Root>,
+        window: gpui::WindowHandle<Root>,
+        account: Arc<Account>,
+        _recording: tempfile::NamedTempFile,
+    }
+
+    fn fixture(signed_in_initially: bool, granted: bool) -> Fixture {
+        let (bridge, events, recording) = recording_bridge();
+        let mut cx = headless_context();
+        let window = cx
+            .open_window(gpui::size(gpui::px(900.), gpui::px(700.)), |window, cx| {
+                cx.new(|cx| Root::new(State::default(), bridge, events, "/tmp".into(), window, cx))
+            })
+            .unwrap();
+        let root = cx.read_window(&window, |root, _| root).unwrap();
+        let account = Arc::new(Account::default());
+        account.granted.store(granted, Ordering::SeqCst);
+        cx.update(|cx| {
+            windows::register_primary(window.into(), cx);
+            root.update(cx, |root, cx| {
+                root.host = account.clone();
+                if signed_in_initially {
+                    root.set_account(Some(&signed_in()), cx);
+                }
+            });
+        });
+        Fixture {
+            cx,
+            root,
+            window,
+            account,
+            _recording: recording,
+        }
+    }
+
+    fn open_standalone(cx: &mut gpui::HeadlessAppContext, url: &str) -> Entity<BrowserTab> {
+        let parsed = url::Url::parse(url).unwrap();
+        let before = cx.update(|cx| windows::browser_tabs(cx).len());
+        cx.update(|cx| windows::open_browser(parsed, cx).unwrap());
+        cx.run_until_parked();
+        cx.update(|cx| {
+            let tabs = windows::browser_tabs(cx);
+            assert_eq!(tabs.len(), before + 1);
+            tabs.last().unwrap().clone()
+        })
+    }
+
+    #[test]
+    fn standalone_tab_syncs_on_open_navigation_settings_and_config_write() {
+        let mut f = fixture(true, true);
+        f.cx.update(|cx| {
+            cx.global_mut::<Settings>()
+                .write(BLOCKED, json!(["blocked.test"]))
+                .unwrap();
+        });
+        let tab = open_standalone(&mut f.cx, "https://blocked.test/");
+        pump(&mut f.cx, |cx| {
+            tab.read_with(cx, |tab, _| {
+                tab.annotation_multi_select() && tab.site_annotation_blocked()
+            })
+        });
+
+        tab.update(&mut f.cx, |tab, cx| {
+            tab.navigate("https://allowed.test/", cx)
+        });
+        pump(&mut f.cx, |cx| {
+            tab.read_with(cx, |tab, _| !tab.site_annotation_blocked())
+        });
+
+        let before = f.account.reads.load(Ordering::SeqCst);
+        f.account.granted.store(false, Ordering::SeqCst);
+        f.cx.update(|cx| {
+            cx.global_mut::<Settings>()
+                .write(BLOCKED, json!(["allowed.test"]))
+                .unwrap();
+        });
+        pump(&mut f.cx, |cx| {
+            tab.read_with(cx, |tab, _| {
+                tab.site_annotation_blocked() && !tab.annotation_multi_select()
+            })
+        });
+        assert!(f.account.reads.load(Ordering::SeqCst) > before);
+
+        let before = f.account.reads.load(Ordering::SeqCst);
+        f.account.granted.store(true, Ordering::SeqCst);
+        f.root.update(&mut f.cx, |root, cx| {
+            root.write_config("config/value/write", json!({}), cx, |_| {});
+        });
+        pump(&mut f.cx, |cx| {
+            tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+        assert!(f.account.reads.load(Ordering::SeqCst) > before);
+    }
+
+    #[test]
+    fn standalone_tab_tracks_blocked_setting_without_primary_root() {
+        let mut cx = headless_context();
+        cx.update(|cx| {
+            cx.set_global(Settings::default());
+            cx.global_mut::<Settings>()
+                .write(BLOCKED, json!(["blocked.test"]))
+                .unwrap();
+        });
+        let tab = open_standalone(&mut cx, "https://blocked.test/");
+        assert!(tab.read_with(&cx, |tab, _| {
+            tab.site_annotation_blocked()
+                && !tab.annotation_multi_select()
+                && tab.site_annotation_api().is_none()
+        }));
+        cx.update(|cx| {
+            cx.global_mut::<Settings>()
+                .write(BLOCKED, json!([]))
+                .unwrap();
+        });
+        cx.run_until_parked();
+        assert!(tab.read_with(&cx, |tab, _| {
+            !tab.site_annotation_blocked()
+                && !tab.annotation_multi_select()
+                && tab.site_annotation_api().is_none()
+        }));
+    }
+
+    #[test]
+    fn standalone_tab_resets_on_logout_and_account_updated_and_ignores_late_reads() {
+        let mut f = fixture(false, true);
+        let tab = open_standalone(&mut f.cx, "https://example.test/");
+        f.cx.run_until_parked();
+        assert!(tab.read_with(&f.cx, |tab, _| {
+            !tab.annotation_multi_select() && tab.site_annotation_api().is_none()
+        }));
+        assert_eq!(f.account.reads.load(Ordering::SeqCst), 0);
+
+        f.root.update(&mut f.cx, |root, cx| {
+            root.set_account(Some(&signed_in()), cx)
+        });
+        pump(&mut f.cx, |cx| {
+            tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+
+        let (release, held) = async_channel::bounded::<(bool, Option<bool>)>(1);
+        let held =
+            f.cx.background_executor()
+                .spawn(async move { held.recv().await.unwrap() });
+        f.cx.update(|cx| {
+            let gates = standalone_gates(cx);
+            gates.update(cx, |gates, cx| gates.refresh(&tab, held, cx));
+        });
+
+        let (root, window) = (f.root.clone(), f.window);
+        f.cx.update_window(window.into(), |_, window, cx| {
+            root.update(cx, |root, cx| {
+                root.login = None;
+                root.logout(window, cx);
+            });
+        })
+        .unwrap();
+        pump(&mut f.cx, |cx| {
+            tab.read_with(cx, |tab, _| {
+                !tab.annotation_multi_select() && tab.site_annotation_api().is_none()
+            })
+        });
+
+        let before = f.cx.update(|cx| standalone_gates(cx).read(cx).issued);
+        f.root.update(&mut f.cx, |root, cx| {
+            root.write_config("config/value/write", json!({}), cx, |_| {});
+        });
+        tab.update(&mut f.cx, |tab, cx| tab.navigate("https://other.test/", cx));
+        f.cx.run_until_parked();
+        assert_eq!(
+            f.cx.update(|cx| standalone_gates(cx).read(cx).issued),
+            before
+        );
+        assert!(tab.read_with(&f.cx, |tab, _| !tab.annotation_multi_select()));
+
+        f.root.update(&mut f.cx, |root, cx| {
+            root.set_account(Some(&signed_in()), cx)
+        });
+        pump(&mut f.cx, |cx| {
+            tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+        release.send_blocking((false, Some(true))).unwrap();
+        f.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(50));
+        f.cx.run_until_parked();
+        assert!(tab.read_with(&f.cx, |tab, _| {
+            tab.annotation_multi_select() && tab.site_annotation_api().is_none()
+        }));
+
+        let before = f.cx.update(|cx| standalone_gates(cx).read(cx).issued);
+        f.root.update(&mut f.cx, |root, cx| {
+            root.ready = true;
+            root.on_event(
+                bridge::Event::Notification {
+                    method: "account/updated".into(),
+                    params: json!({}),
+                },
+                cx,
+            );
+        });
+        pump(&mut f.cx, |cx| {
+            tab.read_with(cx, |tab, _| {
+                !tab.annotation_multi_select() && tab.site_annotation_api().is_none()
+            })
+        });
+        f.cx.run_until_parked();
+        assert_eq!(
+            f.cx.update(|cx| standalone_gates(cx).read(cx).issued),
+            before
+        );
+    }
+
+    #[test]
+    fn closing_standalone_window_cancels_pending_gate_read() {
+        let mut f = fixture(true, true);
+        let tab = open_standalone(&mut f.cx, "https://example.test/");
+        let handle = f.cx.update(|cx| {
+            cx.windows()
+                .into_iter()
+                .find(|handle| handle.downcast::<BrowserTab>().is_some())
+                .unwrap()
+        });
+        let (_release, held) = async_channel::bounded::<(bool, Option<bool>)>(1);
+        let held =
+            f.cx.background_executor()
+                .spawn(async move { held.recv().await.unwrap() });
+        let tab_id = tab.entity_id();
+        f.cx.update(|cx| {
+            let gates = standalone_gates(cx);
+            gates.update(cx, |gates, cx| gates.refresh(&tab, held, cx));
+            assert!(gates.read(cx).newest.contains_key(&tab_id));
+        });
+        f.cx.update_window(handle, |_, window, _| window.remove_window())
+            .unwrap();
+        f.cx.run_until_parked();
+        f.cx.update(|cx| {
+            assert!(windows::browser_tabs(cx).is_empty());
+            assert!(!standalone_gates(cx).read(cx).newest.contains_key(&tab_id));
+        });
+    }
+
+    #[test]
+    fn bounded_check_covers_all_gate_states_and_read_orderings() {
+        let mut f = fixture(true, false);
+        let tab = open_standalone(&mut f.cx, "https://example.test/");
+        for blocked in [false, true] {
+            f.cx.update(|cx| {
+                let hosts = if blocked {
+                    json!(["example.test"])
+                } else {
+                    json!([])
+                };
+                cx.global_mut::<Settings>().write(BLOCKED, hosts).unwrap();
+            });
+            for multi_select in [false, true] {
+                for permission in [None, Some(false), Some(true)] {
+                    for signed_out in [false, true] {
+                        let (expected_multi, expected_permission) = if signed_out {
+                            f.root
+                                .update(&mut f.cx, |root, cx| reset_open_tabs(root, cx));
+                            (false, None)
+                        } else {
+                            f.cx.update(|cx| apply_gates(&tab, multi_select, permission, cx));
+                            (multi_select, permission)
+                        };
+                        tab.read_with(&f.cx, |tab, _| {
+                            assert_eq!(tab.site_annotation_blocked(), blocked);
+                            assert_eq!(tab.annotation_multi_select(), expected_multi);
+                            assert_eq!(tab.site_annotation_api(), expected_permission);
+                            assert_eq!(
+                                tab.site_annotation_permission_required(),
+                                expected_permission.unwrap_or(true)
+                            );
+                        });
+                    }
+                }
+            }
+        }
+
+        let second_account = Arc::new(Account::default());
+        second_account.granted.store(true, Ordering::SeqCst);
+        let (bridge, events, _recording) = recording_bridge();
+        let second_window =
+            f.cx.open_window(gpui::size(gpui::px(900.), gpui::px(700.)), |window, cx| {
+                cx.new(|cx| Root::new(State::default(), bridge, events, "/tmp".into(), window, cx))
+            })
+            .unwrap();
+        let second_root = f.cx.read_window(&second_window, |root, _| root).unwrap();
+        f.cx.update(|cx| {
+            windows::register_primary(second_window.into(), cx);
+            second_root.update(cx, |root, cx| {
+                root.host = second_account.clone();
+                root.set_account(Some(&signed_in()), cx);
+            });
+        });
+        pump(&mut f.cx, |cx| {
+            tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+        f.cx.update(|cx| apply_gates(&tab, false, None, cx));
+
+        let (entered_tx, entered_rx) = async_channel::bounded(1);
+        let (release_tx, release_rx) = async_channel::bounded(1);
+        *f.account.gate.lock().unwrap() = Some((entered_tx, release_rx));
+        f.account.granted.store(false, Ordering::SeqCst);
+        f.root
+            .update(&mut f.cx, |root, cx| sync_standalone_tabs(root, cx));
+        pump(&mut f.cx, |_| !entered_rx.is_empty());
+
+        let second_before = second_account.reads.load(Ordering::SeqCst);
+        second_root.update(&mut f.cx, |root, cx| sync_standalone_tabs(root, cx));
+        pump(&mut f.cx, |cx| {
+            second_account.reads.load(Ordering::SeqCst) > second_before
+                && tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+
+        let first_before = f.cx.update(|cx| standalone_gates(cx).read(cx).issued);
+        release_tx.send_blocking(()).unwrap();
+        f.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(50));
+        f.cx.run_until_parked();
+        assert_eq!(
+            f.cx.update(|cx| standalone_gates(cx).read(cx).issued),
+            first_before
+        );
+        assert!(tab.read_with(&f.cx, |tab, _| tab.annotation_multi_select()));
+
+        for ordering in 0..5 {
+            f.cx.update(|cx| apply_gates(&tab, false, None, cx));
+            let (release_old, old) = async_channel::bounded::<(bool, Option<bool>)>(1);
+            let (release_new, new) = async_channel::bounded::<(bool, Option<bool>)>(1);
+            let old =
+                f.cx.background_executor()
+                    .spawn(async move { old.recv().await.unwrap() });
+            let new =
+                f.cx.background_executor()
+                    .spawn(async move { new.recv().await.unwrap() });
+            f.cx.update(|cx| {
+                let gates = standalone_gates(cx);
+                gates.update(cx, |gates, cx| gates.refresh(&tab, old, cx));
+                if ordering == 2 {
+                    gates.cancel(tab.entity_id());
+                }
+                gates.update(cx, |gates, cx| gates.refresh(&tab, new, cx));
+            });
+            match ordering {
+                0 => {
+                    release_old.send_blocking((false, Some(true))).unwrap();
+                    f.cx.run_until_parked();
+                    release_new.send_blocking((true, Some(false))).unwrap();
+                    f.cx.run_until_parked();
+                    assert!(tab.read_with(&f.cx, |tab, _| {
+                        tab.annotation_multi_select() && tab.site_annotation_api() == Some(false)
+                    }));
+                }
+                1 => {
+                    release_new.send_blocking((true, Some(false))).unwrap();
+                    f.cx.run_until_parked();
+                    release_old.send_blocking((false, Some(true))).unwrap();
+                    f.cx.run_until_parked();
+                    assert!(tab.read_with(&f.cx, |tab, _| {
+                        tab.annotation_multi_select() && tab.site_annotation_api() == Some(false)
+                    }));
+                }
+                2 => {
+                    release_old.send_blocking((false, Some(true))).unwrap();
+                    release_new.send_blocking((true, Some(false))).unwrap();
+                    f.cx.run_until_parked();
+                    assert!(tab.read_with(&f.cx, |tab, _| {
+                        tab.annotation_multi_select() && tab.site_annotation_api() == Some(false)
+                    }));
+                }
+                3 => {
+                    f.root
+                        .update(&mut f.cx, |root, cx| reset_open_tabs(root, cx));
+                    release_new.send_blocking((true, Some(false))).unwrap();
+                    release_old.send_blocking((false, Some(true))).unwrap();
+                    f.cx.run_until_parked();
+                    assert!(tab.read_with(&f.cx, |tab, _| {
+                        !tab.annotation_multi_select() && tab.site_annotation_api().is_none()
+                    }));
+                }
+                _ => {
+                    release_new.send_blocking((true, Some(false))).unwrap();
+                    f.cx.run_until_parked();
+                    f.root
+                        .update(&mut f.cx, |root, cx| reset_open_tabs(root, cx));
+                    release_old.send_blocking((false, Some(true))).unwrap();
+                    f.cx.run_until_parked();
+                    assert!(tab.read_with(&f.cx, |tab, _| {
+                        !tab.annotation_multi_select() && tab.site_annotation_api().is_none()
+                    }));
+                }
+            }
+        }
     }
 }

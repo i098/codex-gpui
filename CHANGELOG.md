@@ -23,6 +23,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - Settings follows Codex 26.1120: select your name above Account to open Profile. The App, Data & Privacy and Integrations groups follow Account. General has one flat list with a subtitle, and switches are black and white (#1638).
 
 ### Fixed
+- Sync annotation multi-select, site annotation API, and blocked-site settings to standalone browser windows when opened and when Settings or account state change.
 - Onboarding and the sidebar now read saved projects when the local Codex app-server does not support `project/list`.
 - Align the composer effort menu's right edge with its trigger, hide the effort slider focus ring after a mouse click, and match the Settings sidebar search box height, clear fill, and border (#1638, #1665).
 - Sidebar and composer icons now use the colors and positions captured in Codex 26.1120 instead of the older 26.1029 layout.
