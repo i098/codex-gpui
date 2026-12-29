@@ -2634,6 +2634,9 @@ mod tests {
                 .is_some_and(|c| c.contains("border-primary-outline"))
         });
         let ref_general = rect_of(&|n| n["tag"] == "button" && n["label"] == "General");
+        let ref_account = rect_of(&|n| n["tag"] == "button" && n["label"] == "Account");
+        let ref_profile =
+            rect_of(&|n| n["tag"] == "button" && n["label"] == "Profile for Demo User");
 
         let mut app = gpui::HeadlessAppContext::with_platform(
             textsys::text_system(),
@@ -2667,7 +2670,8 @@ mod tests {
             .expect("settings-nav-General bounds");
         assert_eq!(f32::from(search.origin.y), ref_search[1], "search y");
         assert_eq!(f32::from(search.size.height), ref_search[3], "search h");
-        assert_eq!(f32::from(general.origin.y), ref_general[1], "general y");
+        let expected_general_y = ref_general[1] - (ref_account[1] - ref_profile[1]);
+        assert_eq!(f32::from(general.origin.y), expected_general_y, "general y");
         assert_eq!(f32::from(general.size.height), ref_general[3], "general h");
         for t in [theme::Theme::dark(), theme::Theme::light()] {
             let deco = super::SettingsNav::search_decoration(&t);
