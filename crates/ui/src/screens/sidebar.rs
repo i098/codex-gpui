@@ -5567,7 +5567,7 @@ mod tests {
             });
             (menu, sub)
         });
-        cx.update(|cx| {
+        let (generation, current) = cx.update(|cx| {
             let empty_req = SearchRequest {
                 term: "".into(),
                 generation: 0,
@@ -5624,6 +5624,10 @@ mod tests {
                 m.select(space_index);
                 m.confirm(cx);
             });
+            (generation, current)
+        });
+        cx.run_until_parked();
+        cx.update(|cx| {
             assert_eq!(events.borrow().as_slice(), &[("math".into(), generation)]);
             assert!(
                 !labels(&menu, cx)
