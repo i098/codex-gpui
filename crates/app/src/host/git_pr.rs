@@ -710,43 +710,71 @@ for line in sys.stdin:
     #[test]
     fn deadline_bounds_spawn_and_cleanup_replies() -> anyhow::Result<()> {
         const SERVER: &str = r#"
-import json, sys, time
+import json, sys
 mode = sys.argv[1]
+marker = sys.argv[2]
+def record(event):
+    with open(marker, "a") as file:
+        print(event, file=file, flush=True)
 for line in sys.stdin:
     message = json.loads(line)
     method = message.get("method")
     if method == "initialize":
         result = {"userAgent":"deadline-fixture","codexHome":"/tmp","platformOs":"linux"}
     elif method == "process/spawn":
+        record("spawn")
         if mode == "spawn":
-            time.sleep(300)
+            continue
         result = {}
     elif method == "process/kill":
-        time.sleep(300)
-        result = {}
+        record("kill")
+        continue
     else:
         continue
     print(json.dumps({"id":message["id"],"result":result}), flush=True)
 "#;
         for mode in ["spawn", "cleanup"] {
+            let temp = tempfile::tempdir()?;
+            let marker = temp.path().join(format!("{mode}.events"));
             let mut command = Command::new("python3");
-            command.args(["-u", "-c", SERVER, mode]);
+            command.args(["-u", "-c", SERVER, mode]).arg(&marker);
             let (bridge, _) = Bridge::spawn(command)?;
             let bridge = Arc::new(bridge);
             pollster::block_on(bridge.initialize("codex_gpui", "0.1.0"))?;
-            let start = Instant::now();
-            let result = execute(&bridge, Path::new("/tmp"), &["unused".into()], 100);
+            let worker = bridge.clone();
+            let (done, finished) = std::sync::mpsc::channel();
+            let running = std::thread::spawn(move || {
+                let result = execute(&worker, Path::new("/tmp"), &["unused".into()], 100);
+                let _ = done.send(result.map(drop).map_err(|error| error.to_string()));
+            });
+            let result = finished
+                .recv_timeout(Duration::from_secs(600))
+                .unwrap_or_else(|_| panic!("{mode}: execute did not return after its deadline"));
             let error = result.expect_err("a server without an exit event must time out");
-            assert!(
-                error.to_string().to_lowercase().contains("timed out"),
-                "{error:#}"
-            );
-            // The server stalls for 300 s and `Bridge` drop kills it, so any wait on the server
-            // takes minutes; the bound only has to stay far below that on a loaded host (#1645).
-            assert!(
-                start.elapsed() < Duration::from_secs(120),
-                "{mode} exceeded the deadline"
-            );
+            let lower = error.to_lowercase();
+            let timed_out = match mode {
+                "spawn" => lower.contains("timed out waiting for app-server process start"),
+                _ => {
+                    lower.contains("timed out waiting for app-server process exit")
+                        || lower.contains("process command timed out")
+                }
+            };
+            assert!(timed_out, "{mode}: {error}");
+            let guard = Instant::now() + Duration::from_secs(600);
+            loop {
+                let events = std::fs::read_to_string(&marker).unwrap_or_default();
+                let events: Vec<_> = events.lines().collect();
+                if events.contains(&"kill") {
+                    assert_eq!(events, ["spawn", "kill"], "{mode}");
+                    break;
+                }
+                assert!(
+                    Instant::now() < guard,
+                    "{mode}: the deadline returned without requesting process/kill"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            running.join().expect("execute thread");
         }
         Ok(())
     }

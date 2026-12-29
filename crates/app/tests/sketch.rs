@@ -35,10 +35,19 @@ fn slash_sketch_attaches_the_drawing_as_a_png() -> Result<()> {
         .iter()
         .find(|row| row["method"] == "fs/writeFile")
         .unwrap();
+    let path = saved["params"]["path"]
+        .as_str()
+        .expect("sketch path")
+        .to_owned();
     let png = base64::engine::general_purpose::STANDARD
         .decode(saved["params"]["dataBase64"].as_str().unwrap())?;
     let image = image::load_from_memory(&png)?.to_rgba8();
     ensure!(image.get_pixel(100, 40).0 == [0, 0, 0, 255]);
     ensure!(image.get_pixel(100, 10).0 == [255, 255, 255, 255]);
+    fx.wait("sketch attached", |fx| {
+        fx.composer().read_with(&fx.cx, |composer, _| {
+            composer.has_attachment(std::path::Path::new(&path))
+        })
+    })?;
     Ok(())
 }
