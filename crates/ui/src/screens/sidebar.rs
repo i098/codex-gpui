@@ -1949,7 +1949,7 @@ enum RowEnd {
 /// clipped at the row's end with the marquee's 16 px right fade (`_overflowingViewport`).
 /// Hover or focus within the row shows `Pin chat` and `Archive chat`.
 /// A running row ends in the 16 px `Working` spinner, an unread one in a dot; either takes
-/// 28 px off the label. A row awaiting approval ends in the green `Needs approval` pill, 8 px
+/// 25 px off the label. A row awaiting approval ends in the green `Needs approval` pill, 8 px
 /// after its title. Each [`RowEnd`] hides on hover.
 fn thread_row(
     id: &str,
@@ -1964,7 +1964,7 @@ fn thread_row(
     let awaiting = matches!(end, Some(RowEnd::Approval));
     let inset = match end {
         Some(RowEnd::Approval) => 8.,
-        Some(_) => 39.,
+        Some(_) => 36.,
         None => 11.,
     };
     let group = SharedString::from(format!("thread-row-{id}"));

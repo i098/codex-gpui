@@ -308,24 +308,39 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
     Ok(())
 }
 
+fn reference_row_top(spec: &Value, title: &str) -> Result<f64> {
+    spec["texts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|text| {
+            text["rect"][0].as_f64().is_some_and(|x| x < 332.)
+                && text["text"].as_str().is_some_and(|s| s.starts_with(title))
+        })
+        .and_then(|text| text["rect"][1].as_f64())
+        .with_context(|| format!("no reference row {title:?}"))
+}
+
 fn background_chat_leads(spec: &Value) -> Result<bool> {
-    let top = |title: &str| {
-        spec["texts"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|text| {
-                text["rect"][0].as_f64().is_some_and(|x| x < 332.)
-                    && text["text"].as_str().is_some_and(|s| s.starts_with(title))
-            })
-            .and_then(|text| text["rect"][1].as_f64())
-            .with_context(|| format!("no reference row {title:?}"))
-    };
+    let top = |title| reference_row_top(spec, title);
     Ok(top("In two sentences")? < top("Change the greeting")?)
 }
 
+fn open_chat_is_unread(spec: &Value) -> Result<bool> {
+    let row = reference_row_top(spec, "Add a subtract")?;
+    let is_dot = |node: &Value| {
+        let classes = node["cls"].as_str().unwrap_or_default();
+        let top = node["rect"][1].as_f64();
+        classes.ends_with("rounded-full bg-accent") && top.is_some_and(|y| (y - row).abs() < 16.)
+    };
+    Ok(spec["nodes"]
+        .as_array()
+        .is_some_and(|nodes| nodes.iter().any(is_dot)))
+}
+
 fn replay_background_chat(fx: &mut Fx, spec_path: &Path, runs_turn: bool) -> Result<()> {
-    if !background_chat_leads(&serde_json::from_slice(&fs::read(spec_path)?)?)? {
+    let spec = serde_json::from_slice(&fs::read(spec_path)?)?;
+    if !background_chat_leads(&spec)? {
         return Ok(());
     }
     for line in fs::read_to_string(format!("{ROOT}/fixtures/sessions/explain.jsonl"))?.lines() {
@@ -348,6 +363,10 @@ fn replay_background_chat(fx: &mut Fx, spec_path: &Path, runs_turn: bool) -> Res
             root.on_event(bridge::Event::Notification { method, params }, cx)
         });
         fx.cx.run_until_parked();
+    }
+    if runs_turn && !open_chat_is_unread(&spec)? {
+        let sidebar = fx.read(|root, _| root.sidebar().clone());
+        sidebar.update(&mut fx.cx, |sidebar, cx| sidebar.set_read(SUBTRACT, cx));
     }
     Ok(())
 }

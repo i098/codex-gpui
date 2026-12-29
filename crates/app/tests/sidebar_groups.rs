@@ -362,6 +362,18 @@ fn unread_dots_have_the_reference_place_and_colour() -> Result<()> {
                 "{theme} dot at {x}, {y}: {native:?}, reference {original:?}"
             );
         }
+        let titles = spec_nodes(&format!("terminal/{theme}@1280x832"), "clipViewport-PoovvM")?;
+        for (id, title) in std::iter::zip([GREETING, SUBTRACT], titles) {
+            let [x, _, width, _]: [f32; 4] = serde_json::from_value(title["rect"].clone())?;
+            let native = fx
+                .cx
+                .debug_bounds(fx.window, &format!("thread-title-{id}"))?
+                .context("title")?;
+            ensure!(
+                f32::from(native.right()) == x + width,
+                "{theme} title beside a dot: {native:?}, reference {title}"
+            );
+        }
     }
     Ok(())
 }
