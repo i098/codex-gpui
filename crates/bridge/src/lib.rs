@@ -208,16 +208,194 @@ pub struct Bridge {
     subscribers: Subscribers,
 }
 
-/// `$CODEX_BIN`, else the binary bundled in ChatGPT.app, else `codex` on `PATH`; runs `app-server`.
-pub fn default_command() -> Command {
-    const BUNDLED: &str = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex";
-    let bin = std::env::var_os("CODEX_BIN")
+const BUNDLED_CODEX: &str = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex";
+const SHELL_ENV_DELIMITER: &[u8] = b"\0_SHELL_ENV_DELIMITER_\0";
+#[cfg(unix)]
+const LOGIN_PATH_SCRIPT: &str = "printf '\\0%s\\0' '_SHELL_ENV_DELIMITER_'; printf '%s' \"$PATH\"; printf '\\0%s\\0' '_SHELL_ENV_DELIMITER_'; exit";
+
+fn extract_delimited_path(output: &[u8]) -> Option<std::ffi::OsString> {
+    let start = output
+        .windows(SHELL_ENV_DELIMITER.len())
+        .position(|window| window == SHELL_ENV_DELIMITER)?
+        + SHELL_ENV_DELIMITER.len();
+    let rest = &output[start..];
+    let end = rest
+        .windows(SHELL_ENV_DELIMITER.len())
+        .position(|window| window == SHELL_ENV_DELIMITER)?;
+    let bytes = &rest[..end];
+    if bytes.is_empty() {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        Some(std::ffi::OsStr::from_bytes(bytes).to_owned())
+    }
+    #[cfg(not(unix))]
+    {
+        std::str::from_utf8(bytes)
+            .ok()
+            .map(std::ffi::OsString::from)
+    }
+}
+
+#[cfg(unix)]
+fn probe_shell_path(shell: &str, dir: &Path) -> Option<std::ffi::OsString> {
+    probe_shell_path_with_timeout(shell, dir, std::time::Duration::from_secs(10))
+}
+
+#[cfg(unix)]
+fn probe_shell_path_with_timeout(
+    shell: &str,
+    dir: &Path,
+    timeout: std::time::Duration,
+) -> Option<std::ffi::OsString> {
+    use std::os::unix::process::CommandExt;
+
+    let mut child = Command::new(shell)
+        .args(["-ilc", LOGIN_PATH_SCRIPT])
+        .current_dir(dir)
+        .process_group(0)
+        .envs([
+            ("CODEX_SHELL", "1"),
+            ("DISABLE_AUTO_UPDATE", "true"),
+            ("ZSH_TMUX_AUTOSTARTED", "true"),
+            ("ZSH_TMUX_AUTOSTART", "false"),
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdout = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stdout.read_to_end(&mut bytes).ok()?;
+        Some(bytes)
+    });
+    let deadline = std::time::Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    if !status.success() {
+        return None;
+    }
+    let bytes = reader.join().ok()??;
+    extract_delimited_path(&bytes)
+}
+
+fn login_shell_path() -> Option<&'static std::ffi::OsStr> {
+    #[cfg(unix)]
+    {
+        static LOGIN_PATH: std::sync::OnceLock<Option<std::ffi::OsString>> =
+            std::sync::OnceLock::new();
+        LOGIN_PATH
+            .get_or_init(|| {
+                let home =
+                    std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
+                let user = std::env::var("SHELL")
+                    .ok()
+                    .filter(|shell| !shell.is_empty())
+                    .unwrap_or_else(|| "/bin/sh".to_owned());
+                let mut shells = vec![user.as_str()];
+                shells.extend(
+                    ["/bin/zsh", "/bin/bash"]
+                        .into_iter()
+                        .filter(|shell| *shell != user),
+                );
+                shells
+                    .into_iter()
+                    .find_map(|shell| probe_shell_path(shell, &home))
+            })
+            .as_deref()
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+fn merge_path_values(
+    existing: Option<&std::ffi::OsStr>,
+    login: Option<&std::ffi::OsStr>,
+) -> Option<std::ffi::OsString> {
+    let mut entries: Vec<PathBuf> = Vec::new();
+    for source in [existing, login].into_iter().flatten() {
+        for path in std::env::split_paths(source) {
+            if !path.as_os_str().is_empty() && !entries.contains(&path) {
+                entries.push(path);
+            }
+        }
+    }
+    (!entries.is_empty())
+        .then(|| std::env::join_paths(&entries).ok())
+        .flatten()
+}
+
+fn is_executable(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+fn resolve_in_path(name: &str, path: &std::ffi::OsStr) -> Option<PathBuf> {
+    std::env::split_paths(path)
+        .map(|dir| dir.join(name))
+        .find(|candidate| is_executable(candidate))
+}
+
+fn build_default_command(
+    codex_bin: Option<&std::ffi::OsStr>,
+    bundled_exists: bool,
+    existing_path: Option<&std::ffi::OsStr>,
+    login_path: Option<&std::ffi::OsStr>,
+) -> Command {
+    let merged_path = merge_path_values(existing_path, login_path);
+    let bin = codex_bin
+        .filter(|value| !value.is_empty())
         .map(PathBuf::from)
-        .or_else(|| Path::new(BUNDLED).exists().then(|| BUNDLED.into()))
-        .unwrap_or_else(|| "codex".into());
+        .or_else(|| bundled_exists.then(|| PathBuf::from(BUNDLED_CODEX)))
+        .or_else(|| {
+            merged_path
+                .as_deref()
+                .and_then(|path| resolve_in_path("codex", path))
+        })
+        .unwrap_or_else(|| PathBuf::from("codex"));
     let mut cmd = Command::new(bin);
     cmd.arg("app-server");
+    if let Some(path) = merged_path {
+        cmd.env("PATH", path);
+    }
     cmd
+}
+
+/// `$CODEX_BIN`, else the binary bundled in ChatGPT.app, else `codex` on `PATH`; runs `app-server`.
+pub fn default_command() -> Command {
+    build_default_command(
+        std::env::var_os("CODEX_BIN").as_deref(),
+        Path::new(BUNDLED_CODEX).exists(),
+        std::env::var_os("PATH").as_deref(),
+        login_shell_path(),
+    )
 }
 
 /// Installs the pinned Computer Use relay and hooks for the exact app-server executable.
@@ -667,5 +845,154 @@ mod event_tests {
         });
         server.join().unwrap();
         assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    fn command_path(cmd: &Command) -> Option<&OsStr> {
+        cmd.get_envs()
+            .find(|(key, _)| *key == OsStr::new("PATH"))
+            .and_then(|(_, value)| value)
+    }
+
+    #[test]
+    fn merge_path_preserves_existing_order_and_appends_unique_login_entries() {
+        let existing =
+            std::env::join_paths(["/custom/bin", "", "/usr/bin", "/custom/bin"]).unwrap();
+        let login =
+            std::env::join_paths(["/opt/homebrew/bin", "/usr/bin", "/usr/local/bin", ""]).unwrap();
+        let merged =
+            merge_path_values(Some(existing.as_os_str()), Some(login.as_os_str())).unwrap();
+        let entries: Vec<_> = std::env::split_paths(&merged).collect();
+        assert_eq!(
+            entries,
+            vec![
+                PathBuf::from("/custom/bin"),
+                PathBuf::from("/usr/bin"),
+                PathBuf::from("/opt/homebrew/bin"),
+                PathBuf::from("/usr/local/bin"),
+            ]
+        );
+        let login_only = std::env::join_paths(["/opt/homebrew/bin", "/usr/bin"]).unwrap();
+        let existing_only = std::env::join_paths(["/usr/bin", "/bin"]).unwrap();
+        assert_eq!(
+            merge_path_values(None, Some(login_only.as_os_str())),
+            Some(login_only)
+        );
+        assert_eq!(
+            merge_path_values(Some(existing_only.as_os_str()), None),
+            Some(existing_only)
+        );
+        assert_eq!(merge_path_values(None, None), None);
+    }
+
+    #[test]
+    fn extract_delimited_path_reads_between_markers_and_rejects_empty() {
+        let output = b"banner\0_SHELL_ENV_DELIMITER_\0/opt/homebrew/bin:/usr/bin\0_SHELL_ENV_DELIMITER_\0tail";
+        assert_eq!(
+            extract_delimited_path(output),
+            Some(std::ffi::OsString::from("/opt/homebrew/bin:/usr/bin"))
+        );
+        assert_eq!(
+            extract_delimited_path(b"\0_SHELL_ENV_DELIMITER_\0\0_SHELL_ENV_DELIMITER_\0"),
+            None
+        );
+        assert_eq!(extract_delimited_path(b"no delimiters here"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn default_command_preserves_codex_bin_and_merges_login_path() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("codex-bridge-path-{}", uuid::Uuid::new_v4()));
+        let login_bin = dir.join("login-bin");
+        let existing_bin = dir.join("existing-bin");
+        std::fs::create_dir_all(&login_bin).unwrap();
+        std::fs::create_dir_all(&existing_bin).unwrap();
+        let fake_codex = login_bin.join("codex");
+        std::fs::write(&fake_codex, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&fake_codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let explicit = build_default_command(
+            Some(OsStr::new("/explicit/codex")),
+            true,
+            Some(existing_bin.as_os_str()),
+            Some(login_bin.as_os_str()),
+        );
+        assert_eq!(explicit.get_program(), OsStr::new("/explicit/codex"));
+        assert_eq!(
+            explicit.get_args().collect::<Vec<_>>(),
+            vec![OsStr::new("app-server")]
+        );
+        assert_eq!(
+            std::env::split_paths(command_path(&explicit).unwrap()).collect::<Vec<_>>(),
+            vec![existing_bin.clone(), login_bin.clone()]
+        );
+
+        let bundled = build_default_command(
+            None,
+            true,
+            Some(existing_bin.as_os_str()),
+            Some(login_bin.as_os_str()),
+        );
+        assert_eq!(bundled.get_program(), OsStr::new(BUNDLED_CODEX));
+
+        let from_login = build_default_command(
+            Some(OsStr::new("")),
+            false,
+            Some(existing_bin.as_os_str()),
+            Some(login_bin.as_os_str()),
+        );
+        assert_eq!(from_login.get_program(), fake_codex.as_os_str());
+        assert_eq!(
+            std::env::split_paths(command_path(&from_login).unwrap()).collect::<Vec<_>>(),
+            vec![existing_bin, login_bin]
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn probe_shell_path_reads_login_path_and_returns_none_when_missing() {
+        use std::os::unix::fs::PermissionsExt;
+
+        assert!(probe_shell_path("/nonexistent/codex-shell", Path::new("/")).is_none());
+
+        let dir = std::env::temp_dir().join(format!("codex-bridge-shell-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fake_shell = dir.join("fake-shell.sh");
+        std::fs::write(
+            &fake_shell,
+            "#!/bin/sh\nPATH='/opt/homebrew/bin:/custom/login/bin'\nexport PATH\n/bin/sh -c \"$2\"\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&fake_shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(
+            probe_shell_path(fake_shell.to_str().unwrap(), &dir),
+            Some(std::ffi::OsString::from(
+                "/opt/homebrew/bin:/custom/login/bin"
+            ))
+        );
+
+        let hanging_shell = dir.join("hanging-shell.sh");
+        std::fs::write(&hanging_shell, "#!/bin/sh\nexec sleep 30\n").unwrap();
+        std::fs::set_permissions(&hanging_shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let started = std::time::Instant::now();
+        assert_eq!(
+            probe_shell_path_with_timeout(
+                hanging_shell.to_str().unwrap(),
+                &dir,
+                std::time::Duration::from_millis(200),
+            ),
+            None
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

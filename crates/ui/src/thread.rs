@@ -3411,10 +3411,12 @@ impl Render for ThreadView {
         let view = self.scroll.bounds().size.height;
         let offset = self.scroll.offset().y.min(px(0.)).max(-max);
         let following_bottom = offset <= -max + px(1.);
-        // A new chat's running first turn is laid out at the top: it only looks like it follows
-        // the bottom because it did not overflow yet, and the jump would hide the first message.
         let new_chat_top = offset == px(0.)
-            && matches!(&*self.turns, [turn] if turn.status == TurnStatus::InProgress);
+            && matches!(
+                &*self.turns,
+                [turn] if turn.status == TurnStatus::InProgress
+                    || self.live_turn.as_deref() == Some(turn.id.as_str())
+            );
         let laid_out = self.laid_out.borrow();
         markdown::set_line_width(laid_out.width);
         let separators = separators(&self.turns, self.clock.now());
@@ -5246,6 +5248,328 @@ mod tests {
                     px(0.),
                     "first message scrolled away"
                 );
+            })
+            .unwrap();
+    }
+
+    fn hook_event(
+        thread_id: &str,
+        turn_id: &str,
+        index: usize,
+        status: &str,
+        completed_at: Option<i64>,
+    ) -> Event {
+        Event::Notification {
+            method: if status == "running" {
+                "hook/started"
+            } else {
+                "hook/completed"
+            }
+            .into(),
+            params: serde_json::json!({
+                "threadId": thread_id,
+                "turnId": turn_id,
+                "run": {
+                    "id": format!("hook-{index}"),
+                    "eventName": "preToolUse",
+                    "source": "project",
+                    "status": status,
+                    "statusMessage": format!("Checking step {index}"),
+                    "entries": [{"kind": "warning", "text": format!("Hook row {index} output.")}],
+                    "completedAt": completed_at,
+                }
+            }),
+        }
+    }
+
+    fn turn_event(thread_id: &str, turn_id: &str, status: &str) -> Event {
+        Event::Notification {
+            method: if status == "inProgress" {
+                "turn/started"
+            } else {
+                "turn/completed"
+            }
+            .into(),
+            params: serde_json::json!({
+                "threadId": thread_id,
+                "turn": {"id": turn_id, "status": status, "items": []},
+            }),
+        }
+    }
+
+    fn item_event(method: &str, thread_id: &str, turn_id: &str, item: serde_json::Value) -> Event {
+        Event::Notification {
+            method: method.into(),
+            params: serde_json::json!({
+                "threadId": thread_id,
+                "turnId": turn_id,
+                "item": item,
+            }),
+        }
+    }
+
+    fn user_message_item(id: &str, text: &str) -> serde_json::Value {
+        serde_json::json!({
+            "type": "userMessage",
+            "id": id,
+            "content": [{"type": "text", "text": text}],
+        })
+    }
+
+    fn agent_message_item(id: &str) -> serde_json::Value {
+        serde_json::json!({
+            "type": "agentMessage",
+            "id": id,
+            "text": "A line of the reply.\n\nAnother paragraph.\n\nAnd one more.",
+        })
+    }
+
+    fn final_answer_item(id: &str) -> serde_json::Value {
+        let text = (0..80)
+            .map(|i| format!("Line {i} of the final reply."))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        serde_json::json!({
+            "type": "agentMessage",
+            "id": id,
+            "text": text,
+        })
+    }
+
+    fn assert_following_bottom(view: &ThreadView, message: &str) {
+        let max = view.scroll.max_offset().y;
+        let offset = view.scroll.offset().y;
+        assert!(max > px(0.), "{message}: content must overflow");
+        assert!(
+            (offset + max).abs() <= px(1.),
+            "{message}: offset {offset:?}, max {max:?}"
+        );
+    }
+
+    fn open_test_thread(
+        cx: &mut gpui::TestAppContext,
+        id: &str,
+        turns: serde_json::Value,
+    ) -> gpui::WindowHandle<ThreadView> {
+        let thread: Thread = serde_json::from_value(serde_json::json!({
+            "id": id,
+            "preview": "",
+            "modelProvider": "test",
+            "cwd": "/tmp",
+            "createdAt": 0,
+            "updatedAt": 0,
+            "status": {"type": "idle"},
+            "turns": turns,
+        }))
+        .unwrap();
+        let composer = cx.new(|_| gpui::EmptyView).into();
+        cx.add_window(|_, _| {
+            let clock = Clock {
+                utc_offset: 0,
+                pinned_now: Some(0),
+                elapsed_since: None,
+            };
+            ThreadView::new(thread, clock, composer)
+        })
+    }
+
+    fn draw_frames(
+        cx: &mut gpui::TestAppContext,
+        window: gpui::WindowHandle<ThreadView>,
+        count: usize,
+    ) {
+        for _ in 0..count {
+            cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+        }
+    }
+
+    fn push_turn_overflow_events(
+        view: &mut ThreadView,
+        thread_id: &str,
+        turn_id: &str,
+        cx: &mut Context<ThreadView>,
+    ) {
+        view.apply(
+            &item_event(
+                "item/started",
+                thread_id,
+                turn_id,
+                user_message_item(&format!("{turn_id}-u"), "hi"),
+            ),
+            cx,
+        );
+        for index in 0..8 {
+            view.apply(&hook_event(thread_id, turn_id, index, "running", None), cx);
+            view.apply(
+                &hook_event(thread_id, turn_id, index, "completed", Some(1)),
+                cx,
+            );
+        }
+        for index in 0..12 {
+            view.apply(
+                &item_event(
+                    "item/completed",
+                    thread_id,
+                    turn_id,
+                    agent_message_item(&format!("{turn_id}-m{index}")),
+                ),
+                cx,
+            );
+        }
+        view.apply(
+            &item_event(
+                "item/completed",
+                thread_id,
+                turn_id,
+                final_answer_item(&format!("{turn_id}-m12")),
+            ),
+            cx,
+        );
+    }
+
+    #[gpui::test]
+    fn new_chat_first_turn_stays_pinned_when_hooks_and_replies_overflow(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(|cx| cx.set_global(theme::Theme::dark()));
+        let window = open_test_thread(cx, "new-live", serde_json::json!([]));
+        draw_frames(cx, window, 1);
+        window
+            .update(cx, |view, _, cx| {
+                view.apply(&turn_event("new-live", "t1", "inProgress"), cx);
+                view.apply(
+                    &item_event(
+                        "item/started",
+                        "new-live",
+                        "t1",
+                        user_message_item("t1-u", "hi"),
+                    ),
+                    cx,
+                );
+            })
+            .unwrap();
+        draw_frames(cx, window, 2);
+        window
+            .update(cx, |view, _, cx| {
+                push_turn_overflow_events(view, "new-live", "t1", cx);
+            })
+            .unwrap();
+        draw_frames(cx, window, 2);
+        window
+            .read_with(cx, |view, _| {
+                assert!(view.scroll.max_offset().y > px(0.), "content must overflow");
+                assert_eq!(
+                    view.scroll.offset().y,
+                    px(0.),
+                    "first message scrolled away"
+                );
+            })
+            .unwrap();
+        window
+            .update(cx, |view, window, cx| {
+                view.apply(&turn_event("new-live", "t1", "completed"), cx);
+                let size = window.viewport_size();
+                window.resize(gpui::size(size.width, size.height - px(40.)));
+            })
+            .unwrap();
+        draw_frames(cx, window, 2);
+        window
+            .read_with(cx, |view, _| {
+                assert!(view.scroll.max_offset().y > px(0.), "content must overflow");
+                assert_eq!(
+                    view.scroll.offset().y,
+                    px(0.),
+                    "first message scrolled away after completion"
+                );
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn new_chat_live_first_turn_stays_pinned_if_completed_before_overflow(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        cx.update(|cx| cx.set_global(theme::Theme::dark()));
+        let window = open_test_thread(cx, "new-fast", serde_json::json!([]));
+        draw_frames(cx, window, 1);
+        window
+            .update(cx, |view, _, cx| {
+                view.apply(&turn_event("new-fast", "t1", "inProgress"), cx);
+                push_turn_overflow_events(view, "new-fast", "t1", cx);
+                view.apply(&turn_event("new-fast", "t1", "completed"), cx);
+            })
+            .unwrap();
+        draw_frames(cx, window, 3);
+        window
+            .read_with(cx, |view, _| {
+                assert!(view.scroll.max_offset().y > px(0.), "content must overflow");
+                assert_eq!(
+                    view.scroll.offset().y,
+                    px(0.),
+                    "first message scrolled away when live turn completed before overflow"
+                );
+            })
+            .unwrap();
+        window
+            .update(cx, |view, window, cx| {
+                let mut offset = view.scroll.offset();
+                offset.y = -view.scroll.max_offset().y;
+                view.scroll.set_offset(offset);
+                cx.notify();
+                let size = window.viewport_size();
+                window.resize(gpui::size(size.width, size.height - px(40.)));
+            })
+            .unwrap();
+        draw_frames(cx, window, 2);
+        window
+            .read_with(cx, |view, _| {
+                assert_following_bottom(view, "scrolled live turn should keep following bottom");
+            })
+            .unwrap();
+    }
+
+    #[gpui::test]
+    fn multi_turn_and_historical_threads_follow_bottom_on_overflow(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| cx.set_global(theme::Theme::dark()));
+        let window = open_test_thread(cx, "multi", serde_json::json!([]));
+        draw_frames(cx, window, 1);
+        window
+            .update(cx, |view, _, cx| {
+                view.apply(&turn_event("multi", "t1", "inProgress"), cx);
+                view.apply(
+                    &item_event(
+                        "item/completed",
+                        "multi",
+                        "t1",
+                        user_message_item("t1-u", "first"),
+                    ),
+                    cx,
+                );
+                view.apply(&turn_event("multi", "t1", "completed"), cx);
+                view.apply(&turn_event("multi", "t2", "inProgress"), cx);
+                push_turn_overflow_events(view, "multi", "t2", cx);
+            })
+            .unwrap();
+        draw_frames(cx, window, 3);
+        window
+            .read_with(cx, |view, _| {
+                assert_following_bottom(view, "multi-turn thread must follow bottom");
+            })
+            .unwrap();
+
+        let mut items = vec![user_message_item("hi", "hi")];
+        items.extend((0..12).map(|i| agent_message_item(&format!("m{i}"))));
+        items.push(final_answer_item("m12"));
+        let window = open_test_thread(
+            cx,
+            "historical",
+            serde_json::json!([{"id": "t1", "status": "completed", "items": items}]),
+        );
+        draw_frames(cx, window, 2);
+        window
+            .read_with(cx, |view, _| {
+                assert_following_bottom(view, "historical single-turn thread must open at bottom");
             })
             .unwrap();
     }
