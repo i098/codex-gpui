@@ -1,0 +1,50 @@
+name: home-sidebar-parity
+on:
+  push:
+    branches: ['tmp/check-home-sidebar-mac-parity']
+permissions:
+  contents: read
+concurrency:
+  group: home-sidebar-parity-${{ github.sha }}
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_PROFILE_DEV_STRIP: symbols
+  CARGO_PROFILE_TEST_STRIP: symbols
+  CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+  CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+  CARGO_INCREMENTAL: "0"
+jobs:
+  static:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
+        with:
+          rust-cache: true
+          rust-cache-key: macos
+      - shell: bash
+        run: |
+          set +e; set -uo pipefail
+          out="$RUNNER_TEMP/out"; mkdir -p "$out/flows"
+          (sw_vers; git rev-parse HEAD) | tee "$out/summary.txt"
+          cargo build --locked -p parity >"$out/build.log" 2>&1 || { tail -40 "$out/build.log"; exit 1; }
+          "$CARGO_TARGET_DIR/debug/parity" --refs refs --out "$out/alone" --screen home,sidebar --gate >"$out/alone.log" 2>&1
+          echo "== gate rc=$?" | tee -a "$out/summary.txt"; grep gate "$out/alone.log" | tee -a "$out/summary.txt"
+          "$CARGO_TARGET_DIR/debug/parity" --refs refs --out "$out/all-branch" --all >"$out/all-branch.log" 2>&1
+          echo "all-branch rc=$?" | tee -a "$out/summary.txt"
+          cargo test --locked -p app --test flows --no-run >"$out/build-flows.log" 2>&1 || { tail -40 "$out/build-flows.log"; exit 1; }
+          for f in parity_home parity_sidebar rail_ command_menu_search_click; do
+            cargo test --locked -p app --test flows -- "$f" >"$out/flow-$f.log" 2>&1; echo "flow $f rc=$?" | tee -a "$out/summary.txt"
+          done
+          git apply -R tools/tmp/branch.patch && cargo build --locked -p parity >"$out/build-main.log" 2>&1 && "$CARGO_TARGET_DIR/debug/parity" --refs refs --out "$out/all-main" --all >"$out/all-main.log" 2>&1
+          echo "all-main rc=$?" | tee -a "$out/summary.txt"
+          git checkout crates; git diff --quiet crates && echo "sources restored" | tee -a "$out/summary.txt"
+          grep -hE '^(PASS |FAIL |[a-z]+ (dark|light) |error)' "$out"/flow-*.log | tee -a "$out/summary.txt"
+          find "$out" -name '*.ref.png' -delete; find "$out" -name '*.diff.png' -delete
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: static, path: "${{ runner.temp }}/out", retention-days: 5 }

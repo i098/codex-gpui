@@ -1,0 +1,675 @@
+diff --git a/crates/shapes/src/skia.rs b/crates/shapes/src/skia.rs
+index 249c5cf8..7ffb177a 100644
+--- a/crates/shapes/src/skia.rs
++++ b/crates/shapes/src/skia.rs
+@@ -1229,8 +1229,17 @@ fn raster(
+         ([26, 128, 230], [252, 36, 128]),
+         ([200, 60, 100], [24, 200, 246]),
+     ];
++    let white = Probe {
++        fg: [255; 3],
++        a: alpha,
++        bg: [0, 16, 166],
++    };
++    let translucent_layer = fixed == Some(LAYER) && !wide && alpha < 255;
+     let modes: &[u8] = match fixed {
+-        Some(_) => &[],
++        Some(_) => {
++            probes.extend(translucent_layer.then_some(white));
++            &[]
++        }
+         None => {
+             probes.extend(pairs.map(|(f, bg)| Probe {
+                 fg: fg(f),
+@@ -1240,11 +1249,7 @@ fn raster(
+             if alpha == 255 {
+                 &[MASK, ARGB32, FAST_INTERP]
+             } else {
+-                probes.push(Probe {
+-                    fg: [255; 3],
+-                    a: alpha,
+-                    bg: [0; 3],
+-                });
++                probes.push(white);
+                 &[MASK, ARGB32, PIPELINE]
+             }
+         }
+@@ -1328,7 +1333,16 @@ fn raster(
+                     }
+                     continue;
+                 }
++                let translucent = || {
++                    let (p, v) = (&probes[n - 1], px[n - 1]);
++                    let fit = |c: &u8| blend(MASK, p.fg[0], p.a, p.bg[0], *c) == v[0];
++                    (0..=255).filter(fit).min_by_key(|c| c.abs_diff(m))
++                };
+                 let blits = match (fixed, last) {
++                    (Some(_), Some((prev, b))) if prev == buf => b,
++                    (Some(mode), _) if translucent_layer => {
++                        [translucent().unwrap_or(m), mode, 0, MASK]
++                    }
+                     (Some(mode), _) => [m, mode, 0, MASK],
+                     (None, Some((prev, b))) if prev == buf => b,
+                     (None, _) => INVERSE_BLITS.with_borrow_mut(|cache| {
+@@ -1341,15 +1355,8 @@ fn raster(
+                             // opaque probe's: one `blitAntiH` (as under an AA clip, which forces
+                             // AAA's run blitter) of the coverage the translucent white probe shows,
+                             // the nearest to the opaque one.
+-                            let v = px[px.len() - 1][0];
+-                            let fit = |c: &u8| blend(MASK, 255, alpha, 0, *c) == v;
+-                            let rle = (0..=255).filter(fit).min_by_key(|c| c.abs_diff(m));
+-                            [
+-                                if alpha == 255 { m } else { rle.unwrap_or(m) },
+-                                MASK,
+-                                0,
+-                                MASK,
+-                            ]
++                            let rle = (alpha < 255).then(translucent).flatten();
++                            [rle.unwrap_or(m), MASK, 0, MASK]
+                         });
+                         if cache.len() >= CACHE_MAX {
+                             cache.clear();
+@@ -4288,6 +4295,109 @@ mod tests {
+         assert_eq!(tiles, vec![([768, 0], (512, 320)), ([1278, 0], (512, 320))]);
+     }
+ 
++    fn capture(scene: impl Fn() -> gpui::Div + 'static) -> anyhow::Result<image::RgbaImage> {
++        use gpui::{AppContext, IntoElement, Render};
++
++        std::panic::set_hook(Box::new(|info| {
++            eprintln!("{info}");
++            std::process::exit(101);
++        }));
++        struct Scene<F>(F);
++        impl<F: Fn() -> gpui::Div + 'static> Render for Scene<F> {
++            fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
++                (self.0)()
++            }
++        }
++        let mut cx = gpui::HeadlessAppContext::with_platform(
++            textsys::text_system(),
++            Arc::new(()),
++            gpui_platform::current_headless_renderer,
++        );
++        let window = cx.open_window(size(px(1280.), px(832.)), |_, cx| cx.new(|_| Scene(scene)))?;
++        cx.run_until_parked();
++        cx.capture_screenshot(window.into())
++    }
++
++    #[test]
++    fn composited_translucent_fill_matches_original_corner() -> anyhow::Result<()> {
++        use gpui::{ParentElement, Styled};
++
++        let image = capture(|| {
++            let fill = Decoration {
++                radius: gpui::Corners::all(px(8.)),
++                fill: Some(gpui::rgba(0x1a1c1f0e).into()),
++                ..Default::default()
++            };
++            gpui::div().size_full().bg(gpui::rgb(0xfafafa)).child(
++                gpui::canvas(
++                    |_, _, _| {},
++                    move |bounds, (), window, cx| {
++                        shapes::paint(&fill, Some(point(px(6.), px(49.))), bounds, window, cx)
++                    },
++                )
++                .absolute()
++                .left(px(8.))
++                .top(px(51.))
++                .size(px(36.)),
++            )
++        })?;
++        for (x, y, expected) in [
++            (81, 169, 237),
++            (82, 169, 238),
++            (83, 169, 248),
++            (83, 168, 238),
++            (84, 168, 249),
++        ] {
++            assert_eq!(image.get_pixel(x, y).0[0], expected, "corner ({x}, {y})");
++        }
++        Ok(())
++    }
++
++    #[test]
++    fn dialog_tab_matches_original_corner() -> anyhow::Result<()> {
++        use gpui::{ParentElement, Styled};
++
++        let fill = |radius, color| {
++            shapes::decoration(Decoration {
++                radius: gpui::Corners::all(px(radius)),
++                fill: Some(gpui::rgba(color).into()),
++                ..Default::default()
++            })
++        };
++        let image = capture(move || {
++            gpui::div().size_full().bg(gpui::rgb(0x1a1a1a)).child(
++                gpui::div()
++                    .absolute()
++                    .left(px(256.))
++                    .top(px(146.))
++                    .w(px(768.))
++                    .h(px(504.))
++                    .layer()
++                    .child(fill(16., 0x181818a6))
++                    .child(
++                        gpui::div()
++                            .absolute()
++                            .left(px(5.))
++                            .top(px(467.))
++                            .w(px(40.73))
++                            .h(px(32.))
++                            .child(fill(11., 0xffffff14)),
++                    ),
++            )
++        })?;
++        for (x, y, expected) in [
++            (529, 1190, 25),
++            (530, 1230, 30),
++            (529, 1231, 33),
++            (528, 1232, 35),
++            (527, 1233, 32),
++            (540, 1236, 42),
++        ] {
++            assert_eq!(image.get_pixel(x, y).0[0], expected, "tab ({x}, {y})");
++        }
++        Ok(())
++    }
++
+     #[test]
+     fn sparse_recording_preserves_original_squircle_edges() -> anyhow::Result<()> {
+         use gpui::{AppContext, IntoElement, ParentElement, Render, Styled};
+diff --git a/crates/textsys/gpui/src/text_system/line.rs b/crates/textsys/gpui/src/text_system/line.rs
+index c8d9982d..b5ea04a7 100644
+--- a/crates/textsys/gpui/src/text_system/line.rs
++++ b/crates/textsys/gpui/src/text_system/line.rs
+@@ -38,6 +38,14 @@ pub struct DecorationRun {
+     pub strikethrough: Option<StrikethroughStyle>,
+ }
+ 
++impl DecorationRun {
++    fn shares_inline_item_with(&self, next: &Self) -> bool {
++        self.color == next.color
++            && self.underline == next.underline
++            && self.strikethrough == next.strikethrough
++    }
++}
++
+ /// A line of text that has been shaped and decorated.
+ #[derive(Clone, Default, Debug, Deref, DerefMut)]
+ pub struct ShapedLine {
+@@ -584,6 +592,13 @@ fn paint_line(
+         // blob's origin to every glyph offset: summing deltas instead drifts by f32 rounding
+         // at large x and flips glyphs that sit on a 1/4 device px subpixel tie.
+         let (mut row_x, mut row_start) = (glyph_origin.x, px(0.));
++        let unit = window.scale_factor() * 64.;
++        let first_position = layout
++            .runs
++            .iter()
++            .find_map(|run| run.glyphs.first())
++            .map_or(px(0.), |glyph| glyph.position.x);
++        let mut previous_run: Option<&DecorationRun> = None;
+         let mut max_glyph_size = size(px(0.), px(0.));
+         let mut first_glyph_x = origin.x;
+         for (run_ix, run) in layout.runs.iter().enumerate() {
+@@ -667,6 +682,16 @@ fn paint_line(
+ 
+                     if let Some(style_run) = style_run {
+                         let style_run_start = run_end;
++                        let run_start = glyph.position.x - first_position;
++                        let starts_inline_item = previous_run
++                            .replace(style_run)
++                            .is_none_or(|previous| !previous.shares_inline_item_with(style_run));
++                        if starts_inline_item && run_start > row_start {
++                            let advance = f32::from(run_start - row_start) * unit;
++                            row_x += px(advance.ceil() / unit);
++                            row_start = run_start;
++                            glyph_origin.x = row_x + first_position;
++                        }
+                         if let Some((_, underline_style, underline_range)) = &mut current_underline
+                         {
+                             if style_run.underline.as_ref() != Some(underline_style) {
+@@ -1060,7 +1085,7 @@ mod tests {
+         AppContext as _, Context, FontId, GlyphId, IntoElement, Render, ShapedGlyph, ShapedRun,
+         Styled, TestAppContext, TextRun, Underline, canvas, font, hsla,
+     };
+-    use std::rc::Rc;
++    use std::{cell::RefCell, rc::Rc};
+ 
+     #[test]
+     fn half_leading_floors_exact_device_pixels_at_fractional_scale() {
+@@ -1412,6 +1437,112 @@ mod tests {
+         });
+     }
+ 
++    fn underlined_run_starts(
++        text: &'static str,
++        advance: f32,
++        runs: &'static [DecorationRun],
++        cx: &mut TestAppContext,
++    ) -> Vec<f32> {
++        const MAC_TIE_BIAS: f32 = 1. / 4096.;
++        let starts = Rc::new(RefCell::new(Vec::new()));
++        let painted = starts.clone();
++        let window = cx.add_window(|_, _| {
++            UnderlineHandlerTestView(Rc::new(move |window: &mut Window, cx: &mut App| {
++                let mut line = underline_test_line(text, runs, false, window);
++                let layout = Arc::get_mut(&mut line.layout).unwrap();
++                for glyph in layout.runs.iter_mut().flat_map(|run| &mut run.glyphs) {
++                    glyph.position.x = px(glyph.index as f32 * advance + MAC_TIE_BIAS);
++                }
++                painted.borrow_mut().clear();
++                line.paint_with_underline_handler(
++                    point(px(527.), px(236.)),
++                    px(21.),
++                    TextAlign::Left,
++                    None,
++                    window,
++                    cx,
++                    |_, origin, _, _, _| {
++                        let start = f32::from(origin.x) - 527. - MAC_TIE_BIAS;
++                        painted.borrow_mut().push(start);
++                    },
++                )
++                .unwrap();
++            }))
++        });
++        cx.simulate_window_scale_factor_change(window.into(), 2.);
++        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
++            .unwrap();
++        starts.take()
++    }
++
++    const PLAIN_RUN: DecorationRun = DecorationRun {
++        len: 0,
++        color: black(),
++        background_color: None,
++        underline: None,
++        strikethrough: None,
++    };
++
++    const fn underline(wavy: bool) -> Option<UnderlineStyle> {
++        Some(UnderlineStyle {
++            thickness: px(1.),
++            color: None,
++            wavy,
++        })
++    }
++
++    #[gpui::test]
++    fn search_title_runs_start_on_the_reference_layout_units(cx: &mut TestAppContext) {
++        const MATH_ADVANCE: f32 = 4814. * 14. / 2048.;
++        const REFERENCE_MATH_WIDTH: f32 = 4213. / 128.;
++        const RUNS: &[DecorationRun] = &[
++            DecorationRun {
++                len: 4,
++                underline: underline(true),
++                ..PLAIN_RUN
++            },
++            DecorationRun {
++                len: 3,
++                underline: underline(false),
++                ..PLAIN_RUN
++            },
++        ];
++        assert_eq!(
++            underlined_run_starts("math.py", MATH_ADVANCE / 4., RUNS, cx),
++            [0., REFERENCE_MATH_WIDTH]
++        );
++    }
++
++    #[gpui::test]
++    fn find_highlights_keep_the_reference_text_positions(cx: &mut TestAppContext) {
++        const MENLO_ADVANCE: f32 = 1233. * 12. / 2048.;
++        const RUNS: &[DecorationRun] = &[
++            DecorationRun {
++                len: 3,
++                background_color: Some(crate::white()),
++                ..PLAIN_RUN
++            },
++            DecorationRun {
++                len: 21,
++                ..PLAIN_RUN
++            },
++            DecorationRun {
++                len: 12,
++                underline: underline(false),
++                ..PLAIN_RUN
++            },
++        ];
++        assert_eq!(
++            underlined_run_starts(
++                "the third line mentions the word the",
++                MENLO_ADVANCE,
++                RUNS,
++                cx
++            ),
++            [24. * MENLO_ADVANCE]
++        );
++    }
++
+     #[gpui::test]
+     fn test_underline_handler_matches_wrapped_paint(cx: &mut TestAppContext) {
+         test_underline_handler_at_scales(cx, |window, cx| {
+diff --git a/crates/ui/src/composer/footer.rs b/crates/ui/src/composer/footer.rs
+index 2cfe7e06..7d1865d6 100644
+--- a/crates/ui/src/composer/footer.rs
++++ b/crates/ui/src/composer/footer.rs
+@@ -492,8 +492,7 @@ impl Composer {
+         let model_label = model.map_or("Loading model…".into(), |m| m.label.clone());
+         // The original keeps the open trigger at least as wide as it was at open and as its
+         // `Select effort` placeholder (`minimumContentWidth`), so picking an effort or a model
+-        // does not move the trigger or the menu centered on it. Widths are the labels' text in
+-        // LayoutUnits (ceiled, as layout measures text): painted bounds snap to device px.
++        // does not move the trigger or the menu centered on it.
+         let closed_width = window.use_keyed_state("model-trigger-width", cx, |_, _| px(0.));
+         let placeholder = "Select effort";
+         let unit = window.scale_factor() * 64.;
+@@ -508,21 +507,21 @@ impl Composer {
+                 color: t.text,
+                 ..Default::default()
+             };
+-            let width = window
++            window
+                 .text_system()
+                 .layout_line(s, px(13.), &[run], None)
+-                .width;
+-            px((f32::from(width) * unit).ceil() / unit)
++                .width
+         };
++        let ceil = |width: Pixels| px((f32::from(width) * unit).ceil() / unit);
++        let effort = effort_label(self.displayed_effort());
++        let effort_width =
++            px((f32::from(measure(effort, Default::default())) * unit).floor() / unit);
+         if let Some(model) = model.filter(|_| !open) {
+-            let effort = effort_label(self.displayed_effort());
+-            let width = measure(&model.label, tabular_features())
+-                + px(4.)
+-                + measure(effort, Default::default());
++            let width = ceil(measure(&model.label, tabular_features())) + px(4.) + effort_width;
+             closed_width.update(cx, |w, _| *w = width);
+         }
+-        let min_width =
+-            open.then(|| (*closed_width.read(cx)).max(measure(placeholder, Default::default())));
++        let min_width = open
++            .then(|| (*closed_width.read(cx)).max(ceil(measure(placeholder, Default::default()))));
+         let labels = div()
+             .relative()
+             .flex()
+@@ -539,10 +538,14 @@ impl Composer {
+                             .when(self.docked, |d| d.top_layer()),
+                     )
+                     .when_some(model, |d, _| {
+-                        d.child(label(
+-                            effort_label(self.displayed_effort()).to_string(),
+-                            t.text_tertiary,
+-                        ))
++                        d.child(
++                            div()
++                                .flex_none()
++                                .w(effort_width)
++                                .flex()
++                                .justify_end()
++                                .child(label(effort.to_string(), t.text_tertiary).flex_none()),
++                        )
+                     })
+                 }
+             });
+diff --git a/crates/ui/src/screens/home.rs b/crates/ui/src/screens/home.rs
+index c9d6eba5..1d2b2c4a 100644
+--- a/crates/ui/src/screens/home.rs
++++ b/crates/ui/src/screens/home.rs
+@@ -1459,15 +1459,33 @@ fn utility_bar(
+             .px(px(6.))
+             .pb(px(4.))
+             .relative()
+-            .child(shapes::decoration(shapes::Decoration {
+-                radius: Corners {
+-                    top_left: px(16.),
+-                    top_right: px(16.),
+-                    ..Default::default()
+-                },
+-                fill: Some(t.composer_action_bar),
+-                ..Default::default()
+-            }))
++            .child(crate::rounded_clip(
++                px(16.),
++                shapes::Corner::Round,
++                div()
++                    .absolute()
++                    .top_0()
++                    .left_0()
++                    .right_0()
++                    .bottom(px(-16.))
++                    .child(
++                        div()
++                            .absolute()
++                            .top_0()
++                            .left_0()
++                            .right_0()
++                            .bottom(px(16.))
++                            .child(shapes::decoration(shapes::Decoration {
++                                radius: Corners {
++                                    top_left: px(16.),
++                                    top_right: px(16.),
++                                    ..Default::default()
++                                },
++                                fill: Some(t.composer_action_bar),
++                                ..Default::default()
++                            })),
++                    ),
++            ))
+             // The mask covers the viewport, not the translated scroll contents.
+             .child(
+                 div().py(px(4.)).child(
+@@ -1659,7 +1677,7 @@ fn project_chip(
+     let open = project_menu.is_some();
+     let chip = chip(
+         "choose-project",
+-        "folder",
++        "sidebar-organize-project",
+         project.unwrap_or_else(|| "Choose project".into()),
+         fg,
+         compact,
+diff --git a/crates/ui/src/screens/sidebar.rs b/crates/ui/src/screens/sidebar.rs
+index 5a942956..f8eb0435 100644
+--- a/crates/ui/src/screens/sidebar.rs
++++ b/crates/ui/src/screens/sidebar.rs
+@@ -4774,8 +4774,6 @@ impl Render for CommandMenu {
+                                 430.,
+                                 t.text_tertiary,
+                             ))
+-                            // The list's own transparent tile, blended into the dialog's layer.
+-                            .saved_layer()
+                             .when(searching, |d| {
+                                 d.child(icon("sidebar-cmd-spinner", 12., t.text_tertiary))
+                             }),
+@@ -4896,6 +4894,7 @@ impl Render for CommandMenu {
+                     .min_h_0()
+                     .when(has_input, |list| list.mt(px(-4.)))
+                     .overflow_y_scroll()
++                    .layer()
+                     .flex()
+                     .flex_col()
+                     .children(groups)
+@@ -5043,35 +5042,10 @@ fn rule(t: &Theme) -> Div {
+         }))
+ }
+ 
+-/// `color` inside nested CSS `opacity` layers the way Skia scales an 8-bit premultiplied
+-/// pixel per layer: `(v * (round(opacity * 255) + 1)) >> 8`, for the alpha and each channel.
+-/// A channel that stays at the alpha keeps its color (white's float-pipeline hair).
+-fn layered(color: Hsla, opacities: &[f32]) -> Hsla {
+-    let rgba = gpui::Rgba::from(color);
+-    let byte = |v: f32| (v * 255.).round() as u32;
+-    let scale = |v: u32| opacities.iter().fold(v, |v, o| (v * (byte(*o) + 1)) >> 8);
+-    let a0 = byte(rgba.a);
+-    let a = scale(a0);
+-    let channel = |c: f32| {
+-        let v = scale((c * a0 as f32).round() as u32);
+-        if v == a || a == 0 {
+-            c
+-        } else {
+-            v as f32 / a as f32
+-        }
+-    };
+-    gpui::Rgba {
+-        r: channel(rgba.r),
+-        g: channel(rgba.g),
+-        b: channel(rgba.b),
+-        a: a as f32 / 255.,
+-    }
+-    .into()
+-}
++const ANTIALIASED_CLIP_RADIUS: Pixels = px(1.);
+ 
+-/// A command menu row. CSS dims unselected rows with `opacity: .75` and the `kbd` with `.8`:
+-/// the glyphs blend through those layers (element `opacity`); fills take [`layered`] alphas
+-/// and icons the alpha in their color (Chromium folds a lone draw's opacity). Query matches
++/// A command menu row. CSS dims unselected rows with `opacity: .75` and the `kbd` with `.8`.
++/// Icons take the alpha in their color (Chromium folds a lone draw's opacity). Query matches
+ /// show in the text color, the rest of a filtered title in the description color. A chat
+ /// matching by content shows its snippet under the title, a command whose title does not
+ /// match its matching description. `(id, chat, show_keys)`: the row's element id, its `⌃n`
+@@ -5191,23 +5165,25 @@ fn menu_row(
+             |d, keys| {
+                 // `kbd` sits on the 21 px line's baseline, 3 px below its top.
+                 d.child(
+-                    div().flex_none().h(px(21.)).pt(px(3.)).child(
++                    div().flex_none().opacity(row_opacity).child(
+                         div()
+-                            .relative()
+-                            .h(px(16.))
+-                            .px(px(6.))
+-                            .flex()
+-                            .items_center()
+-                            .child(shapes::decoration(shapes::Decoration {
+-                                radius: Corners::all(px(8.)),
+-                                fill: Some(layered(t.text_alpha_10, &[0.8, row_opacity])),
+-                                ..Default::default()
+-                            }))
++                            .h(px(21.))
++                            .pt(px(3.))
++                            .opacity(0.8)
++                            .saved_layer()
+                             .child(
+                                 div()
+                                     .relative()
+-                                    .opacity(row_opacity)
+-                                    .child(text(keys, 12., 12., 430., fg).opacity(0.8)),
++                                    .h(px(16.))
++                                    .px(px(6.))
++                                    .flex()
++                                    .items_center()
++                                    .child(shapes::decoration(shapes::Decoration {
++                                        radius: Corners::all(px(8.)),
++                                        fill: Some(t.text_alpha_10),
++                                        ..Default::default()
++                                    }))
++                                    .child(div().relative().child(text(keys, 12., 12., 430., fg))),
+                             ),
+                     ),
+                 )
+@@ -5227,15 +5203,12 @@ fn menu_row(
+         .flex()
+         .items_center()
+         .gap(px(8.))
+-        // The selected row's highlight and content share the list's transparent tile (a saved
+-        // layer here), which Chromium blends into the dialog's layer: `primary-ghost-hover`.
+         .when(selected, |d| {
+-            d.saved_layer()
+-                .child(shapes::decoration(shapes::Decoration {
+-                    radius: Corners::all(px(10.)),
+-                    fill: Some(t.ghost_hover),
+-                    ..Default::default()
+-                }))
++            d.child(shapes::decoration(shapes::Decoration {
++                radius: Corners::all(px(10.)),
++                fill: Some(t.ghost_hover),
++                ..Default::default()
++            }))
+         })
+         // The original draws no slot for icon-less commands.
+         .when(
+@@ -5260,9 +5233,18 @@ fn menu_row(
+                             // `navigateForward` is the back arrow with `-scale-x-100`.
+                             // Chromium rasterizes it in the `overflow: auto` list's own layer,
+                             // a transparent tile except under the selected row's highlight.
+-                            icon(name, 16., fg.opacity(row_opacity))
+-                                .composited((!selected).then_some(list))
+-                                .when(item.label == "Forward", |i| i.flip_x())
++                            let glyph = icon(name, 16., fg.opacity(row_opacity))
++                                .when(item.label == "Forward", |i| i.flip_x());
++                            if selected {
++                                crate::rounded_clip(
++                                    ANTIALIASED_CLIP_RADIUS,
++                                    shapes::Corner::Round,
++                                    glyph.runtime(),
++                                )
++                                .into_any_element()
++                            } else {
++                                glyph.composited(Some(list)).into_any_element()
++                            }
+                         }))
+                     }
+                 }))
+@@ -5272,8 +5254,6 @@ fn menu_row(
+             div()
+                 .flex_1()
+                 .min_w_0()
+-                // Chromium rasterizes it in the list's transparent tile, as the icons above.
+-                .when(!selected, |d| d.saved_layer())
+                 .flex()
+                 .flex_col()
+                 .child(line)
+@@ -5405,19 +5385,37 @@ mod tests {
+         assert_eq!(titles, ["😀🚀 status", "Release 🚀"]);
+     }
+ 
+-    #[test]
+-    fn layered_matches_skia() {
+-        let t = Theme::dark();
+-        let alpha = |c: Hsla| (c.a * 255.).round() as u8;
+-        // `kbd`'s 10% white (26) in `opacity: .8` (20), in the unselected row's `.75` (15).
+-        assert_eq!(alpha(layered(t.text_alpha_10, &[0.8])), 20);
+-        assert_eq!(alpha(layered(t.text_alpha_10, &[0.8, 0.75])), 15);
+-        // Light's `#1a1c1f` at 26 premultiplies to 3, then 2, then 1 in the row: grey 17.
+-        let light = gpui::Rgba::from(layered(Theme::light().text_alpha_10, &[0.8, 0.75]));
+-        assert_eq!(
+-            ((light.r * 255.).round(), (light.a * 255.).round()),
+-            (17., 15.)
+-        );
++    #[cfg(not(target_os = "macos"))]
++    #[gpui::test]
++    fn shortcut_badges_fade_with_their_row(cx: &mut gpui::TestAppContext) {
++        let window = cx.open_window(size(px(1280.), px(832.)), |window, cx| {
++            cx.set_global(Theme::dark());
++            Overlaid {
++                base: crate::screens::home::build(window, cx),
++                top: cx.new(|cx| CommandMenu::new("", cx)).into(),
++            }
++        });
++        let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
++        visual.run_until_parked();
++        visual.update(|window, _| {
++            let scale = window.scale_factor();
++            let mut badges: Vec<u8> = window
++                .painted_quads()
++                .iter()
++                .filter(|q| {
++                    q.bounds.size.height == px(16.).scale(scale)
++                        && q.corner_radii == Corners::all(px(8.).scale(scale))
++                })
++                .filter_map(|q| Some((q.background.as_solid()?.a * 255.).round() as u8))
++                .collect();
++            badges.sort_unstable();
++            let (selected, rest) = badges.split_last().expect("shortcut badges");
++            assert_eq!(*selected, 20, "{badges:?}");
++            assert!(
++                !rest.is_empty() && rest.iter().all(|&a| a == 15),
++                "{badges:?}"
++            );
++        });
+     }
+ 
+     #[test]
