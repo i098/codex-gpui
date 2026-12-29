@@ -2073,6 +2073,8 @@ impl Render for SettingsPane {
                     .id("settings-page")
                     .flex_1()
                     .overflow_y_scroll()
+                    .pl(px(0.5))
+                    .pr(px(11.))
                     .layer()
                     .child(probe(&self.layer))
                     .child(
@@ -2083,19 +2085,22 @@ impl Render for SettingsPane {
                             .flex_col()
                             .items_center()
                             .child(
-                                column(div()).px(px(20.)).child(
-                                    div()
-                                        .min_h(px(60.))
-                                        .py(px(12.))
-                                        .flex()
-                                        .flex_col()
-                                        .justify_center()
-                                        .gap(px(4.))
-                                        .child(text(section, 28., 33.6, 500., t.text))
-                                        .when_some(overview(section), |d, s| {
-                                            d.child(text(s, 14., 24., 430., t.text_secondary))
-                                        }),
-                                ),
+                                column(div())
+                                    .debug_selector(|| "settings-general-header".into())
+                                    .px(px(20.))
+                                    .child(
+                                        div()
+                                            .min_h(px(60.))
+                                            .py(px(12.))
+                                            .flex()
+                                            .flex_col()
+                                            .justify_center()
+                                            .gap(px(4.))
+                                            .child(text(section, 28., 33.6, 500., t.text))
+                                            .when_some(overview(section), |d, s| {
+                                                d.child(text(s, 14., 24., 430., t.text_secondary))
+                                            }),
+                                    ),
                             ),
                     )
                     .child(
@@ -2685,6 +2690,11 @@ mod tests {
         let ref_account = rect_of(&|n| n["tag"] == "button" && n["label"] == "Account");
         let ref_profile =
             rect_of(&|n| n["tag"] == "button" && n["label"] == "Profile for Demo User");
+        let ref_header = rect_of(&|n| {
+            n["cls"]
+                .as_str()
+                .is_some_and(|c| c.contains("content-ymUHGU"))
+        });
 
         let mut app = gpui::HeadlessAppContext::with_platform(
             textsys::text_system(),
@@ -2733,6 +2743,12 @@ mod tests {
                 "{label} bounds"
             );
         }
+        let header = app
+            .debug_bounds(window.into(), "settings-general-header")
+            .unwrap()
+            .expect("settings-general-header bounds");
+        assert_eq!(f32::from(header.origin.x), ref_header[0], "header x");
+        assert_eq!(f32::from(header.size.width), ref_header[2], "header w");
         for t in [theme::Theme::dark(), theme::Theme::light()] {
             let deco = super::SettingsNav::search_decoration(&t);
             assert!(deco.fill.is_none());

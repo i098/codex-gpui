@@ -172,7 +172,12 @@ fn workspace_navigation_reads_files_without_changing_them() -> Result<()> {
     let expected = std::fs::read(&math)?;
     let script = common::script(None, |_| {})?
         .into_iter()
-        .map(|line| serde_json::from_str(&line.to_string().replace(common::CWD, &root)))
+        .map(|line| {
+            let line = line
+                .to_string()
+                .replace(&format!("/private{}", common::CWD), &root);
+            serde_json::from_str(&line.replace(common::CWD, &root))
+        })
         .collect::<serde_json::Result<Vec<_>>>()?;
     let mut fx = Fx::scripted(script)?;
     fx.action(Box::new(app::GoToRecentChat(1)))?;
@@ -197,6 +202,7 @@ fn workspace_navigation_reads_files_without_changing_them() -> Result<()> {
             .visible_file_paths()
             .any(|path| path == "src/math.py")
     }));
+    fx.advance(std::time::Duration::ZERO)?;
     fx.cx.update_window(fx.window, |_, window, cx| {
         file.update(cx, |file, cx| file.focus_file_tree(window, cx));
     })?;

@@ -848,27 +848,25 @@ impl Fx {
         Ok((r[0] + r[2] / 2., r[1] + r[3] / 2.))
     }
 
-    /// Diffs the window against `refs/<screen>/<theme>@<W>x<H>.png`. Dark compares in the
-    /// original's neutrals ([`parity::reference_dark`]), then restores the shipped theme.
-    pub fn parity(&mut self, screen: &str) -> Result<String> {
-        let path = format!(
-            "{ROOT}/refs/{screen}/{}@{}x{}.spec.json",
-            self.theme, self.size.0, self.size.1
-        );
-        let spec: Value = serde_json::from_slice(&fs::read(&path).context(path.clone())?)?;
+    pub fn sync_unread_destinations(&mut self, spec_path: &Path) -> Result<()> {
+        let spec: Value = serde_json::from_slice(
+            &fs::read(spec_path).with_context(|| spec_path.display().to_string())?,
+        )?;
         let dot = spec["nodes"]
             .as_array()
             .into_iter()
             .flatten()
             .any(|n| n["cls"] == "absolute -end-0.5 -top-0.5");
-        // Set it on Root after the recorded catalog's load: the load and a page route's render
-        // otherwise put the app's own state back over a value set on the shell.
         self.wait("navigation destinations", |fx| {
             !fx.read(|root, _| root.destinations_loading())
         })?;
         self.root.update(&mut self.cx, |root, cx| {
             root.set_unread_destinations(dot.then(|| ["unseen".into()].into()), cx)
         });
+        Ok(())
+    }
+
+    pub fn reference_theme_shot(&mut self) -> Result<RgbaImage> {
         let dark = self.theme != "light";
         if dark {
             self.cx.update(|cx| cx.set_global(parity::reference_dark()));
@@ -877,7 +875,19 @@ impl Fx {
         if dark {
             self.cx.update(|cx| cx.set_global(theme::Theme::dark()));
         }
-        parity_image(screen, self.theme, &port?)
+        port
+    }
+
+    /// Diffs the window against `refs/<screen>/<theme>@<W>x<H>.png`. Dark compares in the
+    /// original's neutrals ([`parity::reference_dark`]), then restores the shipped theme.
+    pub fn parity(&mut self, screen: &str) -> Result<String> {
+        let path = format!(
+            "{ROOT}/refs/{screen}/{}@{}x{}.spec.json",
+            self.theme, self.size.0, self.size.1
+        );
+        self.sync_unread_destinations(Path::new(&path))?;
+        let port = self.reference_theme_shot()?;
+        parity_image(screen, self.theme, &port)
     }
 }
 

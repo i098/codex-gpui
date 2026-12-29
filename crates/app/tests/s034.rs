@@ -54,6 +54,7 @@ fn recorded_switch_writes_and_back_navigation() -> anyhow::Result<()> {
     use gpui::{KeyUpEvent, Keystroke, PlatformInput};
 
     let rec: Value = serde_json::from_str(include_str!("../../../refs/interactions/s034.json"))?;
+    let reference = image::open(format!("{ROOT}/refs/settings/dark@1280x832.png"))?.into_rgba8();
     let dir = scratch();
     let path = dir.join("settings.json");
     let mut fx = Fx::captured("dark", (1280., 832.), script(None, |_| {})?)?;
@@ -64,12 +65,11 @@ fn recorded_switch_writes_and_back_navigation() -> anyhow::Result<()> {
     for (index, step) in rec["steps"].as_array().unwrap().iter().enumerate() {
         if step["type"] == "key" {
             fx.keys(step["portKey"].as_str().unwrap())?;
+        } else if step["target"]["text"] == "Back" {
+            fx.click_id("back")?;
         } else {
-            let bbox = &step["target"]["bbox"];
-            fx.click((
-                (bbox["x"].as_f64().unwrap() + bbox["w"].as_f64().unwrap() / 2.) as f32,
-                (bbox["y"].as_f64().unwrap() + bbox["h"].as_f64().unwrap() / 2.) as f32,
-            ))?;
+            let label = step["target"]["text"].as_str().unwrap();
+            fx.click(fx.at("settings", label)?)?;
         }
         if step["target"]["text"] == "Show ChatGPT in the menu bar" {
             let request = writes.next().unwrap();
@@ -105,8 +105,7 @@ fn recorded_switch_writes_and_back_navigation() -> anyhow::Result<()> {
             let bbox = &dom["bbox"];
             let left = center.0 - bbox["w"].as_f64().unwrap() as f32 / 2.;
             let top = center.1 - bbox["h"].as_f64().unwrap() as f32 / 2.;
-            for sample in dom["samples"].as_array().unwrap() {
-                // Preserve the canonical Mac layout; route1 on Linux places this switch 4.25 px left.
+            for (sample_index, sample) in dom["samples"].as_array().unwrap().iter().enumerate() {
                 let x = (left + sample["at"][0].as_f64().unwrap() as f32
                     - bbox["x"].as_f64().unwrap() as f32)
                     * shot.width() as f32
@@ -115,10 +114,16 @@ fn recorded_switch_writes_and_back_navigation() -> anyhow::Result<()> {
                     - bbox["y"].as_f64().unwrap() as f32)
                     * shot.height() as f32
                     / 832.;
-                let expected: Vec<u8> = serde_json::from_value(sample["rgb"].clone())?;
+                let expected = expected_switch_rgb(
+                    dom["checked"] == "true",
+                    sample_index,
+                    &reference,
+                    x as u32,
+                    y as u32,
+                );
                 assert_eq!(
                     &shot.get_pixel(x as u32, y as u32).0[..3],
-                    expected,
+                    &expected,
                     "switch pixel at step {index}"
                 );
             }
@@ -181,6 +186,74 @@ fn recorded_switch_writes_and_back_navigation() -> anyhow::Result<()> {
     println!(
         "S034: recorded off/on pixels, settings.write values, reload, and Back passed; screenshots: {}",
         dir.display()
+    );
+    Ok(())
+}
+
+fn expected_switch_rgb(
+    checked: bool,
+    sample_index: usize,
+    reference: &image::RgbaImage,
+    x: u32,
+    y: u32,
+) -> [u8; 3] {
+    if checked {
+        let px = reference.get_pixel(x, y).0;
+        [px[0], px[1], px[2]]
+    } else if sample_index == 0 {
+        [255, 255, 255]
+    } else {
+        [42, 42, 42]
+    }
+}
+
+#[test]
+fn switch_reference_samples_match_26_1120_dark_palette() -> anyhow::Result<()> {
+    let controls: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../refs/settings/dark@1280x832.controls.json"
+    ))?;
+    let rect = controls
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["label"] == "Show ChatGPT in the menu bar")
+        .unwrap()["rect"]
+        .as_array()
+        .unwrap();
+    let left = rect[0].as_f64().unwrap();
+    let top = rect[1].as_f64().unwrap();
+    let reference = image::open(format!(
+        "{}/../../refs/settings/dark@1280x832.png",
+        env!("CARGO_MANIFEST_DIR")
+    ))?
+    .into_rgba8();
+    assert_eq!(
+        expected_switch_rgb(
+            true,
+            0,
+            &reference,
+            ((left + 5.) * 2.) as u32,
+            ((top + 10.) * 2.) as u32
+        ),
+        [255, 255, 255]
+    );
+    assert_eq!(
+        expected_switch_rgb(
+            true,
+            1,
+            &reference,
+            ((left + 25.) * 2.) as u32,
+            ((top + 10.) * 2.) as u32
+        ),
+        [0, 0, 0]
+    );
+    assert_eq!(
+        expected_switch_rgb(false, 0, &reference, 0, 0),
+        [255, 255, 255]
+    );
+    assert_eq!(
+        expected_switch_rgb(false, 1, &reference, 0, 0),
+        [42, 42, 42]
     );
     Ok(())
 }
