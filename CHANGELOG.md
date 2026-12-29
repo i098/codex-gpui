@@ -17,6 +17,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - Settings follows Codex 26.1120: the nav groups are Account, App, Data & Privacy and Integrations, the General page is one flat list with a subtitle, and switches are black and white (#1638).
 
 ### Fixed
+- The command menu and the Changes screen no longer paint pixel patches captured from Codex 26.1029 over the current interface (#1556).
 - The navigation rail matches Codex 26.1120: Home, Space, Scheduled, Plugins, Explore, Code Review and Sites use the 26.1120 glyphs and the selected item uses an 8 px rounded fill (#1803).
 - The Recents `Chat sidebar options` menu matches Codex 26.1120: a sliders button opens it, `Sort by` replaces `Sort chats by` and shows an icon per order, and `Show` is a submenu with `Project chats` (#1663).
 - The rail Scheduled button shows a calendar with a check mark, and the sidebar `Your dot` row shows a radio dot, as in Codex 26.1120 (#1667).
