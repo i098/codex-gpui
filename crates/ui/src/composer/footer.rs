@@ -492,8 +492,8 @@ impl Composer {
         let model_label = model.map_or("Loading model…".into(), |m| m.label.clone());
         // The original keeps the open trigger at least as wide as it was at open and as its
         // `Select effort` placeholder (`minimumContentWidth`), so picking an effort or a model
-        // does not move the trigger or the menu centered on it. Widths are the labels' text in
-        // LayoutUnits (ceiled, as layout measures text): painted bounds snap to device px.
+        // does not move the trigger or the menu centered on it. Widths are in LayoutUnits: the
+        // model's text ceiled, as layout measures text, and the effort's box truncated.
         let closed_width = window.use_keyed_state("model-trigger-width", cx, |_, _| px(0.));
         let placeholder = "Select effort";
         let unit = window.scale_factor() * 64.;
@@ -508,21 +508,21 @@ impl Composer {
                 color: t.text,
                 ..Default::default()
             };
-            let width = window
+            window
                 .text_system()
                 .layout_line(s, px(13.), &[run], None)
-                .width;
-            px((f32::from(width) * unit).ceil() / unit)
+                .width
         };
+        let ceil = |width: Pixels| px((f32::from(width) * unit).ceil() / unit);
+        let effort = effort_label(self.displayed_effort());
+        let effort_width =
+            px((f32::from(measure(effort, Default::default())) * unit).floor() / unit);
         if let Some(model) = model.filter(|_| !open) {
-            let effort = effort_label(self.displayed_effort());
-            let width = measure(&model.label, tabular_features())
-                + px(4.)
-                + measure(effort, Default::default());
+            let width = ceil(measure(&model.label, tabular_features())) + px(4.) + effort_width;
             closed_width.update(cx, |w, _| *w = width);
         }
-        let min_width =
-            open.then(|| (*closed_width.read(cx)).max(measure(placeholder, Default::default())));
+        let min_width = open
+            .then(|| (*closed_width.read(cx)).max(ceil(measure(placeholder, Default::default()))));
         let labels = div()
             .relative()
             .flex()
@@ -539,10 +539,14 @@ impl Composer {
                             .when(self.docked, |d| d.top_layer()),
                     )
                     .when_some(model, |d, _| {
-                        d.child(label(
-                            effort_label(self.displayed_effort()).to_string(),
-                            t.text_tertiary,
-                        ))
+                        d.child(
+                            div()
+                                .flex_none()
+                                .w(effort_width)
+                                .flex()
+                                .justify_end()
+                                .child(label(effort.to_string(), t.text_tertiary).flex_none()),
+                        )
                     })
                 }
             });

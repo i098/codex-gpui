@@ -584,6 +584,7 @@ fn paint_line(
         // blob's origin to every glyph offset: summing deltas instead drifts by f32 rounding
         // at large x and flips glyphs that sit on a 1/4 device px subpixel tie.
         let (mut row_x, mut row_start) = (glyph_origin.x, px(0.));
+        let unit = window.scale_factor() * 64.;
         let mut max_glyph_size = size(px(0.), px(0.));
         let mut first_glyph_x = origin.x;
         for (run_ix, run) in layout.runs.iter().enumerate() {
@@ -667,6 +668,12 @@ fn paint_line(
 
                     if let Some(style_run) = style_run {
                         let style_run_start = run_end;
+                        if glyph.position.x > row_start {
+                            let advance = f32::from(glyph.position.x - row_start) * unit;
+                            row_x += px(advance.ceil() / unit);
+                            row_start = glyph.position.x;
+                            glyph_origin.x = row_x;
+                        }
                         if let Some((_, underline_style, underline_range)) = &mut current_underline
                         {
                             if style_run.underline.as_ref() != Some(underline_style) {
