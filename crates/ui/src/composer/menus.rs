@@ -997,7 +997,11 @@ impl Composer {
             }))
             .child(menu);
         // 26.1029 opens the effort menu 4 px above its trigger, the permissions menu 8 px.
-        let gap = if matches!(anchor, MenuAnchor::Left) { 36. } else { 32. };
+        let gap = if matches!(anchor, MenuAnchor::Left) {
+            36.
+        } else {
+            32.
+        };
         let slot = div().absolute().bottom(px(gap)).flex();
         let wrap = |slot: Div, w: f32| {
             slot.child(
