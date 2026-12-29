@@ -865,7 +865,8 @@ mod command_tests {
             std::env::join_paths(["/custom/bin", "", "/usr/bin", "/custom/bin"]).unwrap();
         let login =
             std::env::join_paths(["/opt/homebrew/bin", "/usr/bin", "/usr/local/bin", ""]).unwrap();
-        let merged = merge_path_values(Some(existing.as_os_str()), Some(login.as_os_str())).unwrap();
+        let merged =
+            merge_path_values(Some(existing.as_os_str()), Some(login.as_os_str())).unwrap();
         let entries: Vec<_> = std::env::split_paths(&merged).collect();
         assert_eq!(
             entries,
