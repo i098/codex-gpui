@@ -179,9 +179,11 @@ jobs:
       - name: macOS-guarded app tests
         shell: bash
         run: python3 tools/macos_guarded_tests.py
-  # App test binaries that use skip_unless_macos!, a crate-level macOS guard, or a per-function
-  # #[cfg(target_os = "macos")] test attribute, split over three jobs chained behind the macos job
-  # and each other so the workflow uses one Mac runner at a time and no single Mac job runs long.
+  # App test binaries that use skip_unless_macos!, a crate-level macOS guard, a per-function
+  # #[cfg(target_os = "macos")] test attribute, a #[cfg(target_os = "macos")] mod block, or an
+  # inline #[cfg(target_os = "macos")] block or helper beyond use crate::common; and
+  # common::install_panic_hook();, split over three jobs chained behind the macos job and each
+  # other so the workflow uses one Mac runner at a time and no single Mac job runs long.
   macos-other-1:
     needs: [runners, changes, macos]
     if: ${{ needs.changes.outputs.code == 'true' && ((github.event_name == 'workflow_dispatch' && inputs.macos) || github.event_name == 'schedule') }}

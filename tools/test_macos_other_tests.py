@@ -27,22 +27,48 @@ class Inventory(unittest.TestCase):
     def test_lists_the_other_macos_only_tests_at_the_repo_head(self):
         files, targets, tests = mo.discover(mo.ROOT)
         self.assertEqual(len(files), len(targets))
-        self.assertEqual(len(targets), 107)
+        self.assertEqual(len(targets), 113)
         kinds = [mo.file_kind(path) for path in files]
         self.assertEqual(kinds.count("skip"), 28)
         self.assertEqual(kinds.count("crate"), 59)
         self.assertEqual(kinds.count("fn_cfg"), 20)
+        self.assertEqual(kinds.count("mod_cfg"), 2)
+        self.assertEqual(kinds.count("inline_cfg"), 4)
         self.assertIn("browsing_history", targets)
         self.assertIn("account_availability", targets)
         self.assertIn("s034", targets)
-        self.assertNotIn("tab_menu", targets)
-        self.assertNotIn("flows", targets)
-        self.assertNotIn("computer_use_native", targets)
-        self.assertEqual(len(tests), 479)
+        for name in (
+            "diff_content",
+            "keyboard_shortcuts",
+            "deep_link",
+            "explore_mcp_side_tab",
+            "navigation_state",
+            "thread_git_actions",
+        ):
+            self.assertIn(name, targets)
+        for name in (
+            "tab_menu",
+            "flows",
+            "computer_use_native",
+            "archived_chats",
+            "diff_file_reads",
+            "settings_git_family",
+        ):
+            self.assertNotIn(name, targets)
+        self.assertEqual(len(tests), 508)
         applicable = [test for test in tests if test["mac_applicable"]]
-        self.assertEqual(len(applicable), 472)
+        self.assertEqual(len(applicable), 501)
         applicable_ids = {f"{test['target']}::{test['name']}" for test in applicable}
-        self.assertIn("s034::recorded_switch_writes_and_back_navigation", applicable_ids)
+        for test_id in (
+            "s034::recorded_switch_writes_and_back_navigation",
+            "diff_content::native::restored_wrapped_context_keeps_rows_and_headers_in_bounds",
+            "keyboard_shortcuts::native::binding_capture_blocks_conflicts_and_applies_the_new_key",
+            "deep_link::thread_link_opens_the_conversation",
+            "explore_mcp_side_tab::explore_connected_apps_open_and_reuse_mcp_side_tabs",
+            "navigation_state::stored_pins_and_seen_state_drive_the_marker_across_accounts",
+            "thread_git_actions::failed_pr_creation_retains_the_description_and_local_changes",
+        ):
+            self.assertIn(test_id, applicable_ids)
         ignored = [test for test in tests if test["ignored"]]
         self.assertEqual(len(ignored), 7)
         account = {test["name"] for test in tests if test["target"] == "account_logout"}
@@ -185,6 +211,52 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIn("1 fn-level", out.getvalue())
             self.assertIn("all 1 targets passed; 3 listed tests ran", out.getvalue())
+
+    def test_run_suite_discovers_mod_and_inline_macos_cfg_files(self):
+        with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
+            root = Path(tmp)
+            tests = root / "crates" / "app" / "tests"
+            tests.mkdir(parents=True)
+            (tests / "mod_cfg_demo.rs").write_text(
+                "#[test]\nfn shared() {}\n"
+                '#[cfg(target_os = "macos")]\nmod mac_native_checks_long_name {\n'
+                "    #[test]\n    fn m() {}\n}\n"
+            )
+            (tests / "inline_cfg_demo.rs").write_text(
+                "#[test]\nfn check() {\n"
+                '    #[cfg(target_os = "macos")]\n    {\n        assert!(true);\n    }\n}\n'
+            )
+            (tests / "helper_only_demo.rs").write_text(
+                '#[cfg(target_os = "macos")]\nuse crate::common;\n'
+                "#[test]\nfn plain() {\n"
+                '    #[cfg(target_os = "macos")]\n    common::install_panic_hook();\n}\n'
+            )
+            (tests / "non_mac_mod_demo.rs").write_text(
+                '#[cfg(not(target_os = "macos"))]\nmod other {\n'
+                "    #[test]\n    fn linux() {}\n}\n"
+            )
+            (tests / "guarded_mod_demo.rs").write_text(
+                '#[cfg(target_os = "macos")]\nmod native {\n'
+                '    #[test]\n    fn g() { if !cfg!(target_os = "macos") { return; } }\n}\n'
+            )
+            bin_dir = self.fake_cargo(
+                tmp,
+                'case "$*" in\n'
+                '  *" mod_cfg_demo::"*) echo "test mod_cfg_demo::shared ... ok"; '
+                'echo "test mod_cfg_demo::mac_native_checks_long_name::m ... ok"; '
+                'echo "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *" inline_cfg_demo::"*) echo "test inline_cfg_demo::check ... ok"; '
+                'echo "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s" ;;\n'
+                '  *helper_only_demo*|*non_mac_mod_demo*|*guarded_mod_demo*) echo "UNEXPECTED TARGET"; exit 2 ;;\n'
+                'esac\n',
+            )
+            env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out):
+                rc = mo.run_suite(root, [], 5, None, 1, 1, require_macos=False)
+            self.assertEqual(rc, 0)
+            self.assertIn("1 mod-level, 1 inline", out.getvalue())
+            self.assertIn("all 2 targets passed; 3 listed tests ran", out.getvalue())
 
     def test_run_suite_skips_a_target_whose_only_tests_are_ignored(self):
         with tempfile.TemporaryDirectory(dir=Path.home()) as tmp:
