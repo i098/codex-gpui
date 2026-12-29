@@ -222,9 +222,7 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
                 .is_some_and(|page| matches!(page.read(cx).document.content, Content::Failed))
         })
     })?;
-    let page = fx
-        .read(|root, cx| open_page(root, cx))
-        .context("open page")?;
+    let page = fx.read(open_page).context("open page")?;
     let (edit_tx, edit_rx) = async_channel::unbounded();
 
     fx.cx.update(|cx| {
