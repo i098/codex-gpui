@@ -2670,9 +2670,25 @@ mod tests {
             .expect("settings-nav-General bounds");
         assert_eq!(f32::from(search.origin.y), ref_search[1], "search y");
         assert_eq!(f32::from(search.size.height), ref_search[3], "search h");
-        let expected_general_y = ref_general[1] - (ref_account[1] - ref_profile[1]);
-        assert_eq!(f32::from(general.origin.y), expected_general_y, "general y");
+        assert_eq!(f32::from(general.origin.y), ref_general[1], "general y");
         assert_eq!(f32::from(general.size.height), ref_general[3], "general h");
+        for (label, expected) in [("Profile", ref_profile), ("Account", ref_account)] {
+            let bounds = app
+                .debug_bounds(window.into(), &format!("settings-nav-{label}"))
+                .unwrap()
+                .expect("sidebar row bounds");
+            assert_eq!(
+                [
+                    bounds.origin.x,
+                    bounds.origin.y,
+                    bounds.size.width,
+                    bounds.size.height
+                ]
+                .map(f32::from),
+                expected,
+                "{label} bounds"
+            );
+        }
         for t in [theme::Theme::dark(), theme::Theme::light()] {
             let deco = super::SettingsNav::search_decoration(&t);
             assert!(deco.fill.is_none());

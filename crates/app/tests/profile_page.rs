@@ -44,10 +44,7 @@ fn profile_opens_from_settings_and_goes_back() -> Result<()> {
         .update(&mut fx.cx, |root, cx| root.set_host(host, cx));
     fx.keys("cmd-,")?;
     fx.capture_evidence("CGX_PROFILE_EVIDENCE", "settings")?;
-    // 26.1120 has no Settings ▸ Profile row; the command menu's `Profile` dispatches this.
-    fx.cx.update_window(fx.window, |_, window, cx| {
-        window.dispatch_action(Box::new(ui::screens::profile::OpenProfile), cx)
-    })?;
+    fx.click(fx.settings_nav("Profile for Demo User")?)?;
     ensure!(fx.route() == Route::Profile, "route {:?}", fx.route());
     fx.wait("profile page", |fx| {
         matches!(load(fx), Some(Load::Ready(_)))

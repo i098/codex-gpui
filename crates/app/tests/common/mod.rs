@@ -814,18 +814,17 @@ impl Fx {
         Ok(())
     }
 
-    /// Center of a Settings nav row in 26.1120's capture (`refs/settings` is still 26.1029).
     pub fn settings_nav(&self, label: &str) -> Result<(f32, f32)> {
-        let top = match label {
-            "Appearance" => 374.,
-            "Notifications" => 405.,
-            "Configuration" => 467.,
-            "Keyboard shortcuts" => 560.,
-            "Import" => 640.,
-            "Device storage" => 702.,
-            _ => anyhow::bail!("no 26.1120 settings nav row {label:?}"),
-        };
-        Ok((196., top + 15.))
+        let controls: Vec<Value> = serde_json::from_slice(&fs::read(format!(
+            "{ROOT}/refs/settings/{}@{}x{}.controls.json",
+            self.theme, self.size.0, self.size.1
+        ))?)?;
+        let row = controls
+            .into_iter()
+            .find(|node| node["tag"] == "button" && node["label"] == label)
+            .with_context(|| format!("no settings nav row {label:?}"))?;
+        let [x, y, w, h]: [f32; 4] = serde_json::from_value(row["rect"].clone())?;
+        Ok((x + w / 2., y + h / 2.))
     }
 
     /// Center of the original's element: a node with this `aria-label`, else the first text
