@@ -125,7 +125,7 @@ fn library_controls_are_targetable_by_debug_selector() -> Result<()> {
     )?;
 
     fx.click_id("library-action-1-0")?;
-    fx.wait("file favorited", |fx| *backend.favorited.lock().unwrap())?;
+    fx.wait("file favorited", |_| *backend.favorited.lock().unwrap())?;
 
     fx.click_id("library-tab-Folders")?;
     fx.wait("folders tab", |fx| {
@@ -317,7 +317,10 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
 
     fx.click_id("document-template")?;
     fx.advance(ui::motion::BASIC)?;
-    require_selectors(&mut fx, &["page-template-menu-panel", "template-Meeting notes"])?;
+    require_selectors(
+        &mut fx,
+        &["page-template-menu-panel", "template-Meeting notes"],
+    )?;
     fx.click_id("template-Meeting notes")?;
     fx.advance(ui::motion::BASIC)?;
     ensure!(matches!(edit_rx.try_recv()?, Edit::InsertTemplate { .. }));
