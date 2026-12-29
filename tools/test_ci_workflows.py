@@ -12,7 +12,7 @@ RUNNERS = "./.github/workflows/runners.yml"
 SETUP = "./.github/actions/setup-rust"
 SETUP_FROM_MAIN = "i098/codex-gpui/.github/actions/setup-rust@main"
 RUNS_ON = re.compile(r"^\$\{\{ fromJSON\(needs\.runners\.outputs\.([\w-]+)\) \}\}$")
-BUILDS_RUST = re.compile(r"\b(cargo|blaze) (build|check|clippy|fmt|nextest|run|test)\b|tools/(bundle\.sh|package-|macos_guarded_tests\.py)")
+BUILDS_RUST = re.compile(r"\b(cargo|blaze) (build|check|clippy|fmt|nextest|run|test)\b|tools/(bundle\.sh|package-|macos_guarded_tests\.py|macos_other_tests\.py)")
 INLINE_SETUP = re.compile(
     r"dtolnay/rust-toolchain|actions-rust-lang/|Swatinem/rust-cache|sh\.rustup\.rs"
     r"|\brustup (show|toolchain|target|component|default)\b|sccache|build-essential"
@@ -119,13 +119,15 @@ def unwrap_expr(value):
     return text
 
 
-def eval_expr(expr, event_name, code, draft, changes_result):
+def eval_expr(expr, event_name, code, draft, changes_result, extra=None):
     tokens = {
         "github.event_name": repr(event_name),
         "github.event.pull_request.draft": repr(draft),
         "needs.changes.outputs.code": repr("true" if code else "false"),
         "needs.changes.result": repr(changes_result),
     }
+    if extra:
+        tokens.update(extra)
     py_expr = unwrap_expr(expr)
     for src, dst in tokens.items():
         py_expr = py_expr.replace(src, dst)
@@ -233,28 +235,52 @@ class MacosScheduleGate(unittest.TestCase):
         schedule = ci[True].get("schedule", [])
         self.assertEqual(schedule, [{"cron": "0 6 * * *"}])
         jobs = ci["jobs"]
-        self.assertNotIn("macos", as_list(jobs["ci-ok"]["needs"]))
+        mac_jobs = ("macos", "macos-other-1", "macos-other-2", "macos-other-3")
+        ci_ok_needs = as_list(jobs["ci-ok"]["needs"])
+        for job_id in mac_jobs:
+            self.assertNotIn(job_id, ci_ok_needs)
         for event_name in ("push", "pull_request", "merge_group", "workflow_dispatch", "schedule"):
             code_values = (True, False) if event_name == "pull_request" else (True,)
             draft_values = (True, False) if event_name == "pull_request" else (False,)
             for code in code_values:
                 for draft in draft_values:
                     for changes_result in ("success", "failure"):
-                        with self.subTest(
-                            event=event_name,
-                            code=code,
-                            draft=draft,
-                            changes=changes_result,
-                        ):
-                            runs = changes_result == "success" and bool(
-                                eval_expr(jobs["macos"]["if"], event_name, code, draft, changes_result)
-                            )
-                            expected = (
-                                changes_result == "success"
-                                and code
-                                and event_name in ("workflow_dispatch", "schedule")
-                            )
-                            self.assertEqual(runs, expected)
+                        on_schedule_or_dispatch = (
+                            changes_result == "success"
+                            and code
+                            and event_name in ("workflow_dispatch", "schedule")
+                        )
+                        for job_id in ("macos", "macos-other-1"):
+                            with self.subTest(
+                                job=job_id,
+                                event=event_name,
+                                code=code,
+                                draft=draft,
+                                changes=changes_result,
+                            ):
+                                runs = changes_result == "success" and bool(
+                                    eval_expr(jobs[job_id]["if"], event_name, code, draft, changes_result)
+                                )
+                                self.assertEqual(runs, on_schedule_or_dispatch)
+                        for job_id, prev in (("macos-other-2", "macos-other-1"), ("macos-other-3", "macos-other-2")):
+                            for prev_result in ("success", "failure", "skipped", "cancelled"):
+                                with self.subTest(
+                                    job=job_id,
+                                    event=event_name,
+                                    code=code,
+                                    draft=draft,
+                                    changes=changes_result,
+                                    prev=prev_result,
+                                ):
+                                    extra = {
+                                        "cancelled()": "False",
+                                        f"needs.{prev}.result": repr(prev_result),
+                                    }
+                                    runs = changes_result == "success" and bool(
+                                        eval_expr(jobs[job_id]["if"], event_name, code, draft, changes_result, extra)
+                                    )
+                                    expected = on_schedule_or_dispatch and prev_result in ("success", "failure")
+                                    self.assertEqual(runs, expected)
 
 
 if __name__ == "__main__":
