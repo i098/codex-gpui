@@ -109,22 +109,41 @@ fn library_controls_are_targetable_by_debug_selector() -> Result<()> {
     require_selectors(
         &mut fx,
         &[
+            "library-search",
+            "library-filter",
             "library-tabs",
             "library-list",
             "library-row-dir-1",
             "library-row-file-1",
+            "library-check-0",
+            "library-row-menu-1",
             "library-crumb-0",
             "library-tab-All",
+            "library-tab-Suggested",
+            "library-tab-Images",
             "library-tab-Folders",
             "library-tab-Favorites",
             "library-trash",
-            "library-open-0",
-            "library-action-1-0",
-            "library-action-1-1",
         ],
     )?;
 
-    fx.click_id("library-action-1-0")?;
+    fx.click_id("library-filter")?;
+    fx.advance(ui::motion::BASIC)?;
+    require_selectors(&mut fx, &["library-filter-menu"])?;
+    fx.click_id("library-filter")?;
+    fx.advance(ui::motion::BASIC)?;
+
+    fx.click_id("library-check-0")?;
+    fx.advance(ui::motion::BASIC)?;
+    require_selectors(&mut fx, &["library-selection-bar"])?;
+    fx.click_id("library-check-0")?;
+    fx.advance(ui::motion::BASIC)?;
+
+    fx.click_id("library-row-menu-1")?;
+    fx.advance(ui::motion::BASIC)?;
+    require_selectors(&mut fx, &["library-actions-menu", "library-menu-favorite"])?;
+    fx.click_id("library-menu-favorite")?;
+    fx.advance(ui::motion::BASIC)?;
     fx.wait("file favorited", |_| *backend.favorited.lock().unwrap())?;
 
     fx.click_id("library-tab-Folders")?;
@@ -159,7 +178,7 @@ fn library_controls_are_targetable_by_debug_selector() -> Result<()> {
         })
     })?;
 
-    fx.click_id("library-open-0")?;
+    fx.click_id("library-row-dir-1")?;
     fx.wait("folder opened", |fx| {
         fx.read(|root, cx| {
             root.space_page()
