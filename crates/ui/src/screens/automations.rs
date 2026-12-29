@@ -2337,10 +2337,20 @@ mod tests {
 
     #[gpui::test]
     fn scheduled_sidebar_header_matches_26_1120_height(cx: &mut gpui::TestAppContext) {
+        struct Wrap(gpui::AnyView);
+        impl gpui::Render for Wrap {
+            fn render(
+                &mut self,
+                _: &mut gpui::Window,
+                _: &mut gpui::Context<Self>,
+            ) -> impl gpui::IntoElement {
+                self.0.clone()
+            }
+        }
         let window = cx.open_window(gpui::size(gpui::px(1280.), gpui::px(832.)), |_, cx| {
             cx.set_global(theme::Theme::dark());
             let (_, sidebar, _) = super::shell(Vec::new(), None, 0, cx);
-            sidebar
+            Wrap(sidebar.into())
         });
         let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
