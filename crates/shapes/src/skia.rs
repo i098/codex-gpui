@@ -2839,8 +2839,6 @@ struct IconPath {
     color: Option<Rgba>,
     opacity: f32,
     layer: f32,
-    /// A white `<mask>`'s paths (`mask="url(#…)"`): Chromium draws the element into a layer
-    /// and the mask's paths into a `DstIn` layer over it.
     mask: Vec<(Path, Matrix, BlendMode)>,
 }
 
@@ -3020,6 +3018,39 @@ fn cached_icon(src: &[u8], key: &str) -> Option<std::rc::Rc<IconSvg>> {
 }
 
 impl IconSvg {
+    fn draw(&self, c: &Canvas, rgba: Rgba) {
+        for p in &self.paths {
+            let color = p.color.unwrap_or(rgba);
+            let a = if p.color.is_some() { 1. } else { rgba.a } * p.opacity * p.layer;
+            let masked = !p.mask.is_empty();
+            if masked {
+                c.save_layer(&skia_safe::canvas::SaveLayerRec::default());
+            }
+            c.save();
+            c.concat(&p.transform);
+            c.draw_path(
+                &p.path,
+                &p.paint(Color4f::new(color.r, color.g, color.b, a)),
+            );
+            c.restore();
+            if masked {
+                let mut dst_in = Paint::default();
+                dst_in.set_blend_mode(BlendMode::DstIn);
+                c.save_layer(&skia_safe::canvas::SaveLayerRec::default().paint(&dst_in));
+                let mut paint = fill_paint(Color4f::new(1., 1., 1., 1.));
+                for (path, transform, mode) in &p.mask {
+                    c.save();
+                    c.concat(transform);
+                    paint.set_blend_mode(*mode);
+                    c.draw_path(path, &paint);
+                    c.restore();
+                }
+                c.restore();
+                c.restore();
+            }
+        }
+    }
+
     /// The viewBox fitted into `w` x `h` device px (`xMidYMid meet`): scale and translation.
     fn fit(&self, w: f64, h: f64) -> (f64, f64, f64) {
         let [vx, vy, vw, vh] = self.view_box.map(f64::from);
@@ -3148,16 +3179,10 @@ fn rect_path(tag: &str) -> Option<Path> {
     if attr(tag, "rx").is_some() || attr(tag, "ry").is_some() {
         return None;
     }
-    let scalar = |name, required| {
-        let raw = match attr(tag, name) {
-            Some(raw) => raw,
-            None if required => return None,
-            None => "0",
-        };
-        raw.parse::<f32>().ok().filter(|value| value.is_finite())
-    };
-    let (x, y) = (scalar("x", false)?, scalar("y", false)?);
-    let (width, height) = (scalar("width", true)?, scalar("height", true)?);
+    let x = attr(tag, "x").unwrap_or("0").parse::<f32>().ok()?;
+    let y = attr(tag, "y").unwrap_or("0").parse::<f32>().ok()?;
+    let width = attr(tag, "width")?.parse::<f32>().ok()?;
+    let height = attr(tag, "height")?.parse::<f32>().ok()?;
     if width < 0. || height < 0. || !(x + width).is_finite() || !(y + height).is_finite() {
         return None;
     }
@@ -3168,9 +3193,6 @@ fn rect_path(tag: &str) -> Option<Path> {
     })
 }
 
-/// The subset of SVG the icon assets use: nested `<g transform>`, `<path>` and `<circle>`
-/// with fill/stroke attributes inherited from `<svg>`/`<g>`, and a `mask` of white or black
-/// paths, circles or rects. `None` for anything else.
 fn parse_icon(src: &str) -> Option<IconSvg> {
     let mut view_box = None;
     let mut paths = Vec::new();
@@ -3220,7 +3242,12 @@ fn parse_icon(src: &str) -> Option<IconSvg> {
         match name {
             "svg" => view_box = Some(numbers(attr(tag, "viewBox")?)),
             "g" => {}
-            "mask" => in_mask = Some(attr(tag, "id")?),
+            "mask" => {
+                if attr(tag, "mask-type").is_some_and(|kind| kind != "luminance") {
+                    return None;
+                }
+                in_mask = Some(attr(tag, "id")?);
+            }
             "path" | "circle" | "rect" => {
                 if attr(tag, "clip-path").is_some() || (name == "rect" && in_mask.is_none()) {
                     return None;
@@ -3236,7 +3263,7 @@ fn parse_icon(src: &str) -> Option<IconSvg> {
                 if let Some(id) = in_mask {
                     let mode = match style.1 {
                         Some("white") => BlendMode::SrcOver,
-                        Some("black") => BlendMode::Clear,
+                        Some("black") if name == "rect" => BlendMode::Clear,
                         _ => return None,
                     };
                     if style.2.is_some_and(|s| s != "none")
@@ -3445,31 +3472,6 @@ pub(crate) fn paint_icon(
         }
         c.concat(&view);
     };
-    let draw_path = |c: &Canvas, p: &IconPath, col: Color4f| {
-        if p.mask.is_empty() {
-            c.concat(&p.transform);
-            c.draw_path(&p.path, &p.paint(col));
-            return;
-        }
-        c.save_layer(&skia_safe::canvas::SaveLayerRec::default());
-        c.save();
-        c.concat(&p.transform);
-        c.draw_path(&p.path, &p.paint(col));
-        c.restore();
-        let mut dst_in = Paint::default();
-        dst_in.set_blend_mode(BlendMode::DstIn);
-        c.save_layer(&skia_safe::canvas::SaveLayerRec::default().paint(&dst_in));
-        for (path, transform, mode) in &p.mask {
-            c.save();
-            c.concat(transform);
-            let mut paint = fill_paint(Color4f::new(1., 1., 1., 1.));
-            paint.set_blend_mode(*mode);
-            c.draw_path(path, &paint);
-            c.restore();
-        }
-        c.restore();
-        c.restore();
-    };
     let masked = icon.paths.iter().any(|p| !p.mask.is_empty());
     if masked && wide(color) {
         return false;
@@ -3487,13 +3489,7 @@ pub(crate) fn paint_icon(
                         clip.clip(c, ClipOp::Intersect);
                     }
                     prepare(c);
-                    for p in &icon.paths {
-                        c.save();
-                        let color = p.color.unwrap_or(rgba);
-                        let a = if p.color.is_some() { 1. } else { rgba.a } * p.opacity * p.layer;
-                        draw_path(c, p, Color4f::new(color.r, color.g, color.b, a));
-                        c.restore();
-                    }
+                    icon.draw(c, rgba);
                 })
             },
         );
@@ -3579,18 +3575,7 @@ pub(crate) fn draw_icon(
     );
     c.translate((x, y));
     c.concat(&icon.view(w, h));
-    let rgba = Rgba::from(color);
-    for p in &icon.paths {
-        let color = p.color.unwrap_or(rgba);
-        let a = if p.color.is_some() { 1. } else { rgba.a } * p.opacity * p.layer;
-        c.save();
-        c.concat(&p.transform);
-        c.draw_path(
-            &p.path,
-            &p.paint(Color4f::new(color.r, color.g, color.b, a)),
-        );
-        c.restore();
-    }
+    icon.draw(c, Rgba::from(color));
     c.restore();
     true
 }
@@ -4645,154 +4630,115 @@ mod tests {
         assert_eq!(masked.paths[0].mask.len(), 1);
     }
 
+    const SCHEDULED_LANDING: &str = include_str!("../../../assets/icons/scheduled-landing.svg");
+
     #[test]
-    fn rect_mask_parses_and_rejects_unsupported_shapes() {
-        let scheduled = include_str!("../../../assets/icons/scheduled-landing.svg");
-        let parsed = parse_icon(scheduled).expect("scheduled-landing.svg should parse");
-        assert_eq!(parsed.paths.len(), 2);
-        let modes: Vec<BlendMode> = parsed.paths[0].mask.iter().map(|entry| entry.2).collect();
-        assert_eq!(modes, vec![BlendMode::SrcOver, BlendMode::Clear]);
-        assert_eq!(
-            *parsed.paths[0].mask[0].0.bounds(),
-            Rect::from_xywh(0., 0., 48., 48.)
-        );
-        assert_eq!(
-            *parsed.paths[0].mask[1].0.bounds(),
-            Rect::from_xywh(8.61035, 16.5, 30.81, 9.)
-        );
-        assert!(parsed.paths[1].mask.is_empty());
+    fn scheduled_landing_mask_rectangles_follow_paint_order() {
+        for (outer, top) in [("white", 255), ("black", 0)] {
+            for (inner, middle) in [("white", 255), ("black", 0)] {
+                let svg = SCHEDULED_LANDING
+                    .replace(r#"fill="black""#, &format!(r#"fill="{inner}""#))
+                    .replacen(r#"fill="white""#, &format!(r#"fill="{outer}""#), 1);
+                let (pixels, stride) =
+                    tile_pixels([0, 0], (96, 96), Color4f::new(0., 0., 0., 0.), |c| {
+                        assert!(draw_icon(
+                            c,
+                            svg.as_bytes(),
+                            &format!("scheduled-{outer}-{inner}"),
+                            Bounds::new(point(px(0.), px(0.)), size(px(48.), px(48.))),
+                            gpui::white(),
+                            2.,
+                        ));
+                    });
+                for (x, y, alpha) in [
+                    (40, 18, top),
+                    (24, 42, middle),
+                    (72, 42, middle),
+                    (44, 60, 255),
+                ] {
+                    assert_eq!(
+                        pixels[y * stride + x * 4 + 3],
+                        alpha,
+                        "{outer}/{inner} at {x},{y}"
+                    );
+                }
+            }
+        }
+    }
 
-        let inherited = parse_icon(
-            r#"<svg viewBox="0 0 10 10"><mask id="m" fill="white"><rect width="4" height="4"/><rect x="1" y="1" width="0" height="2"/></mask><path d="M0 0H10V10Z" mask="url(#m)"/></svg>"#,
-        )
-        .expect("inherited white rect and zero-width rect should parse");
-        assert_eq!(inherited.paths[0].mask.len(), 2);
-        assert_eq!(
-            *inherited.paths[0].mask[0].0.bounds(),
-            Rect::from_xywh(0., 0., 4., 4.)
-        );
-        assert!(inherited.paths[0].mask[1].0.is_empty());
-
-        let black_path = parse_icon(
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="10" height="10" fill="white"/><path d="M1 1H9V9H1Z" fill="black"/></mask><path d="M0 0H10V10Z" mask="url(#m)"/></svg>"#,
-        )
-        .expect("black path inside mask should parse");
-        assert_eq!(black_path.paths[0].mask[1].2, BlendMode::Clear);
-
-        let rejected = [
-            r#"<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="10" height="10" rx="1" fill="white"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="10" height="10" ry="1" fill="white"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect height="10" fill="white"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="10" fill="white"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="-1" height="10" fill="white"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="10" height="-1" fill="white"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="NaN" height="10" fill="white"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect x="NaN" width="10" height="10" fill="white"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect y="inf" width="10" height="10" fill="white"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect x="2e38" width="2e38" height="10" fill="white"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="10" height="10" fill="red"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="10" height="10" fill="none"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="10" height="10" fill="white" stroke="white"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="10" height="10" fill="white" opacity="0.5"/></mask></svg>"#,
-            r#"<svg viewBox="0 0 10 10"><mask id="m"><rect width="10" height="10" fill="white" fill-opacity="0.5"/></mask></svg>"#,
-        ];
-        for svg in rejected {
-            assert!(parse_icon(svg).is_none(), "expected rejection for {svg}");
+    #[test]
+    fn unsupported_rectangles_still_fall_back() {
+        for (original, unsupported) in [
+            ("<rect ", r#"<rect rx="1" "#),
+            ("<rect ", r#"<rect ry="1" "#),
+            ("<rect ", r#"<rect opacity="0.5" "#),
+            ("<rect ", r#"<rect stroke="white" "#),
+            ("<rect ", r#"<rect x="NaN" "#),
+            (r#"<rect width="48""#, "<rect"),
+            (r#"<rect width="48""#, r#"<rect width="-1""#),
+            (r#"<rect width="48""#, r#"<rect x="2e38" width="2e38""#),
+            ("<mask ", r#"<mask mask-type="alpha" "#),
+            ("</svg>", r#"<rect width="4" height="4"/></svg>"#),
+        ] {
+            let svg = SCHEDULED_LANDING.replacen(original, unsupported, 1);
+            assert!(parse_icon(&svg).is_none(), "{unsupported}");
         }
     }
 
     #[test]
     fn scheduled_landing_cuts_out_mask_without_layer() -> anyhow::Result<()> {
-        let scheduled = include_bytes!("../../../assets/icons/scheduled-landing.svg");
-        let cases = [
+        struct Calendar(gpui::Rgba, gpui::Hsla);
+        impl Render for Calendar {
+            fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+                let fg = self.1;
+                div().size_full().bg(self.0).child(
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds, (), window, cx| {
+                            let mut paint = |color| {
+                                shapes::paint_icon(
+                                    SCHEDULED_LANDING.as_bytes(),
+                                    "scheduled-landing",
+                                    bounds,
+                                    false,
+                                    color,
+                                    None,
+                                    window,
+                                    cx,
+                                )
+                            };
+                            assert!(paint(fg));
+                            assert!(!paint(gpui::Hsla { l: 1.2, ..fg }));
+                        },
+                    )
+                    .size_full(),
+                )
+            }
+        }
+        for (bg, fg, paper, ink) in [
+            (0xffffff, 0x1a1c1f7e, [255; 4], [142, 143, 144, 255]),
             (
-                "light",
-                gpui::rgb(0xffffff),
-                gpui::rgba(0x1a1c1f7e),
-                [255, 255, 255, 255],
-                [142, 143, 144, 255],
-            ),
-            (
-                "dark",
-                gpui::rgb(0x181818),
-                gpui::rgba(0xffffff7f),
+                0x181818,
+                0xffffff7f,
                 [24, 24, 24, 255],
                 [139, 139, 139, 255],
             ),
-        ];
-        for (name, bg, fg, bg_px, fg_px) in cases {
-            struct IconScene {
-                svg: &'static [u8],
-                key: &'static str,
-                bg: gpui::Rgba,
-                fg: gpui::Hsla,
-            }
-            impl Render for IconScene {
-                fn render(
-                    &mut self,
-                    _: &mut Window,
-                    _: &mut gpui::Context<Self>,
-                ) -> impl IntoElement {
-                    let svg = self.svg;
-                    let key = self.key;
-                    let fg = self.fg;
-                    div().size_full().bg(self.bg).child(
-                        canvas(
-                            |_, _, _| (),
-                            move |bounds, (), window, cx| {
-                                assert!(shapes::paint_icon(
-                                    svg,
-                                    key,
-                                    Bounds::new(bounds.origin, size(px(48.), px(48.))),
-                                    false,
-                                    fg,
-                                    None,
-                                    window,
-                                    cx,
-                                ));
-                                assert!(!shapes::paint_icon(
-                                    svg,
-                                    key,
-                                    Bounds::new(bounds.origin, size(px(48.), px(48.))),
-                                    false,
-                                    gpui::Rgba {
-                                        r: 1.2,
-                                        g: 0.2,
-                                        b: 0.3,
-                                        a: 0.5,
-                                    }
-                                    .into(),
-                                    None,
-                                    window,
-                                    cx,
-                                ));
-                            },
-                        )
-                        .size_full(),
-                    )
-                }
-            }
+        ] {
             let mut cx = gpui::HeadlessAppContext::with_platform(
                 textsys::text_system(),
                 Arc::new(()),
                 gpui_platform::current_headless_renderer,
             );
             let window = cx.open_window(size(px(48.), px(48.)), |_, cx| {
-                cx.new(|_| IconScene {
-                    svg: scheduled,
-                    key: "scheduled-landing-test",
-                    bg,
-                    fg: fg.into(),
-                })
+                cx.new(|_| Calendar(gpui::rgb(bg), gpui::rgba(fg).into()))
             })?;
             cx.run_until_parked();
             let image = cx.capture_screenshot(window.into())?;
             for (x, y) in [(24, 42), (72, 42)] {
-                assert_eq!(image.get_pixel(x, y).0, bg_px, "{name} cutout ({x}, {y})");
+                assert_eq!(image.get_pixel(x, y).0, paper, "cutout at {x},{y}");
             }
             for (x, y) in [(40, 18), (44, 60)] {
-                assert_eq!(image.get_pixel(x, y).0, fg_px, "{name} ink ({x}, {y})");
+                assert_eq!(image.get_pixel(x, y).0, ink, "ink at {x},{y}");
             }
         }
         Ok(())

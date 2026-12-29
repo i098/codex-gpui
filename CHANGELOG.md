@@ -24,6 +24,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 
 ### Fixed
 - Onboarding and the sidebar now read saved projects when the local Codex app-server does not support `project/list`.
+- The Scheduled empty page on macOS uses Skia for its calendar icon. Its edges now match the original more closely.
 - Align the composer effort menu's right edge with its trigger, hide the effort slider focus ring after a mouse click, and match the Settings sidebar search box height, clear fill, and border (#1638, #1665).
 - Make the ChatGPT model picker and Internal models submenu opaque, and flip or clamp the submenu to keep it inside the window.
 - Find in file shows the current result and a selection toolbar. Add to chat copies the match into the draft. Edit selects it in the file editor.
