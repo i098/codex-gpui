@@ -5016,7 +5016,10 @@ mod tests {
             "a.py"
         );
         assert_eq!(
-            relative("/private/tmp/cgx-mac/proj", "/private/tmp/cgx-mac/proj\\src/math.py"),
+            relative(
+                "/private/tmp/cgx-mac/proj",
+                "/private/tmp/cgx-mac/proj\\src/math.py"
+            ),
             "src/math.py"
         );
         let read: ThreadReadResponse = fixture::response("readback.jsonl", "thread/read", 1);
