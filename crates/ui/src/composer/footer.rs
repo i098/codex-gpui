@@ -1647,6 +1647,10 @@ mod tests {
                     failures.push(format!("{name} {side} outer ring pixel {rgb:?} != #3a83f7"));
                 }
             }
+            let radius = ((bottom - top) / 2.).min((right - left) / 2.);
+            let cap_left = left + radius;
+            let cap_right = right - radius;
+            let center_y = (top + bottom) / 2.;
             let ix0 = ((left + 1.) * scale).ceil() as u32;
             let iy0 = ((top + 1.) * scale).ceil() as u32;
             let ix1 = ((right - 1.) * scale).floor() as u32;
@@ -1654,6 +1658,13 @@ mod tests {
             let mut inside_blue = 0usize;
             for py in iy0..iy1 {
                 for px in ix0..ix1 {
+                    let cx = (px as f32 + 0.5) / scale;
+                    let cy = (py as f32 + 0.5) / scale;
+                    let dx = cx - cx.clamp(cap_left, cap_right);
+                    let dy = cy - center_y;
+                    if (dx * dx + dy * dy).sqrt() > radius - 1. {
+                        continue;
+                    }
                     let p = image.get_pixel(px, py);
                     if is_ring_blue([p[0], p[1], p[2]], 16) {
                         inside_blue += 1;
