@@ -513,40 +513,42 @@ impl SpacePage {
     }
 
     fn apply_toolbar_format(&mut self, format: Format, cx: &mut Context<Self>) {
-        let Some(document) = self.document.as_ref() else {
+        let Some(document) = self.document.as_mut() else {
             return;
         };
         let Content::Ready {
             blocks,
-            edit: Some(_),
+            edit: Some(edit),
             ..
-        } = &document.content
+        } = &mut document.content
         else {
             return;
         };
         if let Some(active_id) = document.ui.active_block.clone()
-            && let Some(block) = blocks.iter().find(|b| b.id == active_id)
+            && let Some(block) = blocks.iter_mut().find(|b| b.id == active_id)
         {
             let next = apply_format(&block.markdown, format);
-            self.body_field
-                .update(cx, |field, cx| field.set_text(&next, cx));
-            self.send_edit(
-                Edit::Block {
+            if edit
+                .try_send(Edit::Block {
                     id: active_id,
-                    markdown: next,
-                },
-                cx,
-            );
+                    markdown: next.clone(),
+                })
+                .is_ok()
+            {
+                block.markdown = next.clone();
+                self.body_field
+                    .update(cx, |field, cx| field.set_text(&next, cx));
+                cx.notify();
+            }
             return;
         }
         let next = apply_format("", format);
-        self.send_edit(
-            Edit::InsertBlock {
-                after: blocks.last().map(|b| b.id.clone()),
-                markdown: next,
-            },
-            cx,
-        );
+        let after = blocks.last().map(|b| b.id.clone());
+        let _ = edit.try_send(Edit::InsertBlock {
+            after,
+            markdown: next,
+        });
+        cx.notify();
     }
 
     fn insert_block_kind(&mut self, kind: BlockKind, cx: &mut Context<Self>) {

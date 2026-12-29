@@ -322,16 +322,35 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
         ],
     )?;
 
-    fx.click_id("fmt-bold")?;
-    let bold_edits = drain_edits(&edit_rx);
-    let expected_bold = Edit::Block {
-        id: "b1".into(),
-        markdown: "**Hello world**".into(),
-    };
-    ensure!(
-        !bold_edits.is_empty() && bold_edits.iter().all(|e| e == &expected_bold),
-        "unexpected bold edits: {bold_edits:?}"
-    );
+    for (selector, formatted) in [
+        ("fmt-bold", "**Hello world**"),
+        ("fmt-italic", "*Hello world*"),
+        ("fmt-h1", "# Hello world"),
+        ("fmt-bullet", "- Hello world"),
+        ("fmt-check", "- [ ] Hello world"),
+    ] {
+        for expected in [formatted, "Hello world"] {
+            fx.click_id(selector)?;
+            fx.cx.run_until_parked();
+            let edits = drain_edits(&edit_rx);
+            let want = Edit::Block {
+                id: "b1".into(),
+                markdown: expected.into(),
+            };
+            ensure!(edits == vec![want], "unexpected {selector} edits: {edits:?}");
+            let markdown = fx.read(|_, cx| {
+                let doc = page.read(cx).document.as_ref()?;
+                let Content::Ready { blocks, .. } = &doc.content else {
+                    return None;
+                };
+                blocks
+                    .iter()
+                    .find(|b| b.id == "b1")
+                    .map(|b| b.markdown.clone())
+            });
+            ensure!(markdown.as_deref() == Some(expected), "{selector}: {markdown:?}");
+        }
+    }
 
     fx.click_id("toolbar-add-block")?;
     fx.advance(ui::motion::BASIC)?;
