@@ -328,7 +328,10 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
             id: "b1".into(),
             markdown: expected.into(),
         };
-        ensure!(edits == vec![want], "unexpected {selector} edits: {edits:?}");
+        ensure!(
+            edits == vec![want],
+            "unexpected {selector} edits: {edits:?}"
+        );
         let markdown = fx.read(|_, cx| {
             let doc = page.read(cx).document.as_ref()?;
             let Content::Ready { blocks, .. } = &doc.content else {
@@ -339,7 +342,10 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
                 .find(|b| b.id == "b1")
                 .map(|b| b.markdown.clone())
         });
-        ensure!(markdown.as_deref() == Some(expected), "{selector}: {markdown:?}");
+        ensure!(
+            markdown.as_deref() == Some(expected),
+            "{selector}: {markdown:?}"
+        );
         Ok(())
     };
 
