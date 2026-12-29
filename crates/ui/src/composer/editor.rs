@@ -737,8 +737,20 @@ impl Composer {
         self.offset_from_utf16(r.start)..self.offset_from_utf16(r.end)
     }
 
+    fn uses_placeholder_paint_opacity(&self, is_macos: bool) -> bool {
+        is_macos
+            && self.content.is_empty()
+            && self.plain_field.is_none()
+            && self.embedded_field.is_none()
+            && !self.search_field
+            && !(self.request_parent.is_none() && self.request_compact)
+            && !self.input_style
+            && self.field_text.is_none()
+    }
+
     pub(super) fn editor(&self, cx: &mut Context<Self>) -> Div {
         let compact_settings = self.request_parent.is_none() && self.request_compact;
+        let use_paint_opacity = self.uses_placeholder_paint_opacity(cfg!(target_os = "macos"));
         let comment = self.plain_field.is_some() && self.on_cancel_edit.is_some();
         div()
             .px(px(if self.search_field || comment {
@@ -806,7 +818,8 @@ impl Composer {
                                 && self.embedded_field.is_none()
                                 && !self.search_field
                                 && !compact_settings
-                                && !self.input_style,
+                                && !self.input_style
+                                && !use_paint_opacity,
                             |d| d.opacity(0.5),
                         )
                         .when(
@@ -1295,6 +1308,7 @@ impl gpui::Element for Editor {
             .iter()
             .filter_map(|m| Some((c.point_for_index(m.range.start)?, m.icon)))
             .collect();
+        let paint_placeholder_opacity = c.uses_placeholder_paint_opacity(cfg!(target_os = "macos"));
         let mut y = if c.plain_field == Some(true) {
             window.layout_origin_residual_y(*id)
         } else {
@@ -1308,6 +1322,9 @@ impl gpui::Element for Editor {
             line.paint(origin, line_height, TextAlign::Left, None, window, cx)
                 .ok();
             y += line.size(line_height).height;
+        }
+        if paint_placeholder_opacity {
+            shapes::paint_opacity(127, bounds, window, cx);
         }
         self.0.update(cx, |c, _| c.lines = lines);
         let chip = chip_color(cx.theme());
@@ -1448,5 +1465,41 @@ mod tests {
                 assert_eq!(composer.content, "safe");
             })
             .expect("dispatch spelling menu actions");
+    }
+
+    #[test]
+    fn placeholder_paint_opacity_targets_only_macos_empty_composer() {
+        let mut cx = gpui::TestAppContext::single();
+        cx.update(|cx| cx.set_global(Theme::dark()));
+        let window = cx.add_window(|_, cx| Composer::new("Do anything", false, cx));
+        window
+            .update(&mut cx, |composer, _, cx| {
+                assert!(composer.uses_placeholder_paint_opacity(true));
+                assert!(!composer.uses_placeholder_paint_opacity(false));
+                composer.set_text("hello", cx);
+                assert!(!composer.uses_placeholder_paint_opacity(true));
+                composer.set_text("", cx);
+                composer.plain_field = Some(false);
+                assert!(!composer.uses_placeholder_paint_opacity(true));
+                composer.plain_field = None;
+                composer.request_compact = true;
+                assert!(!composer.uses_placeholder_paint_opacity(true));
+                composer.request_compact = false;
+                composer.input_style = true;
+                assert!(!composer.uses_placeholder_paint_opacity(true));
+                composer.input_style = false;
+                composer.field_text = Some(cx.theme().text);
+                assert!(!composer.uses_placeholder_paint_opacity(true));
+                composer.field_text = None;
+                composer.embedded_field = Some(EmbeddedField {
+                    font_size: px(13.),
+                    line_height: px(18.),
+                });
+                assert!(!composer.uses_placeholder_paint_opacity(true));
+                composer.embedded_field = None;
+                composer.search_field = true;
+                assert!(!composer.uses_placeholder_paint_opacity(true));
+            })
+            .expect("check placeholder opacity predicate");
     }
 }

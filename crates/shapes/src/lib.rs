@@ -807,6 +807,13 @@ pub fn with_composited_opacity<R>(
     }
 }
 
+pub fn paint_opacity(alpha: u8, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
+    #[cfg(target_os = "macos")]
+    mask::paint_opacity(alpha, bounds, window, cx);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (alpha, bounds, window, cx);
+}
+
 /// Paints a tightly bounded compositor recording, including its shadow overflow.
 /// Take `bounds` from [`recorded_bounds`], which clips them to the current content mask.
 pub fn with_composited_bounds<R>(bounds: Option<[i32; 4]>, paint: impl FnOnce() -> R) -> R {

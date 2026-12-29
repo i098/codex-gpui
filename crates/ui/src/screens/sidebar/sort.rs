@@ -3,7 +3,7 @@
 //! `Manual order`), `Show` ▸ (`Project chats`, `Archived chats`), and `New section`. The app
 //! persists [`ChatOptions`] and sorts again on [`ChatOrderChanged`].
 use super::*;
-use crate::composer::popover;
+use crate::composer::opaque_popover;
 
 /// The original's `chatSortMode`. 26.1007 maps a stored `created_at` to `updated_at`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -402,12 +402,12 @@ fn options_row(
                 ..Default::default()
             }))
         })
-        .children(lead.map(|name| icon(name, 16., t.text.opacity(0.8))))
+        .children(lead.map(|name| icon(name, 16., t.text_default_nav)))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .child(text(label, 13., 18.5714, 430., t.text.opacity(0.8))),
+                .child(text(label, 13., 18.5714, 430., t.text_default_nav)),
         )
         .children(trail.map(|(name, color)| icon(name, 16., color)))
 }
@@ -523,7 +523,7 @@ impl HomeSidebar {
             );
         }
         let focus = menu.focus.clone();
-        let main = popover(t, WIDTH, |d| d.p(px(4.)).children(rows))
+        let main = opaque_popover(t, WIDTH, |d| d.p(px(4.)).children(rows))
             .id("chat-options-menu")
             .role(gpui::Role::Menu)
             .aria_label("Chat sidebar options")
@@ -564,7 +564,7 @@ impl HomeSidebar {
                 anchored()
                     .position(point(menu.at.left() + px(WIDTH - 4.), y.floor()))
                     .child(
-                        popover(t, SUB_WIDTH, |d| d.p(px(4.)).children(rows))
+                        opaque_popover(t, SUB_WIDTH, |d| d.p(px(4.)).children(rows))
                             .mt(y - y.floor() - px(12.))
                             .id("chat-options-submenu"),
                     )

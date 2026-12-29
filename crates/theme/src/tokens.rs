@@ -79,7 +79,7 @@ pub struct Theme {
     pub warning_surface: Hsla,
     /// `var(--color-text)` Primary text.
     pub text: Hsla,
-    /// `color-mix(in oklab, var(--color-text) 85%, transparent)` Sidebar nav rows and header title.
+    /// `color-mix(in oklab, var(--color-text) 80%, transparent)` Sidebar nav rows and header title.
     pub text_default_nav: Hsla,
     /// `var(--color-token-text-secondary)`
     pub text_secondary: Hsla,
@@ -245,10 +245,22 @@ impl Theme {
             dialog_overlay: rgba(0x00000022).into(),
             warning_surface: rgba(0x281105ff).into(),
             text: rgba(0xffffffff).into(),
-            text_default_nav: white_mix(0.85),
+            text_default_nav: white_mix(0.8),
+            #[cfg(target_os = "macos")]
+            text_secondary: white_mix(0.65),
+            #[cfg(not(target_os = "macos"))]
             text_secondary: rgba(0xffffffa6).into(),
+            #[cfg(target_os = "macos")]
+            text_description: white_mix(0.65),
+            #[cfg(not(target_os = "macos"))]
             text_description: rgba(0xffffffa6).into(),
+            #[cfg(target_os = "macos")]
+            text_tertiary: white_mix(0.498039),
+            #[cfg(not(target_os = "macos"))]
             text_tertiary: rgba(0xffffff7f).into(),
+            #[cfg(target_os = "macos")]
+            text_disabled: white_mix(0.498039),
+            #[cfg(not(target_os = "macos"))]
             text_disabled: rgba(0xffffff7f).into(),
             text_inverse: rgba(0x0d0d0dff).into(),
             text_primary_solid: rgba(0x2d2d2dff).into(),
@@ -342,7 +354,7 @@ impl Theme {
             dialog_overlay: rgba(0x00000022).into(),
             warning_surface: rgba(0xfff5f0ff).into(),
             text: rgba(0x1a1c1fff).into(),
-            text_default_nav: rgba(0x1a1c1fd9).into(),
+            text_default_nav: rgba(0x1a1c1fcc).into(),
             text_secondary: rgba(0x1a1c1fa6).into(),
             text_description: rgba(0x5d5d5dff).into(),
             text_tertiary: rgba(0x1a1c1f7e).into(),
