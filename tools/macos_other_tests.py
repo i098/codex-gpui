@@ -16,7 +16,15 @@ ROOT = Path(__file__).resolve().parent.parent
 GUARD = 'cfg!(target_os = "macos")'
 CRATE_GUARD = re.compile(r'#!\[cfg\(target_os\s*=\s*"macos"\)\]')
 SKIP_MACRO = "skip_unless_macos!"
+FN_CFG_GUARD = re.compile(r'#\[cfg\(\s*target_os\s*=\s*"macos"\s*\)\]')
 SKIP_NOTICE = re.compile(r"^skipped (\S+): the Metal replay requires macOS$", re.M)
+
+
+def has_fn_cfg_guard(text):
+    return any(
+        "#[test]" in match.group("attrs") and FN_CFG_GUARD.search(match.group("attrs"))
+        for match in guarded.TEST_FN.finditer(text)
+    )
 
 
 def excluded_other_tests(root=ROOT):
@@ -30,7 +38,7 @@ def other_test_files(root):
         text = path.read_text()
         if GUARD in text:
             continue
-        if SKIP_MACRO in text or CRATE_GUARD.search(text):
+        if SKIP_MACRO in text or CRATE_GUARD.search(text) or has_fn_cfg_guard(text):
             files.append(path)
     return files
 
@@ -43,6 +51,8 @@ def file_kind(path):
         return "crate"
     if SKIP_MACRO in text:
         return "skip"
+    if has_fn_cfg_guard(text):
+        return "fn_cfg"
     return "plain"
 
 
@@ -230,10 +240,14 @@ def run_suite(
     selected = shard_targets(targets, expected, shard, shards)
     skip_files = sum(1 for path in files if file_kind(path) == "skip")
     crate_files = sum(1 for path in files if file_kind(path) == "crate")
+    fn_cfg_files = sum(1 for path in files if file_kind(path) == "fn_cfg")
     ignored = sum(1 for test in tests if test["ignored"])
     selected_expected = sum(len(expected.get(target, [])) for target in selected)
     selected_skipped = sum(1 for key in skipped if key.partition("::")[0] in set(selected))
-    print(f"macOS-only app test files: {len(files)} ({skip_files} skip_unless_macos, {crate_files} crate-level)")
+    print(
+        f"macOS-only app test files: {len(files)} "
+        f"({skip_files} skip_unless_macos, {crate_files} crate-level, {fn_cfg_files} fn-level)"
+    )
     print(f"app test targets without a cfg! guard: {len(targets)}")
     print(f"tests: {len(tests)} total, {sum(len(v) for v in expected.values())} expected, {ignored} ignored, {len(skipped)} excluded")
     print(f"shard {shard}/{shards}: {len(selected)} targets, {selected_expected - selected_skipped} tests expected to run")
