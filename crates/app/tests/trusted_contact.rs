@@ -66,21 +66,6 @@ impl Host for Backend {
     }
 }
 
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|b| b.is_some())
-}
-
 fn type_into(fx: &mut Fx, field: &str, text: &str) -> Result<()> {
     let bounds = fx
         .cx
@@ -130,32 +115,32 @@ fn invite_resend_and_remove() -> Result<()> {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
     fx.wait("Add contact", |fx| {
-        visible(fx, "add-trusted-contact-button")
+        fx.visible_id("add-trusted-contact-button")
     })?;
     shot(&mut fx, "empty")?;
 
-    click(&mut fx, "add-trusted-contact-button")?;
+    fx.click_id("add-trusted-contact-button")?;
     type_into(&mut fx, "Name", "Ada Lovelace")?;
     type_into(&mut fx, "Email", "blocked@example.com")?;
     // Send stays inert until the consent box is checked.
-    click(&mut fx, "trusted-contact-send")?;
+    fx.click_id("trusted-contact-send")?;
     ensure!(
         contact_calls(&backend, "POST").is_empty(),
         "sent without consent"
     );
-    click(&mut fx, "trusted-contact-consent")?;
-    click(&mut fx, "trusted-contact-send")?;
+    fx.click_id("trusted-contact-consent")?;
+    fx.click_id("trusted-contact-send")?;
     fx.wait("blocked answer", |fx| {
-        contact_calls(&backend, "POST").len() == 1 && visible(fx, "trusted-contact-send")
+        contact_calls(&backend, "POST").len() == 1 && fx.visible_id("trusted-contact-send")
     })?;
     shot(&mut fx, "blocked")?;
     type_into(&mut fx, "Email", "")?;
     fx.keys(&["backspace"; 19].join(" "))?;
     fx.type_text("ada@example.com")?;
     shot(&mut fx, "form")?;
-    click(&mut fx, "trusted-contact-send")?;
+    fx.click_id("trusted-contact-send")?;
     fx.wait("pending contact", |fx| {
-        visible(fx, "trusted-contact-resend")
+        fx.visible_id("trusted-contact-resend")
     })?;
     let (url, body) = contact_calls(&backend, "POST").pop().context("POST")?;
     ensure!(url == "/trusted_contact", "{url}");
@@ -165,7 +150,7 @@ fn invite_resend_and_remove() -> Result<()> {
     );
     shot(&mut fx, "pending")?;
 
-    click(&mut fx, "trusted-contact-resend")?;
+    fx.click_id("trusted-contact-resend")?;
     fx.wait("resend", |_| !contact_calls(&backend, "PUT").is_empty())?;
     let (url, body) = contact_calls(&backend, "PUT").pop().context("PUT")?;
     ensure!(
@@ -173,9 +158,9 @@ fn invite_resend_and_remove() -> Result<()> {
         "{url} {body}"
     );
 
-    click(&mut fx, "trusted-contact-remove")?;
+    fx.click_id("trusted-contact-remove")?;
     fx.keys("tab enter")?;
-    fx.wait("removed", |fx| visible(fx, "add-trusted-contact-button"))?;
+    fx.wait("removed", |fx| fx.visible_id("add-trusted-contact-button"))?;
     ensure!(contact_calls(&backend, "DELETE") == [("/trusted_contact/tc-1".into(), Value::Null)]);
     shot(&mut fx, "removed")?;
     Ok(())

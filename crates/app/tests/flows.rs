@@ -1082,19 +1082,21 @@ fn profile_menu_dismiss() -> Result<String> {
 fn profile_menu_rows() -> Result<String> {
     let mut lines = script(None, |_| {})?;
     // Each recorded exchange answers one request; startup reads the account too.
-    for _ in 0..4 {
-        lines.extend(exchange(
-            "account/read",
-            json!({
-                "account": {"type": "chatgpt", "email": "user@example.com", "planType": "pro"},
-                "requiresOpenaiAuth": true,
-            }),
-        ));
-        lines.extend(exchange(
-            "account/rateLimits/read",
-            json!({"rateLimits": {"primary": {"usedPercent": 1}, "planType": "pro"}}),
-        ));
-    }
+    extend_exchange(
+        &mut lines,
+        "account/read",
+        json!({
+            "account": {"type": "chatgpt", "email": "user@example.com", "planType": "pro"},
+            "requiresOpenaiAuth": true,
+        }),
+        4,
+    );
+    extend_exchange(
+        &mut lines,
+        "account/rateLimits/read",
+        json!({"rateLimits": {"primary": {"usedPercent": 1}, "planType": "pro"}}),
+        4,
+    );
     let mut fx = Fx::scripted(lines)?;
     fx.click(avatar(&fx))?;
     fx.wait("the profile", |fx| fx.shell(|s| s.profile.plan.is_some()))?;

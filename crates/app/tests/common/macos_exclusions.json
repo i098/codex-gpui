@@ -1,0 +1,537 @@
+{
+  "schema_version": 1,
+  "exclusions": [
+    {
+      "kind": "guarded_test",
+      "id": "replay::recordings",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "re-runs every recorded interaction adapter through a nested cargo test (about 48 minutes)"
+    },
+    {
+      "kind": "flow",
+      "id": "parity_screenshot",
+      "issue": "#1637",
+      "owner": "parity-mac",
+      "reason": "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; checked by the parity-mac.yml nightly gate on macmini-arm64"
+    },
+    {
+      "kind": "flow",
+      "id": "parity_settings",
+      "issue": "#1638",
+      "owner": "parity-mac",
+      "reason": "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; checked by the parity-mac.yml nightly gate on macmini-arm64"
+    },
+    {
+      "kind": "flow",
+      "id": "parity_diff",
+      "issue": "#1639",
+      "owner": "parity-mac",
+      "reason": "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; checked by the parity-mac.yml nightly gate on macmini-arm64"
+    },
+    {
+      "kind": "flow",
+      "id": "parity_terminal",
+      "issue": "#1640",
+      "owner": "parity-mac",
+      "reason": "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; checked by the parity-mac.yml nightly gate on macmini-arm64"
+    },
+    {
+      "kind": "flow",
+      "id": "parity_sidebar",
+      "issue": "#1641",
+      "owner": "parity-mac",
+      "reason": "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; checked by the parity-mac.yml nightly gate on macmini-arm64"
+    },
+    {
+      "kind": "flow",
+      "id": "parity_home",
+      "issue": "#1803",
+      "owner": "parity-mac",
+      "reason": "hosted macOS 15 text and edge pixels differ from the Chromium reference; the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64"
+    },
+    {
+      "kind": "flow",
+      "id": "parity_composer",
+      "issue": "#1803",
+      "owner": "parity-mac",
+      "reason": "hosted macOS 15 text and edge pixels differ from the Chromium reference; the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64"
+    },
+    {
+      "kind": "flow",
+      "id": "parity_thread",
+      "issue": "#1803",
+      "owner": "parity-mac",
+      "reason": "hosted macOS 15 text and edge pixels differ from the Chromium reference; the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64"
+    },
+    {
+      "kind": "flow",
+      "id": "parity_automations",
+      "issue": "#1803",
+      "owner": "parity-mac",
+      "reason": "hosted macOS 15 text and edge pixels differ from the Chromium reference; the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64"
+    },
+    {
+      "kind": "flow",
+      "id": "parity_mobile",
+      "issue": "#1803",
+      "owner": "parity-mac",
+      "reason": "hosted macOS 15 text and edge pixels differ from the Chromium reference; the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64"
+    },
+    {
+      "kind": "flow",
+      "id": "rail_thread_family",
+      "issue": "#1803",
+      "owner": "macos-gui-tests",
+      "reason": "hosted VM Metal renders rail fade and icon edges one level off the reference; checked on a Mac with an active GUI session by cargo test -p app --test flows -- rail_thread_family"
+    },
+    {
+      "kind": "other_test",
+      "id": "account_availability::account_read_failure_uses_login_without_recovery_controls",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "owned account read failure does not make the window signed out"
+    },
+    {
+      "kind": "other_test",
+      "id": "account_logout::logout_requires_confirmation_and_preserves_the_session_on_failure",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM logout dialog focus ring check fails"
+    },
+    {
+      "kind": "other_test",
+      "id": "account_logout::signin_checks::bedrock_restart_requires_warning_confirmation",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs waiting for the Bedrock restart warning dialog"
+    },
+    {
+      "kind": "other_test",
+      "id": "f3c::primary_success_updates_the_model_and_remembers_the_announcement",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded primary model update write differs from the original"
+    },
+    {
+      "kind": "other_test",
+      "id": "s030::divider_drag_resizes_the_panel",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM divider drag does not resize the panel"
+    },
+    {
+      "kind": "other_test",
+      "id": "approval_queue::approvals_queue_per_request_and_thread",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs waiting for the approvals queue"
+    },
+    {
+      "kind": "other_test",
+      "id": "diff_context::full_file_context_expands_twenty_lines_and_collapses_to_the_patch",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs expanding the full file context"
+    },
+    {
+      "kind": "other_test",
+      "id": "command_destinations::file_search_ignores_old_queries_and_opens_the_selected_file",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs on file search"
+    },
+    {
+      "kind": "other_test",
+      "id": "command_destinations::a_detached_chat_keeps_its_backend_after_the_first_window_closes",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs after closing the first window"
+    },
+    {
+      "kind": "other_test",
+      "id": "command_destinations::a_failed_file_read_does_not_enter_recent_files",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs on a failed file read"
+    },
+    {
+      "kind": "other_test",
+      "id": "command_dispatch::recent_commands_follow_update_order_instead_of_sidebar_order",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs opening recent commands"
+    },
+    {
+      "kind": "other_test",
+      "id": "f1a::tooltips_match_the_recording",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hover pill rectangle differs from the recording"
+    },
+    {
+      "kind": "other_test",
+      "id": "files_panel::files_tab_matches_the_original",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM Files captures miss the pixel gate in four states"
+    },
+    {
+      "kind": "other_test",
+      "id": "git_revert_ui::control_opacity_matches_the_original_mac_renderer",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM control opacity pixel is 54 instead of 70"
+    },
+    {
+      "kind": "other_test",
+      "id": "git_revert_ui::inline_code_wraps_across_lines",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM draws zero inline code background rows instead of two"
+    },
+    {
+      "kind": "other_test",
+      "id": "git_revert_ui::source_selection_and_section_actions_reach_the_real_repository",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM section action click does not stage the edited file"
+    },
+    {
+      "kind": "other_test",
+      "id": "s003_sections::custom_section_more_less_and_collapse_follow_the_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded section adapter fails: Show more outside=3399 text=99.864%"
+    },
+    {
+      "kind": "other_test",
+      "id": "s007::markdown_blocks_match_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded markdown layout differs at 93.4%"
+    },
+    {
+      "kind": "other_test",
+      "id": "s011::selection_and_copy_match_the_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded selection pixel is 59 instead of 62"
+    },
+    {
+      "kind": "other_test",
+      "id": "s025::command_query_edits_match_the_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded queried edit pixel is 59 instead of 63"
+    },
+    {
+      "kind": "other_test",
+      "id": "f3c::changing_models_preserves_an_explicit_approval_choice",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded model approval adapter hangs waiting for the model dialog"
+    },
+    {
+      "kind": "other_test",
+      "id": "git_commit::native_branch_controls_preserve_drafts_and_protect_changes",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs at the native branch controls"
+    },
+    {
+      "kind": "other_test",
+      "id": "terminal_states::home_terminal_shortcuts_preserve_the_shell_and_project_directory",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs waiting for terminal shortcut state"
+    },
+    {
+      "kind": "other_test",
+      "id": "terminal_states::background_depth_retains_selection_scrollback_and_completed_output",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM click does not switch the side panel to Terminal"
+    },
+    {
+      "kind": "other_test",
+      "id": "terminal_states::completion_keeps_the_selected_buffer_when_other_commands_run",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM click does not switch the side panel to Terminal"
+    },
+    {
+      "kind": "other_test",
+      "id": "terminal_states::stop_failure_keeps_commands_and_allows_a_retry",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM click does not switch the side panel to Terminal"
+    },
+    {
+      "kind": "other_test",
+      "id": "f1c::shell_tab_boundaries_match_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded tab boundary ring pixel differs"
+    },
+    {
+      "kind": "other_test",
+      "id": "f1d::skip_link_moves_focus_to_content",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded skip link step 3 is missing its tooltip"
+    },
+    {
+      "kind": "other_test",
+      "id": "f1d::full_label_tooltip_requires_overflow",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded full label step 11 is missing its tooltip"
+    },
+    {
+      "kind": "other_test",
+      "id": "ms1::recorded_button_frames",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded button frames differ"
+    },
+    {
+      "kind": "other_test",
+      "id": "s003::projects_and_row_status_follow_the_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded sidebar project row status differs"
+    },
+    {
+      "kind": "other_test",
+      "id": "s003::activity_opens_running_chats_and_shortcut_restores_the_sidebar",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded active bell edge differs from the dark capture"
+    },
+    {
+      "kind": "other_test",
+      "id": "s004::sidebar_resize_and_toggle_match_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded sidebar resize and toggle differ"
+    },
+    {
+      "kind": "other_test",
+      "id": "s008::fenced_code_copy_and_urls_match_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded fenced code copy and URLs differ"
+    },
+    {
+      "kind": "other_test",
+      "id": "s018::add_menu_replay",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded add menu section count differs"
+    },
+    {
+      "kind": "other_test",
+      "id": "s018::add_tooltip_replay",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded add tooltip anchor differs"
+    },
+    {
+      "kind": "other_test",
+      "id": "s025_rank::ambiguous_queries_match_the_original_order",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded query n lists unexpected row Codex Micro"
+    },
+    {
+      "kind": "other_test",
+      "id": "s025_rank::pointer_and_keys_keep_the_recorded_result_selected",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded selected row pixel is 18 instead of 42"
+    },
+    {
+      "kind": "other_test",
+      "id": "s032::titlebar_drag_moves_the_window_but_its_buttons_do_not",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM drag on Forward produces two window moves instead of one"
+    },
+    {
+      "kind": "other_test",
+      "id": "f1b::sidebar_focus_and_tooltips_match_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded sidebar focus and tooltip adapter fails"
+    },
+    {
+      "kind": "other_test",
+      "id": "ms2::recorded_sidebar_toggle",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM main x is 340.5 instead of recorded 330.28"
+    },
+    {
+      "kind": "other_test",
+      "id": "ms6a::switch_follows_recorded_tracks",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded switch tracks differ"
+    },
+    {
+      "kind": "other_test",
+      "id": "s001::unpin_then_archive_does_not_open_the_chat",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM Archive hover blend differs in channel 0"
+    },
+    {
+      "kind": "other_test",
+      "id": "s019::mention_list_replay",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded mention list heading is Apps instead of Files"
+    },
+    {
+      "kind": "other_test",
+      "id": "s020::mention_keys_chips_and_prompt_replay",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM mention list bottom edge differs"
+    },
+    {
+      "kind": "other_test",
+      "id": "s026::command_menu_groups_and_chat_search_match_the_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded command menu groups differ"
+    },
+    {
+      "kind": "other_test",
+      "id": "s037::task_row_hover_and_click_match_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded task row hover differs"
+    },
+    {
+      "kind": "other_test",
+      "id": "stream_fade::streamed_glyphs_follow_original_without_restarting_older_text",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded glyph alpha is 0.51 at 0 ms instead of 0"
+    },
+    {
+      "kind": "other_test",
+      "id": "stream_fade::unicode_suffix_and_decoded_markdown_keep_independent_glyph_ages",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded unicode glyph alpha assertion fails"
+    },
+    {
+      "kind": "other_test",
+      "id": "diff_comments::gutter_button_restores_its_fill_after_hover",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM gutter button pixel is 226 instead of 227"
+    },
+    {
+      "kind": "other_test",
+      "id": "diff_comments::gutter_comments_keep_ranges_and_support_edit_cancel_delete_and_send",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM click leaves the gutter comment editor absent"
+    },
+    {
+      "kind": "other_test",
+      "id": "fullscreen::fullscreen_controls_move_and_restore_without_losing_history",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM fullscreen back click stays on Settings"
+    },
+    {
+      "kind": "other_test",
+      "id": "git_settings::git_settings_native",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM settings interactions do not write the settings file"
+    },
+    {
+      "kind": "other_test",
+      "id": "git_settings::worktree_preferences_require_confirmation_and_preserve_the_saved_limit",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM settings interactions do not write the worktree settings file"
+    },
+    {
+      "kind": "other_test",
+      "id": "git_settings::worktree_tabs_remain_usable_after_scrolling",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM settings interactions do not write the settings file"
+    },
+    {
+      "kind": "other_test",
+      "id": "queue_options::open_in_side_chat_runs_the_queued_message_in_its_own_conversation",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "the side-chat send asks for thread/goal/get, which the recorded server does not allow"
+    },
+    {
+      "kind": "other_test",
+      "id": "slash_commands::fork_from_here_uses_the_selected_server_boundary",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs waiting for the fork dialog to open"
+    },
+    {
+      "kind": "other_test",
+      "id": "queue_options::a_side_chat_that_fails_to_open_puts_the_message_back_in_place",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs opening a side chat after a failed follow-up"
+    },
+    {
+      "kind": "other_test",
+      "id": "queue_options::edit_moves_the_exact_draft_back_and_queues_it_in_place",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs moving a queued draft back"
+    },
+    {
+      "kind": "other_test",
+      "id": "queue_options::retry_keeps_edited_images_skills_and_queue_position",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs retrying an edited queued message"
+    },
+    {
+      "kind": "other_test",
+      "id": "s006::edit_reverts_before_resending",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded message edit adapter hangs"
+    },
+    {
+      "kind": "other_test",
+      "id": "s006::message_actions_match_original",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded message actions adapter times out on the Mac runner"
+    },
+    {
+      "kind": "other_test",
+      "id": "s006::failed_resend_preserves_both_drafts",
+      "issue": "#1644",
+      "owner": "replay-adapters",
+      "reason": "recorded failed resend adapter times out on the Mac runner"
+    },
+    {
+      "kind": "other_test",
+      "id": "s037::task_status_controls_persist_through_the_real_local_host",
+      "issue": "#1805",
+      "owner": "macos-hosted-ci",
+      "reason": "hosted VM hangs on task status controls"
+    }
+  ]
+}

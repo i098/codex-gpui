@@ -74,21 +74,6 @@ impl Host for Backend {
     }
 }
 
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|b| b.is_some())
-}
-
 fn type_into(fx: &mut Fx, field: &str, text: &str) -> Result<()> {
     let bounds = fx
         .cx
@@ -125,43 +110,43 @@ fn pin_and_lockdown() -> Result<()> {
     fx.cx.update_window(fx.window, |_, window, cx| {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
-    fx.wait("Create a PIN", |fx| visible(fx, "account-pin-create"))?;
+    fx.wait("Create a PIN", |fx| fx.visible_id("account-pin-create"))?;
     shot(&mut fx, "no-pin")?;
 
-    click(&mut fx, "account-pin-create")?;
+    fx.click_id("account-pin-create")?;
     type_into(&mut fx, "New PIN", "1234")?;
     type_into(&mut fx, "Confirm new PIN", "1235")?;
-    click(&mut fx, "account-pin-submit")?;
+    fx.click_id("account-pin-submit")?;
     ensure!(posts(&backend) == 0, "sent mismatched PINs");
     shot(&mut fx, "mismatch")?;
     type_into(&mut fx, "Confirm new PIN", "")?;
     fx.keys("backspace")?;
     fx.type_text("4")?;
-    click(&mut fx, "account-pin-submit")?;
-    fx.wait("PIN created", |fx| visible(fx, "account-pin-change"))?;
+    fx.click_id("account-pin-submit")?;
+    fx.wait("PIN created", |fx| fx.visible_id("account-pin-change"))?;
     ensure!(backend.pin.lock().unwrap().as_deref() == Some("1234"));
     shot(&mut fx, "has-pin")?;
 
-    click(&mut fx, "account-pin-change")?;
+    fx.click_id("account-pin-change")?;
     type_into(&mut fx, "Current PIN", "9999")?;
-    click(&mut fx, "account-pin-submit")?;
+    fx.click_id("account-pin-submit")?;
     fx.wait("refused PIN", |_| posts(&backend) == 2)?;
     fx.advance(std::time::Duration::from_millis(50))?;
     shot(&mut fx, "incorrect")?;
     type_into(&mut fx, "Current PIN", "")?;
     fx.keys(&["backspace"; 4].join(" "))?;
     fx.type_text("1234")?;
-    click(&mut fx, "account-pin-submit")?;
+    fx.click_id("account-pin-submit")?;
     fx.wait("new PIN step", |fx| {
-        visible(fx, "account-pin-field-Confirm new PIN")
+        fx.visible_id("account-pin-field-Confirm new PIN")
     })?;
     type_into(&mut fx, "New PIN", "4321")?;
     type_into(&mut fx, "Confirm new PIN", "4321")?;
-    click(&mut fx, "account-pin-submit")?;
-    fx.wait("PIN changed", |fx| visible(fx, "account-pin-change"))?;
+    fx.click_id("account-pin-submit")?;
+    fx.wait("PIN changed", |fx| fx.visible_id("account-pin-change"))?;
     ensure!(backend.pin.lock().unwrap().as_deref() == Some("4321"));
 
-    click(&mut fx, "lockdown-mode")?;
+    fx.click_id("lockdown-mode")?;
     fx.wait("lockdown on", |_| *backend.lockdown.lock().unwrap())?;
     fx.advance(std::time::Duration::from_millis(300))?;
     shot(&mut fx, "lockdown-on")?;

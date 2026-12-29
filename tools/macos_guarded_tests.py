@@ -10,6 +10,9 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import macos_exclusions as exclusions
+
 ROOT = Path(__file__).resolve().parent.parent
 GUARD = 'cfg!(target_os = "macos")'
 GUARD_RETURN = re.compile(r'if\s*!\s*cfg!\s*\(\s*target_os\s*=\s*"macos"\s*\)')
@@ -18,71 +21,13 @@ GUARD_MACRO = re.compile(r'skip_unless_macos!\s*\(')
 TEST_FN = re.compile(r'(?P<attrs>(?:#\[[^\]]*\]\s*)*)fn\s+(?P<name>\w+)\s*\(')
 FLOW_DEF = re.compile(r'^\s*\("([a-z0-9_]+)",', re.M)
 
-EXCLUDED_TESTS = {
-    "replay::recordings": (
-        "#1644",
-        "re-runs every recorded interaction adapter through a nested cargo test (about 48 minutes)",
-    ),
-}
 
-EXCLUDED_FLOWS = {
-    "parity_screenshot": (
-        "#1637",
-        "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; "
-        "checked by the parity-mac.yml nightly gate on macmini-arm64",
-    ),
-    "parity_settings": (
-        "#1638",
-        "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; "
-        "checked by the parity-mac.yml nightly gate on macmini-arm64",
-    ),
-    "parity_diff": (
-        "#1639",
-        "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; "
-        "checked by the parity-mac.yml nightly gate on macmini-arm64",
-    ),
-    "parity_terminal": (
-        "#1640",
-        "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; "
-        "checked by the parity-mac.yml nightly gate on macmini-arm64",
-    ),
-    "parity_sidebar": (
-        "#1641",
-        "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; "
-        "checked by the parity-mac.yml nightly gate on macmini-arm64",
-    ),
-    "parity_home": (
-        "#1803",
-        "hosted macOS 15 text and edge pixels differ from the Chromium reference; "
-        "the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64",
-    ),
-    "parity_composer": (
-        "#1803",
-        "hosted macOS 15 text and edge pixels differ from the Chromium reference; "
-        "the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64",
-    ),
-    "parity_thread": (
-        "#1803",
-        "hosted macOS 15 text and edge pixels differ from the Chromium reference; "
-        "the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64",
-    ),
-    "parity_automations": (
-        "#1803",
-        "hosted macOS 15 text and edge pixels differ from the Chromium reference; "
-        "the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64",
-    ),
-    "parity_mobile": (
-        "#1803",
-        "hosted macOS 15 text and edge pixels differ from the Chromium reference; "
-        "the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64",
-    ),
-    "rail_thread_family": (
-        "#1803",
-        "hosted VM Metal renders rail fade and icon edges one level off the reference; "
-        "checked on a Mac with an active GUI session by "
-        "cargo test -p app --test flows -- rail_thread_family",
-    ),
-}
+def excluded_tests(root=ROOT):
+    return exclusions.exclusions_by_kind(Path(root), "guarded_test")
+
+
+def excluded_flows(root=ROOT):
+    return exclusions.exclusions_by_kind(Path(root), "flow")
 
 def app_test_files(root):
     tests_dir = root / "crates" / "app" / "tests"
@@ -177,14 +122,16 @@ def expected_tests(tests, skip):
     return expected, skipped
 
 
-def exclusion_records(skip, excluded):
+def exclusion_records(skip, excluded, test_entries=None, flow_entries=None):
+    test_entries = {} if test_entries is None else test_entries
+    flow_entries = {} if flow_entries is None else flow_entries
     records = []
     for key in skip:
-        issue, reason = EXCLUDED_TESTS.get(key, ("", ""))
-        records.append((key, issue, reason))
+        entry = test_entries.get(key)
+        records.append((key, entry))
     for name in excluded:
-        issue, reason = EXCLUDED_FLOWS.get(name, ("", ""))
-        records.append((f"flows::{name}", issue, reason))
+        entry = flow_entries.get(name)
+        records.append((f"flows::{name}", entry))
     return records
 
 
@@ -382,8 +329,10 @@ def run_single_test(root, target, name, timeout, log_dir):
 
 
 def run_suite(root, skip=None, flows_exclude=None, timeout=900, log_dir=None):
-    skip = list(EXCLUDED_TESTS) if skip is None else skip
-    excluded = list(EXCLUDED_FLOWS) if flows_exclude is None else flows_exclude
+    test_entries = excluded_tests(root) if skip is None else {}
+    flow_entries = excluded_flows(root) if flows_exclude is None else {}
+    skip = list(test_entries) if skip is None else skip
+    excluded = list(flow_entries) if flows_exclude is None else flows_exclude
     files, targets, tests = discover(root)
     expected, skipped = expected_tests(tests, skip)
     all_flows = flow_names(root)
@@ -396,8 +345,8 @@ def run_suite(root, skip=None, flows_exclude=None, timeout=900, log_dir=None):
     print(f"guarded tests: {len(guarded)} ({len(runnable_guarded)} run, {len(guarded) - len(runnable_guarded)} excluded or ignored)")
     print(f"expected app tests: {sum(len(v) for v in expected.values())} before named exclusions")
     print(f"flows: {len(all_flows)} ({len(all_flows) - len(excluded)} expected to run)")
-    for key, issue, reason in exclusion_records(skip, excluded):
-        detail = f" ({issue}: {reason})" if issue else ""
+    for key, entry in exclusion_records(skip, excluded, test_entries, flow_entries):
+        detail = entry.detail() if entry else ""
         print(f"EXCLUDED {key}{detail}")
     if not files or not expected:
         print("::error::no macOS-guarded tests found")
@@ -502,8 +451,10 @@ def main():
         print(f"cfg guard occurrences: {occurrences} in {file_count} files")
         print(f"targets: {len(targets)}")
         print(f"guarded tests: {len(guarded)}")
-        for key, issue, reason in exclusion_records(EXCLUDED_TESTS, EXCLUDED_FLOWS):
-            print(f"EXCLUDED {key} ({issue}: {reason})")
+        test_entries = excluded_tests(root)
+        flow_entries = excluded_flows(root)
+        for key, entry in exclusion_records(test_entries, flow_entries, test_entries, flow_entries):
+            print(f"EXCLUDED {key}{entry.detail() if entry else ''}")
         for target in targets:
             names = [t["name"] for t in tests if t["target"] == target and t["mac_applicable"]]
             print(f"{target}: {len(names)}")

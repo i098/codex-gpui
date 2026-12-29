@@ -96,15 +96,19 @@ class Verification(unittest.TestCase):
         self.assertIn("flows: expected 2 passed, got 1 of 1", errors)
 
     def test_named_exclusions_have_a_reason_and_an_issue(self):
-        for key, (issue, reason) in mg.EXCLUDED_TESTS.items():
-            self.assertRegex(issue, r"^#\d+$", key)
-            self.assertTrue(reason, key)
-        for name, (issue, reason) in mg.EXCLUDED_FLOWS.items():
-            self.assertRegex(issue, r"^#\d+$", name)
-            self.assertTrue(reason, name)
-        self.assertEqual(set(mg.EXCLUDED_TESTS), {"replay::recordings"})
+        test_entries = mg.excluded_tests(mg.ROOT)
+        flow_entries = mg.excluded_flows(mg.ROOT)
+        for key, entry in test_entries.items():
+            self.assertRegex(entry.issue, r"^#\d+$", key)
+            self.assertTrue(entry.owner, key)
+            self.assertTrue(entry.reason, key)
+        for name, entry in flow_entries.items():
+            self.assertRegex(entry.issue, r"^#\d+$", name)
+            self.assertTrue(entry.owner, name)
+            self.assertTrue(entry.reason, name)
+        self.assertEqual(set(test_entries), {"replay::recordings"})
         self.assertEqual(
-            set(mg.EXCLUDED_FLOWS),
+            set(flow_entries),
             {
                 "parity_screenshot",
                 "parity_settings",
@@ -119,8 +123,8 @@ class Verification(unittest.TestCase):
                 "rail_thread_family",
             },
         )
-        for name, (_, reason) in mg.EXCLUDED_FLOWS.items():
-            self.assertIn("checked", reason, name)
+        for name, entry in flow_entries.items():
+            self.assertIn("checked", entry.reason, name)
 
     def test_expected_tests_rejects_unknown_skip(self):
         tests = [{"target": "demo", "name": "a", "ignored": False, "guarded": True, "mac_applicable": True}]

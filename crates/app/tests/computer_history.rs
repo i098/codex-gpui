@@ -60,21 +60,6 @@ impl Host for Recorder {
     }
 }
 
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|b| b.is_some())
-}
-
 fn shot(fx: &mut Fx, name: &str) -> Result<()> {
     fx.capture_evidence("CGX_COMPUTER_HISTORY_EVIDENCE", name)
 }
@@ -147,16 +132,16 @@ fn turn_on_and_read_history() -> Result<()> {
     fx.cx.update_window(fx.window, |_, window, cx| {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
-    fx.wait("off state", |fx| visible(fx, "computer-history-turn-on"))?;
+    fx.wait("off state", |fx| fx.visible_id("computer-history-turn-on"))?;
     fx.advance(std::time::Duration::from_millis(500))?;
     shot(&mut fx, "off")?;
 
-    click(&mut fx, "computer-history-turn-on")?;
-    fx.wait("consent", |fx| visible(fx, "computer-history-consent"))?;
+    fx.click_id("computer-history-turn-on")?;
+    fx.wait("consent", |fx| fx.visible_id("computer-history-consent"))?;
     shot(&mut fx, "consent")?;
 
-    click(&mut fx, "computer-history-allow-all")?;
-    fx.wait("on state", |fx| visible(fx, "computer-history-ask"))?;
+    fx.click_id("computer-history-allow-all")?;
+    fx.wait("on state", |fx| fx.visible_id("computer-history-ask"))?;
     ensure!(
         recorder
             .log
@@ -169,14 +154,14 @@ fn turn_on_and_read_history() -> Result<()> {
     fx.advance(std::time::Duration::from_millis(300))?;
     shot(&mut fx, "on")?;
 
-    click(&mut fx, "computer-history-permissions")?;
+    fx.click_id("computer-history-permissions")?;
     fx.wait("permissions", |fx| {
-        visible(fx, "computer-history-permissions-dialog")
+        fx.visible_id("computer-history-permissions-dialog")
     })?;
     shot(&mut fx, "permissions")?;
-    click(&mut fx, "computer-history-permissions-save")?;
+    fx.click_id("computer-history-permissions-save")?;
     fx.wait("permissions saved", |fx| {
-        !visible(fx, "computer-history-permissions-dialog")
+        !fx.visible_id("computer-history-permissions-dialog")
     })?;
     ensure!(
         recorder

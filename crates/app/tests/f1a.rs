@@ -27,7 +27,7 @@ use std::{fs, thread};
 use theme::ActiveTheme as _;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
-const CWD: &str = "/tmp/cgx-mac/proj";
+use common::CWD;
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// Radix `delayDuration`; the recorded cold opens (200 ms plus the recorder's latency) must
 /// not be faster.

@@ -72,12 +72,12 @@ fn logout_requires_confirmation_and_preserves_the_session_on_failure() -> Result
     lines.extend(failed);
     lines.extend(exchange("account/logout", json!({})));
     // Home and thread dictation also read the account before and after sign-in.
-    for _ in 0..4 {
-        lines.extend(exchange(
-            "account/read",
-            json!({"account": {"type": "chatgpt", "email": "user@example.com", "planType": "promax"}, "requiresOpenaiAuth": true}),
-        ));
-    }
+    common::extend_exchange(
+        &mut lines,
+        "account/read",
+        json!({"account": {"type": "chatgpt", "email": "user@example.com", "planType": "promax"}, "requiresOpenaiAuth": true}),
+        4,
+    );
     // The signed-in startup reads the requirements for the permission options.
     lines.extend(exchange(
         "configRequirements/read",

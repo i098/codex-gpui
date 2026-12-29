@@ -78,21 +78,6 @@ impl Host for Backend {
     }
 }
 
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|b| b.is_some())
-}
-
 fn called(backend: &Backend, method: &str, url: &str) -> bool {
     let log = backend.log.lock().unwrap();
     log.iter().any(|(m, u)| m == method && u == url)
@@ -113,26 +98,27 @@ fn history_personalize_and_delete() -> Result<()> {
     fx.cx.update_window(fx.window, |_, window, cx| {
         root.update(cx, |root, cx| root.open_deep_link(&link, window, cx));
     })?;
-    fx.wait("ads controls", |fx| visible(fx, "ads-history-link"))?;
+    fx.wait("ads controls", |fx| fx.visible_id("ads-history-link"))?;
     shot(&mut fx, "main")?;
 
-    click(&mut fx, "ads-personalize")?;
+    fx.click_id("ads-personalize")?;
     fx.wait("personalized", |_| *backend.personalized.lock().unwrap())?;
 
-    click(&mut fx, "ads-history-link")?;
-    fx.wait("first page", |fx| visible(fx, "ads-load-more"))?;
-    click(&mut fx, "ads-load-more")?;
+    fx.click_id("ads-history-link")?;
+    fx.wait("first page", |fx| fx.visible_id("ads-load-more"))?;
+    fx.click_id("ads-load-more")?;
     fx.wait("second page", |fx| {
-        called(&backend, "GET", "/bazaar/history?cursor=next+page") && !visible(fx, "ads-load-more")
+        called(&backend, "GET", "/bazaar/history?cursor=next+page")
+            && !fx.visible_id("ads-load-more")
     })?;
     shot(&mut fx, "history")?;
-    click(&mut fx, "ads-back")?;
-    fx.wait("main again", |fx| visible(fx, "ads-delete"))?;
+    fx.click_id("ads-back")?;
+    fx.wait("main again", |fx| fx.visible_id("ads-delete"))?;
 
-    click(&mut fx, "ads-delete")?;
+    fx.click_id("ads-delete")?;
     fx.keys("tab enter")?;
     fx.wait("deleted", |_| called(&backend, "DELETE", "/bazaar/profile"))?;
-    click(&mut fx, "ads-topics-link")?;
+    fx.click_id("ads-topics-link")?;
     fx.wait("empty topics", |_| {
         called(&backend, "GET", "/bazaar/preferences")
     })?;

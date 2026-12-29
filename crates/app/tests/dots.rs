@@ -137,21 +137,6 @@ impl Host for Backend {
     }
 }
 
-fn visible(fx: &mut Fx, selector: &str) -> bool {
-    fx.cx
-        .debug_bounds(fx.window, selector)
-        .is_ok_and(|bounds| bounds.is_some())
-}
-
-fn click(fx: &mut Fx, selector: &str) -> Result<()> {
-    let bounds = fx
-        .cx
-        .debug_bounds(fx.window, selector)?
-        .with_context(|| format!("{selector} is not on screen"))?;
-    let center = bounds.center();
-    fx.click((f32::from(center.x), f32::from(center.y)))
-}
-
 fn backend(available: bool) -> Arc<Backend> {
     Arc::new(Backend {
         available,
@@ -169,7 +154,7 @@ fn click_your_dot(backend: Option<Arc<Backend>>) -> Result<Fx> {
         fx.root
             .update(&mut fx.cx, |root, cx| root.set_host(backend, cx));
     }
-    click(&mut fx, "your-dot")?;
+    fx.click_id("your-dot")?;
     Ok(fx)
 }
 
@@ -187,10 +172,10 @@ fn wait_ready(fx: &mut Fx) -> Result<()> {
 fn unreadable_account_offers_try_again() -> Result<()> {
     let mut fx = click_your_dot(None)?;
     ensure!(fx.route() == Route::Dots, "route {:?}", fx.route());
-    fx.wait("the error", |fx| visible(fx, "dots-retry"))?;
+    fx.wait("the error", |fx| fx.visible_id("dots-retry"))?;
     fx.capture_evidence("CGX_DOTS_EVIDENCE", "dots-error")?;
     ensure!(fx.cx.take_opened_url().is_none(), "a URL opened");
-    ensure!(visible(&mut fx, "your-dot"), "the row went away");
+    ensure!(fx.visible_id("your-dot"), "the row went away");
     Ok(())
 }
 
@@ -199,14 +184,14 @@ fn unavailable_dot_shows_the_error_and_drops_the_row() -> Result<()> {
     let backend = backend(false);
     let mut fx = click_your_dot(Some(backend.clone()))?;
     ensure!(fx.route() == Route::Dots, "route {:?}", fx.route());
-    fx.wait("the error", |fx| visible(fx, "dots-retry"))?;
-    fx.wait("the row to hide", |fx| !visible(fx, "your-dot"))?;
+    fx.wait("the error", |fx| fx.visible_id("dots-retry"))?;
+    fx.wait("the row to hide", |fx| !fx.visible_id("your-dot"))?;
     fx.capture_evidence("CGX_DOTS_EVIDENCE", "dots-unavailable")?;
-    click(&mut fx, "dots-retry")?;
+    fx.click_id("dots-retry")?;
     fx.wait("a second read", |_| {
         backend.reads.load(Ordering::SeqCst) == 2
     })?;
-    fx.wait("the error again", |fx| visible(fx, "dots-retry"))?;
+    fx.wait("the error again", |fx| fx.visible_id("dots-retry"))?;
     ensure!(fx.cx.take_opened_url().is_none(), "a URL opened");
     Ok(())
 }
@@ -231,15 +216,15 @@ fn available_dot_loads_native_thread_without_opening_a_url() -> Result<()> {
     let mut fx = click_your_dot(Some(backend.clone()))?;
     wait_ready(&mut fx)?;
     ensure!(fx.cx.take_opened_url().is_none(), "a URL opened");
-    ensure!(visible(&mut fx, "your-dot"), "the row went away");
-    ensure!(visible(&mut fx, "dots-page"), "the page is missing");
-    ensure!(visible(&mut fx, "dots-orb"), "the orb is missing");
+    ensure!(fx.visible_id("your-dot"), "the row went away");
+    ensure!(fx.visible_id("dots-page"), "the page is missing");
+    ensure!(fx.visible_id("dots-orb"), "the orb is missing");
     ensure!(
-        visible(&mut fx, "dots-msg-m-1") && visible(&mut fx, "dots-msg-m-2"),
+        fx.visible_id("dots-msg-m-1") && fx.visible_id("dots-msg-m-2"),
         "messages are missing"
     );
     ensure!(
-        !visible(&mut fx, "dots-onboarding"),
+        !fx.visible_id("dots-onboarding"),
         "onboarding showed for a thread with messages"
     );
     let (profile, messages) = fx.read(|root, cx| {
@@ -302,22 +287,22 @@ fn onboarding_focuses_composer_and_sends_a_message() -> Result<()> {
     let mut fx = click_your_dot(Some(backend.clone()))?;
     wait_ready(&mut fx)?;
     fx.advance(BASIC)?;
-    ensure!(visible(&mut fx, "dots-onboarding"), "onboarding is missing");
-    ensure!(visible(&mut fx, "dots-message"), "Message is missing");
-    ensure!(visible(&mut fx, "dots-voice-call"), "Voice call is missing");
+    ensure!(fx.visible_id("dots-onboarding"), "onboarding is missing");
+    ensure!(fx.visible_id("dots-message"), "Message is missing");
+    ensure!(fx.visible_id("dots-voice-call"), "Voice call is missing");
     ensure!(
-        visible(&mut fx, "dots-connect-phone"),
+        fx.visible_id("dots-connect-phone"),
         "Connect phone is missing"
     );
     ensure!(fx.cx.take_opened_url().is_none(), "a URL opened");
     fx.capture_evidence("CGX_DOTS_EVIDENCE", "dots-onboarding")?;
-    click(&mut fx, "dots-message")?;
+    fx.click_id("dots-message")?;
     fx.wait("composer focus", |fx| {
         fx.composer_focused().unwrap_or(false)
     })?;
     fx.advance(BASIC)?;
     ensure!(
-        !visible(&mut fx, "dots-onboarding"),
+        !fx.visible_id("dots-onboarding"),
         "onboarding did not dismiss"
     );
     fx.type_text("Plan my week")?;
@@ -363,7 +348,7 @@ fn onboarding_focuses_composer_and_sends_a_message() -> Result<()> {
     })?;
     fx.advance(BASIC)?;
     ensure!(
-        visible(&mut fx, "dots-msg-m-sent-1") && visible(&mut fx, "dots-msg-m-reply-1"),
+        fx.visible_id("dots-msg-m-sent-1") && fx.visible_id("dots-msg-m-reply-1"),
         "sent bubbles are missing"
     );
     fx.capture_evidence("CGX_DOTS_EVIDENCE", "dots-sent")?;
@@ -377,7 +362,7 @@ fn failed_send_shows_notice_and_removes_the_pending_message() -> Result<()> {
     let mut fx = click_your_dot(Some(backend))?;
     wait_ready(&mut fx)?;
     fx.advance(BASIC)?;
-    click(&mut fx, "dots-message")?;
+    fx.click_id("dots-message")?;
     fx.wait("composer focus", |fx| {
         fx.composer_focused().unwrap_or(false)
     })?;
@@ -400,11 +385,11 @@ fn failed_send_shows_notice_and_removes_the_pending_message() -> Result<()> {
     });
     ensure!(messages.is_empty(), "pending message stayed: {messages:?}");
     fx.advance(BASIC)?;
-    ensure!(visible(&mut fx, "dots-notice"), "notice is missing");
+    ensure!(fx.visible_id("dots-notice"), "notice is missing");
     fx.capture_evidence("CGX_DOTS_EVIDENCE", "dots-send-error")?;
-    click(&mut fx, "dots-notice-dismiss")?;
+    fx.click_id("dots-notice-dismiss")?;
     fx.advance(BASIC)?;
-    ensure!(!visible(&mut fx, "dots-notice"), "notice did not dismiss");
+    ensure!(!fx.visible_id("dots-notice"), "notice did not dismiss");
     Ok(())
 }
 
@@ -414,13 +399,13 @@ fn thread_load_failure_offers_retry_and_recovers() -> Result<()> {
     backend.fail_primary.store(true, Ordering::SeqCst);
     let mut fx = click_your_dot(Some(backend.clone()))?;
     ensure!(fx.route() == Route::Dots, "route {:?}", fx.route());
-    fx.wait("the error", |fx| visible(fx, "dots-retry"))?;
-    ensure!(visible(&mut fx, "your-dot"), "a capable row went away");
+    fx.wait("the error", |fx| fx.visible_id("dots-retry"))?;
+    ensure!(fx.visible_id("your-dot"), "a capable row went away");
     backend.fail_primary.store(false, Ordering::SeqCst);
-    click(&mut fx, "dots-retry")?;
+    fx.click_id("dots-retry")?;
     wait_ready(&mut fx)?;
     fx.advance(BASIC)?;
-    ensure!(visible(&mut fx, "dots-onboarding"), "onboarding is missing");
+    ensure!(fx.visible_id("dots-onboarding"), "onboarding is missing");
     ensure!(fx.cx.take_opened_url().is_none(), "a URL opened");
     Ok(())
 }
@@ -431,19 +416,19 @@ fn voice_call_opens_the_call_card_and_ends_it() -> Result<()> {
     let mut fx = click_your_dot(Some(backend))?;
     wait_ready(&mut fx)?;
     fx.advance(BASIC)?;
-    click(&mut fx, "dots-voice-call")?;
-    fx.wait("the call card", |fx| visible(fx, "dots-call-card"))?;
+    fx.click_id("dots-voice-call")?;
+    fx.wait("the call card", |fx| fx.visible_id("dots-call-card"))?;
     fx.advance(BASIC)?;
-    ensure!(visible(&mut fx, "dots-call-card"), "call card is missing");
-    ensure!(visible(&mut fx, "dots-call-end"), "end call is missing");
+    ensure!(fx.visible_id("dots-call-card"), "call card is missing");
+    ensure!(fx.visible_id("dots-call-end"), "end call is missing");
     ensure!(
-        !visible(&mut fx, "dots-onboarding"),
+        !fx.visible_id("dots-onboarding"),
         "onboarding stayed during the call"
     );
     fx.capture_evidence("CGX_DOTS_EVIDENCE", "dots-voice-call")?;
-    click(&mut fx, "dots-call-end")?;
+    fx.click_id("dots-call-end")?;
     fx.advance(BASIC)?;
-    ensure!(!visible(&mut fx, "dots-call-card"), "call card stayed");
+    ensure!(!fx.visible_id("dots-call-card"), "call card stayed");
     Ok(())
 }
 
@@ -453,7 +438,7 @@ fn connect_phone_opens_mobile_setup() -> Result<()> {
     let mut fx = click_your_dot(Some(backend))?;
     wait_ready(&mut fx)?;
     fx.advance(BASIC)?;
-    click(&mut fx, "dots-connect-phone")?;
+    fx.click_id("dots-connect-phone")?;
     fx.wait("mobile setup", |fx| fx.route() == Route::Mobile)?;
     ensure!(fx.cx.take_opened_url().is_none(), "a URL opened");
     Ok(())

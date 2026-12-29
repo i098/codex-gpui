@@ -140,8 +140,9 @@ fn retry_keeps_edited_images_skills_and_queue_position() -> Result<()> {
 
 fn edit_and_resubmit(retry: bool) -> Result<()> {
     common::skip_unless_macos!("queue_options");
-    let image = json!({ "type": "localImage", "path": "/tmp/cgx-mac/proj/shot.png" });
-    let skill = json!({ "type": "skill", "name": "review", "path": "/tmp/cgx-mac/proj/SKILL.md" });
+    let image = json!({ "type": "localImage", "path": common::fixture_proj_path("shot.png") });
+    let skill =
+        json!({ "type": "skill", "name": "review", "path": common::fixture_proj_path("SKILL.md") });
     let draft = "second draft ";
     let first = submission("a", json!([text("first")]));
     let second = submission("b", json!([text(draft), image, skill]));
