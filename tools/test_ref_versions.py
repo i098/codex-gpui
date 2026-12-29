@@ -1,4 +1,5 @@
 import json
+import math
 import pathlib
 import random
 import sys
@@ -7,6 +8,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import check_ref_versions as gate
+from extract.icons import key
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -91,6 +93,21 @@ class RefVersionsGateTest(unittest.TestCase):
         self.assertEqual(summary["app_version"], "26.1120")
         self.assertEqual(summary["refs_dir"], "refs")
         self.assertEqual(summary["screens"], 29)
+        self.assertEqual(summary["legacy_readers"], 0)
+
+    def test_positioned_images_have_a_fitted_use(self):
+        icons = REPO_ROOT / "assets/icons"
+        glyphs = {p.stem: key(p.read_text()) for p in icons.glob("*.svg")}
+        cases = gate.load_json(REPO_ROOT / gate.CHECK_JSON_PATH)
+        fitted = {
+            (glyphs[c["name"]], c["flip"], f'{math.ceil(2*c["w"])}x{math.ceil(2*c["h"])}',
+             f'{c["color"]}@{c["x"]}_{c["y"]}.png')
+            for c in cases if c["name"] and c["fitted"]
+        }
+        for path in (icons / "px").glob("*/*@*.png"):
+            name, size = path.parent.name.rsplit("@", 1)
+            use = (glyphs[name.removesuffix("-flipx")], name.endswith("-flipx"), size, path.name)
+            self.assertIn(use, fitted, str(path.relative_to(REPO_ROOT)))
 
     def test_rejects_patch_crop_asset_and_loader(self):
         with tempfile.TemporaryDirectory() as tmp:
