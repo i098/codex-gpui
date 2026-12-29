@@ -1669,7 +1669,6 @@ impl Render for ScheduledSidebar {
                             .debug_selector(|| "scheduled-sidebar-header".into())
                             .h(px(46.))
                             .ml(px(8.))
-                            .pr(px(4.))
                             .flex()
                             .items_center()
                             .child(div().flex_1().font_family("OpenAI Sans").child(text(
@@ -1677,13 +1676,14 @@ impl Render for ScheduledSidebar {
                                 18.,
                                 24.,
                                 600.,
-                                t.text_default_nav,
+                                t.text,
                             )))
                             .child(
                                 div()
+                                    .debug_selector(|| "scheduled-sidebar-actions".into())
                                     .flex()
                                     .items_center()
-                                    .gap(px(6.))
+                                    .gap(px(8.))
                                     .child(
                                         div()
                                             .relative()
@@ -2336,7 +2336,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn scheduled_sidebar_header_matches_26_1120_height(cx: &mut gpui::TestAppContext) {
+    fn scheduled_sidebar_header_matches_26_1120_geometry(cx: &mut gpui::TestAppContext) {
         struct Wrap(gpui::AnyView);
         impl gpui::Render for Wrap {
             fn render(
@@ -2354,9 +2354,14 @@ mod tests {
         });
         let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
         visual.run_until_parked();
-        let bounds = visual
+        let header = visual
             .debug_bounds("scheduled-sidebar-header")
             .expect("scheduled-sidebar-header bounds");
-        assert_eq!(bounds.size.height, gpui::px(46.));
+        let actions = visual
+            .debug_bounds("scheduled-sidebar-actions")
+            .expect("scheduled-sidebar-actions bounds");
+        assert_eq!(header.size.height, gpui::px(46.));
+        assert_eq!(actions.right(), gpui::px(1272.));
+        assert_eq!(actions.size.width, gpui::px(64.));
     }
 }
