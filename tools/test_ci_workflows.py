@@ -227,5 +227,35 @@ class PreBatchGate(unittest.TestCase):
                                         self.assertFalse(ok)
 
 
+class MacosScheduleGate(unittest.TestCase):
+    def test_macos_runs_only_on_schedule_and_workflow_dispatch(self):
+        ci = load(WORKFLOWS / "ci.yml")
+        schedule = ci[True].get("schedule", [])
+        self.assertEqual(schedule, [{"cron": "0 6 * * *"}])
+        jobs = ci["jobs"]
+        self.assertNotIn("macos", as_list(jobs["ci-ok"]["needs"]))
+        for event_name in ("push", "pull_request", "merge_group", "workflow_dispatch", "schedule"):
+            code_values = (True, False) if event_name == "pull_request" else (True,)
+            draft_values = (True, False) if event_name == "pull_request" else (False,)
+            for code in code_values:
+                for draft in draft_values:
+                    for changes_result in ("success", "failure"):
+                        with self.subTest(
+                            event=event_name,
+                            code=code,
+                            draft=draft,
+                            changes=changes_result,
+                        ):
+                            runs = changes_result == "success" and bool(
+                                eval_expr(jobs["macos"]["if"], event_name, code, draft, changes_result)
+                            )
+                            expected = (
+                                changes_result == "success"
+                                and code
+                                and event_name in ("workflow_dispatch", "schedule")
+                            )
+                            self.assertEqual(runs, expected)
+
+
 if __name__ == "__main__":
     unittest.main()
