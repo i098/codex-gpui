@@ -25,7 +25,9 @@ fn main() {
         }
         return;
     }
-    let launch_path = std::env::args().nth(1);
+    let launch_path = std::env::args()
+        .skip(1)
+        .find(|arg| !app::qa::ENABLED || arg != app::qa::SKIP_SIGNIN_ARG);
     let mut state = State::load();
     if let Some(route) = launch_path.as_deref().and_then(|path| {
         app::Route::remote_path(path)

@@ -12,6 +12,98 @@ pub const REVISION: &str = match option_env!("CODEX_GPUI_REVISION") {
     Some(revision) => revision,
     None => "development",
 };
+pub const SKIP_SIGNIN_ARG: &str = "--qa-skip-signin";
+pub const SKIP_SIGNIN_ENV: &str = "CODEX_GPUI_QA_SKIP_SIGNIN";
+
+pub fn allow_skip_signin(qa_enabled: bool, requested: bool) -> bool {
+    qa_enabled && requested
+}
+
+pub fn skip_signin_arg(args: impl IntoIterator<Item = std::ffi::OsString>) -> bool {
+    args.into_iter().any(|arg| arg == SKIP_SIGNIN_ARG)
+}
+
+pub fn skip_signin_requested() -> bool {
+    let requested = skip_signin_arg(std::env::args_os().skip(1))
+        || std::env::var_os(SKIP_SIGNIN_ENV).is_some_and(|value| value == "1");
+    allow_skip_signin(ENABLED, requested)
+}
+
+pub fn skip_signin_active(qa_skipped: bool) -> bool {
+    allow_skip_signin(ENABLED, qa_skipped)
+}
+
+pub(crate) fn fallback_chatgpt_models() -> serde_json::Value {
+    json!({
+        "default_model_slug": "gpt-6",
+        "models": [
+            {"slug": "gpt-6", "title": "GPT-6", "description": "Default model"},
+            {"slug": "gpt-6-thinking", "title": "GPT-6 Thinking", "description": "Extended reasoning"},
+            {"slug": "o3-internal", "title": "Alpha Reasoning", "description": "Internal test model", "tags": []},
+            {"slug": "alpha-limited", "title": "Alpha Limited", "description": "Rate-limited internal model", "tags": []},
+            {"slug": "alpha-hidden", "title": "Hidden Model", "tags": ["hidden"]}
+        ],
+        "categories": [
+            {
+                "category": "gpt_5_auto",
+                "model_lane": "auto",
+                "default_model": "gpt-6",
+                "human_category_name": "Instant",
+                "short_explainer": "Decides how long to think"
+            }
+        ],
+        "versions": [
+            {
+                "id": "6",
+                "display_text": "Latest • 6",
+                "display_text_for_intelligence": "6",
+                "slugs": ["gpt-6"],
+                "intelligence_presets": [
+                    {
+                        "title": "Instant",
+                        "selected_display_title": "Instant",
+                        "model_slug": "gpt-6",
+                        "lane": "instant"
+                    }
+                ]
+            },
+            {
+                "id": "5",
+                "display_text": "Limited • 5",
+                "display_text_for_intelligence": "5",
+                "slugs": ["gpt-6-thinking"]
+            }
+        ],
+        "internal_groups": [
+            {"group": "alpha", "model_ids": ["o3-internal", "alpha-limited", "alpha-hidden"]}
+        ]
+    })
+}
+
+pub(crate) fn fallback_chatgpt_limits() -> Vec<ui::composer::ChatGptLimit> {
+    let resets_after = (chrono::Utc::now() + chrono::Duration::hours(2)).to_rfc3339();
+    vec![
+        ui::composer::ChatGptLimit {
+            slug: "gpt-6-thinking".into(),
+            resets_after: resets_after.clone().into(),
+        },
+        ui::composer::ChatGptLimit {
+            slug: "alpha-limited".into(),
+            resets_after: resets_after.into(),
+        },
+    ]
+}
+
+pub(crate) fn fallback_onboarding_context() -> serde_json::Value {
+    json!({"desktop_onboarding_completed_at": null, "role": "engineering"})
+}
+
+pub(crate) fn fallback_role_plugins_config() -> serde_json::Value {
+    json!({
+        "engineering": ["example"],
+        "manage_category_by_role": {"engineering": "engineering"}
+    })
+}
 
 struct Profile {
     root: PathBuf,
@@ -196,4 +288,46 @@ fn tick(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skip_signin_gate_covers_every_boolean_combination() {
+        for qa_enabled in [false, true] {
+            for cli_flag in [false, true] {
+                for env_flag in [false, true] {
+                    let args = if cli_flag {
+                        vec![std::ffi::OsString::from(SKIP_SIGNIN_ARG)]
+                    } else {
+                        vec![std::ffi::OsString::from("/welcome")]
+                    };
+                    let requested = skip_signin_arg(args) || env_flag;
+                    assert_eq!(
+                        allow_skip_signin(qa_enabled, requested),
+                        qa_enabled && (cli_flag || env_flag)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fallback_models_and_limits_exercise_internal_and_limited_rows() {
+        let models = crate::chatgpt_models::picker(&fallback_chatgpt_models());
+        let internal: Vec<_> = models
+            .internal
+            .iter()
+            .map(|option| option.pick.slug.as_ref())
+            .collect();
+        assert_eq!(internal, vec!["o3-internal", "alpha-limited"]);
+        assert_eq!(models.rows.len(), 2);
+        let limits = fallback_chatgpt_limits();
+        let slugs: Vec<_> = limits.iter().map(|limit| limit.slug.as_ref()).collect();
+        assert_eq!(slugs, vec!["gpt-6-thinking", "alpha-limited"]);
+        assert!(fallback_onboarding_context()["desktop_onboarding_completed_at"].is_null());
+        assert_eq!(fallback_role_plugins_config()["engineering"][0], "example");
+    }
 }

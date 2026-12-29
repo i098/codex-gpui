@@ -107,7 +107,10 @@ impl Root {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (chatgpt, clock) = (self.chatgpt_account, self.clock);
+        let (chatgpt, clock) = (
+            self.chatgpt_account || crate::qa::skip_signin_active(self.qa_skipped_signin),
+            self.clock,
+        );
         let view = cx.new(|cx| Onboarding::new(page, chatgpt, clock, cx));
         let role_plugins = std::cell::RefCell::new(None);
         cx.subscribe_in(
@@ -163,6 +166,7 @@ impl Root {
                         let role = role.clone();
                         let host = this.host.clone();
                         let bridge = this.bridge.clone();
+                        let qa_skip = crate::qa::skip_signin_active(this.qa_skipped_signin);
                         let stable_id = cx
                             .global::<host_settings::Settings>()
                             .read_all()
@@ -171,17 +175,17 @@ impl Root {
                             .map_or_else(host::device_id, str::to_owned);
                         cx.background_spawn(async move {
                             let result = async {
-                                let identity = host.identity();
-                                let request =
-                                    chatgpt::bootstrap_request(&stable_id, identity.as_ref());
-                                let config =
-                                    chatgpt::payload(host::json_body(&host.fetch(&request)?)?)?;
-                                install_role_plugins(
-                                    &bridge,
-                                    &config["dynamic_configs"]["3734000477"]["value"],
-                                    &role,
-                                )
-                                .await
+                                let role_config = if qa_skip {
+                                    crate::qa::fallback_role_plugins_config()
+                                } else {
+                                    let identity = host.identity();
+                                    let request =
+                                        chatgpt::bootstrap_request(&stable_id, identity.as_ref());
+                                    let config =
+                                        chatgpt::payload(host::json_body(&host.fetch(&request)?)?)?;
+                                    config["dynamic_configs"]["3734000477"]["value"].clone()
+                                };
+                                install_role_plugins(&bridge, &role_config, &role).await
                             }
                             .await;
                             match result {
@@ -203,13 +207,18 @@ impl Root {
                             mail_provider(this.account_email.as_deref()),
                         );
                         let (view, host) = (view.clone(), this.host.clone());
+                        let qa_skip = crate::qa::skip_signin_active(this.qa_skipped_signin);
                         cx.spawn_in(window, async move |_, cx| {
                             let tasks = cx
                                 .background_spawn(async move {
-                                    let response = host
-                                        .fetch(&request)
-                                        .and_then(|response| host::json_body(&response));
-                                    starter_tasks(response.ok().as_ref())
+                                    let response = if qa_skip {
+                                        None
+                                    } else {
+                                        host.fetch(&request)
+                                            .and_then(|response| host::json_body(&response))
+                                            .ok()
+                                    };
+                                    starter_tasks(response.as_ref())
                                 })
                                 .await;
                             view.update(cx, |view, cx| view.set_tasks(tasks, cx));
@@ -290,6 +299,7 @@ impl Root {
         let host = self.host.clone();
         let bridge = self.bridge.clone();
         let workspace = view.read(cx).page() == Page::SelectWorkspace;
+        let qa_skip = crate::qa::skip_signin_active(self.qa_skipped_signin);
         let prepared = self.onboarding_context.take();
         let settings = cx.global::<host_settings::Settings>().read_all();
         let saved = settings
@@ -307,6 +317,8 @@ impl Root {
                     }
                     let response = if workspace {
                         None
+                    } else if qa_skip {
+                        Some(crate::qa::fallback_onboarding_context())
                     } else {
                         let response = host::json_body(&host.fetch(&context_request())?)?;
                         ensure!(response.is_object(), "Invalid onboarding context");
