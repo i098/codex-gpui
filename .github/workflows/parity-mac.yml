@@ -53,12 +53,16 @@ jobs:
           done
           echo '== /tmp after the cleanup'
           df -h /tmp
-          free_kb=$(df -Pk /tmp | awk 'NR==2 {print $4}')
-          free_gb=$(awk -v kb="$free_kb" 'BEGIN { printf "%.1f", kb / 1024 / 1024 }')
-          if [ "$free_kb" -lt $((min_free_gb * 1024 * 1024)) ]; then
-            echo "::error::Insufficient disk space on /tmp (${free_gb} GiB free, need >= ${min_free_gb} GiB; see #1499)"
-            exit 1
-          fi
+          echo '== runner workspace'
+          df -h "$PWD"
+          for path in /tmp "$PWD"; do
+            free_kb=$(df -Pk "$path" | awk 'NR==2 {print $4}')
+            free_gb=$(awk -v kb="$free_kb" 'BEGIN { printf "%.1f", kb / 1024 / 1024 }')
+            if [ "$free_kb" -lt $((min_free_gb * 1024 * 1024)) ]; then
+              echo "::error::Insufficient disk space on $path (${free_gb} GiB free, need >= ${min_free_gb} GiB; see #1499)"
+              exit 1
+            fi
+          done
           scratch=$(mktemp -d /tmp/cgx-parity.XXXXXXXX)
           {
             echo "SCRATCH=$scratch"

@@ -6,7 +6,7 @@ Pixel parity of the native Codex Desktop in Rust with the original Codex app, ch
 
 Parity runs as a 3-stage cached pipeline so day-to-day checks stay fast on Linux while pixel-exact gating runs on macOS Metal:
 
-1. **Stage 1 — Headless Electron captures (`refs/`):** `tools/route1/app/linux/capture-all.sh` captures the original Codex 26.1120 renderer into `refs/<screen>/<theme>@<W>x<H>.png` with matching `spec.json` files (29 dirs / 60 PNGs). `refs/` is the default reference directory. `python3 tools/check_ref_versions.py` checks `crates/parity/manifest.json` against `refs/`, rejects `patch-*` crops and `paint_patches` calls, and holds legacy `refs-26.1029/` readers and positioned `@<x>_<y>.png` icons to the shrink-only counts in `tools/ref_versions_allowlist.json`.
+1. **Stage 1 — Headless Electron captures (`refs/`):** `tools/route1/app/linux/capture-all.sh` captures the original Codex 26.1120 renderer into `refs/<screen>/<theme>@<W>x<H>.png` with matching `spec.json` files (29 dirs / 60 PNGs). `refs/` is the default reference directory. `crates/parity/manifest.json` wires all 29 screens (wired=29, unwired=0; 60 PNGs), so `parity --all` runs every `refs/` capture. `python3 tools/check_ref_versions.py` checks `crates/parity/manifest.json` against `refs/`, rejects `patch-*` crops and `paint_patches` calls, and holds legacy `refs-26.1029/` readers and positioned `@<x>_<y>.png` icons to the shrink-only counts in `tools/ref_versions_allowlist.json`.
 2. **Stage 2 — Fast Linux manifest run (`agents`):** The single `parity` manifest binary runs on Linux with `WgpuHeadlessRenderer` + Mesa Lavapipe (`--mode fast`), performing layout, text, state, and diff-region checks across the registered screens without waiting on macOS.
 3. **Stage 3 — macOS Metal pixel gate:** On macOS (`macmini-arm64`), `parity` renders with `MetalHeadlessRenderer` + `textsys` + Skia (`--mode gate --gate`), enforcing 0 px outside text boxes and <= 0.5% inside text boxes. It runs on changed screens (`--changed <ref>` / `--screen <name>`) and runs all screens nightly (`--all --gate`).
 
@@ -110,9 +110,11 @@ With `BENCH_SHOT=<dir>`, it saves every 20th frame, so that you can compare the 
 
 ## Current parity
 
+All 29 manifest entries are wired (0 unwired), covering 60 reference PNGs; `parity --all` executes every `refs/` directory.
+
 Each cell shows the different pixels outside the text boxes, then the different-pixel ratio inside the text boxes.
 A case passes at `0 / ≤0.500%`.
-Now 36 of 36 cases pass.
+The 9 originally wired screens pass all 36 of their cases.
 
 | Screen | Theme | 1280x832 | 1440x900 |
 |---|---|---|---|

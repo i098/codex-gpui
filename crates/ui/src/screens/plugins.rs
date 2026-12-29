@@ -456,6 +456,71 @@ impl Render for Page {
     }
 }
 
+fn installed_marketplaces() -> Vec<Marketplace> {
+    let mut value: Value = crate::fixture::response("readback.jsonl", "plugin/installed", 0);
+    for market in value["marketplaces"].as_array_mut().into_iter().flatten() {
+        if let Some(plugins) = market["plugins"].as_array_mut() {
+            plugins.retain(|plugin| {
+                plugin["installed"].as_bool() == Some(true) && !plugin["installedAt"].is_null()
+            });
+        }
+    }
+    marketplaces(&value)
+}
+
+fn skills_value() -> Vec<Value> {
+    let value: Value = crate::fixture::response("readback.jsonl", "skills/list", 0);
+    array(&value, "data")
+        .iter()
+        .flat_map(|entry| array(entry, "skills").iter().cloned())
+        .collect()
+}
+
+pub fn build(_window: &mut Window, cx: &mut App) -> gpui::AnyView {
+    let installed = installed_marketplaces();
+    let nav_page = cx.new(|cx| {
+        let mut page = Page::new("/plugins", true, cx);
+        page.data.plugins = Resource::Ready(installed);
+        page
+    });
+    let nav = cx.new(|cx| Nav::new(nav_page, cx)).into();
+    let page = cx.new(|cx| {
+        let mut page = Page::new("/plugins", true, cx);
+        page.data.plugins = Resource::Failed("{}".into());
+        page
+    });
+    cx.new(|_| {
+        let mut shell = crate::Shell::new(nav, page.into());
+        shell.selected_rail = Some("plugins");
+        shell.new_tab = false;
+        shell
+    })
+    .into()
+}
+
+pub fn build_skills(_window: &mut Window, cx: &mut App) -> gpui::AnyView {
+    let installed = installed_marketplaces();
+    let nav_page = cx.new(|cx| {
+        let mut page = Page::new("/skills", true, cx);
+        page.data.plugins = Resource::Ready(installed);
+        page
+    });
+    let nav = cx.new(|cx| Nav::new(nav_page, cx)).into();
+    let skills = skills_value();
+    let page = cx.new(|cx| {
+        let mut page = Page::new("/skills", true, cx);
+        page.data.skills = Resource::Ready(skills);
+        page
+    });
+    cx.new(|_| {
+        let mut shell = crate::Shell::new(nav, page.into());
+        shell.selected_rail = Some("plugins");
+        shell.new_tab = false;
+        shell
+    })
+    .into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

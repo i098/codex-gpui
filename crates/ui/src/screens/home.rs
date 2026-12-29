@@ -580,6 +580,29 @@ pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
     shell(main, cx)
 }
 
+pub fn build_profile_menu(window: &mut Window, cx: &mut App) -> AnyView {
+    if !cx.has_global::<crate::screens::settings::keyboard_shortcuts::KeyboardState>() {
+        cx.set_global(crate::screens::settings::keyboard_shortcuts::KeyboardState::default());
+    }
+    let main = home_main(window, cx);
+    let sidebar = super::sidebar::home_sidebar(cx, None);
+    cx.new(|_| {
+        let mut shell = Shell::new(sidebar, main);
+        shell.profile_menu = true;
+        shell.profile = crate::Profile {
+            name: Some("Demo User".into()),
+            plan: Some("Pro".into()),
+            usage_left: Some(99.),
+            ..Default::default()
+        };
+        shell.account = Some(crate::ProfileAccount::Chatgpt(Some(
+            "user@example.com".into(),
+        )));
+        shell
+    })
+    .into()
+}
+
 fn open_folder_key(event: &KeyDownEvent, window: &mut Window, cx: &mut App) {
     if matches!(event.keystroke.key.as_str(), "enter" | "space") {
         window.dispatch_action(Box::new(OpenFolder), cx);

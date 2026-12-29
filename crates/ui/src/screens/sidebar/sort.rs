@@ -413,6 +413,31 @@ fn options_row(
 }
 
 impl HomeSidebar {
+    pub(super) fn open_options_capture(
+        &mut self,
+        submenu: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let return_focus = window.focused(cx);
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let sub = match submenu {
+            Some(0) => Some((Entry::Organize, None)),
+            Some(1) => Some((Entry::Sort, None)),
+            Some(2) => Some((Entry::Show, None)),
+            _ => None,
+        };
+        self.options_menu = Some(OptionsMenu {
+            at: Bounds::new(point(px(274.), px(255.)), size(px(24.), px(24.))),
+            active: None,
+            sub,
+            focus,
+            return_focus,
+        });
+        cx.notify();
+    }
+
     pub(super) fn chat_options_overlay(
         &self,
         window: &Window,
