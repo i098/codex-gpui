@@ -4846,6 +4846,30 @@ impl Window {
             if shadow.inset {
                 continue;
             }
+            if shadow.blur_radius == Pixels::ZERO
+                && shadow.offset == Point::default()
+                && shadow.spread_radius > Pixels::ZERO
+            {
+                let spread = shadow.spread_radius;
+                let outer_bounds = bounds.dilate(spread);
+                let expand = |r: Pixels| if r > Pixels::ZERO { r + spread } else { r };
+                let outer_radii = Corners {
+                    top_left: expand(corner_radii.top_left),
+                    top_right: expand(corner_radii.top_right),
+                    bottom_right: expand(corner_radii.bottom_right),
+                    bottom_left: expand(corner_radii.bottom_left),
+                }
+                .clamp_radii_for_quad_size(outer_bounds.size);
+                self.paint_quad(quad(
+                    outer_bounds,
+                    outer_radii,
+                    transparent_black(),
+                    Edges::all(spread),
+                    shadow.color,
+                    BorderStyle::Solid,
+                ));
+                continue;
+            }
             let shadow_bounds = (bounds + shadow.offset).dilate(shadow.spread_radius);
             self.next_frame.scene.insert_primitive(Shadow {
                 order: 0,

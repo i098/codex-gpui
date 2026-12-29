@@ -998,6 +998,10 @@ impl Composer {
                     .flex_1()
                     .min_w_0()
                     .justify_end()
+                    .py(px(2.))
+                    .my(px(-2.))
+                    .pr(px(2.))
+                    .mr(px(-2.))
                     .overflow_hidden()
                     .children(self.context_donut(t))
                     .map(|d| {
@@ -1162,6 +1166,7 @@ mod tests {
                 )))
                 .child(card);
             div()
+                .on_key_down(crate::focus::tab)
                 .size_full()
                 .flex()
                 .bg(t.surface)
@@ -1518,5 +1523,158 @@ mod tests {
                 assert_eq!(y, INTERNAL_FLYOUT_MARGIN);
             }
         }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn composer_footer_focus_rings_outline_without_filling_pills() {
+        let mut app = HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            Arc::new(theme::Assets),
+            gpui_platform::current_headless_renderer,
+        );
+        app.update(|cx| {
+            cx.set_global(Theme::dark());
+            theme::load_fonts(cx);
+            bind_keys(cx);
+        });
+        let mut out_composer = None;
+        let window: gpui::AnyWindowHandle = app
+            .open_window(size(px(1280.), px(832.)), |window, cx| {
+                let composer = cx.new(|cx| {
+                    let mut c = Composer::home(window, cx);
+                    c.models.push(ModelOption {
+                        id: "gpt-6-astra".into(),
+                        label: "GPT-6 Astra".into(),
+                        efforts: vec!["light".into()],
+                        images: true,
+                    });
+                    c.effort = Some("light".into());
+                    c
+                });
+                out_composer = Some(composer.clone());
+                cx.new(|_| PickerScene {
+                    composer,
+                    left_aligned: false,
+                    backdrop: None,
+                })
+            })
+            .unwrap()
+            .into();
+        let composer = out_composer.unwrap();
+        render_frame(&mut app, window);
+        let scale = app
+            .update_window(window, |_, window, _| window.scale_factor())
+            .unwrap();
+        let is_ring_blue = |rgb: [u8; 3], tol: u8| {
+            [0x3a_u8, 0x83, 0xf7]
+                .iter()
+                .zip(rgb)
+                .all(|(want, got)| want.abs_diff(got) <= tol)
+        };
+        app.update_window(window, |_, window, cx| {
+            composer.read(cx).focus_handle(cx).focus(window, cx);
+        })
+        .unwrap();
+        let evidence_dir =
+            std::env::var_os("CGX_FOOTER_FOCUS_EVIDENCE").map(std::path::PathBuf::from);
+        if let Some(dir) = &evidence_dir {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        let pills = ["add-files", "permissions", "model-picker", "dictate"];
+        let mut failures = Vec::new();
+        for name in pills {
+            app.update_window(window, |_, window, cx| {
+                window.dispatch_keystroke(gpui::Keystroke::parse("tab").unwrap(), cx);
+            })
+            .unwrap();
+            render_frame(&mut app, window);
+            let focused = app
+                .update_window(window, |_, window, cx| {
+                    let c = composer.read(cx);
+                    match name {
+                        "add-files" => c.add_focus.is_focused(window),
+                        "permissions" => c.permissions_focus.is_focused(window),
+                        "model-picker" => c.model_focus.is_focused(window),
+                        "dictate" => c.dictate_focus.is_focused(window),
+                        _ => false,
+                    }
+                })
+                .unwrap();
+            if !focused {
+                failures.push(format!("{name}: tab did not focus pill"));
+                continue;
+            }
+            let bounds = debug_bounds(&mut app, window, name);
+            let image = app.capture_screenshot(window).unwrap();
+            if let Some(dir) = &evidence_dir {
+                image
+                    .save(dir.join(format!("footer-focus-{name}.png")))
+                    .unwrap();
+                let add_b = debug_bounds(&mut app, window, "add-files");
+                let dict_b = debug_bounds(&mut app, window, "dictate");
+                let x0 = ((f32::from(add_b.left()) - 24.).max(0.) * scale).floor() as u32;
+                let y0 = ((f32::from(add_b.top()) - 72.).max(0.) * scale).floor() as u32;
+                let x1 = ((f32::from(dict_b.right()) + 60.) * scale)
+                    .ceil()
+                    .min(image.width() as f32) as u32;
+                let y1 = ((f32::from(add_b.bottom()) + 24.) * scale)
+                    .ceil()
+                    .min(image.height() as f32) as u32;
+                image::imageops::crop_imm(&image, x0, y0, x1 - x0, y1 - y0)
+                    .to_image()
+                    .save(dir.join(format!("footer-focus-{name}-crop.png")))
+                    .unwrap();
+            }
+            let left = f32::from(bounds.left());
+            let right = f32::from(bounds.right());
+            let top = f32::from(bounds.top());
+            let bottom = f32::from(bounds.bottom());
+            let mid_x = ((left + right) / 2.) * scale;
+            let mid_y = ((top + bottom) / 2.) * scale;
+            let top_y = (top * scale).round() - scale;
+            let bottom_y = (bottom * scale).round() + scale - 1.;
+            let left_x = (left * scale).round() - scale;
+            let right_x = (right * scale).round() + scale - 1.;
+            for (side, sx, sy) in [
+                ("top", mid_x, top_y),
+                ("bottom", mid_x, bottom_y),
+                ("left", left_x, mid_y),
+                ("right", right_x, mid_y),
+            ] {
+                let rgb = sample_rgb(&image, sx, sy, name);
+                if !is_ring_blue(rgb, 8) {
+                    failures.push(format!("{name} {side} outer ring pixel {rgb:?} != #3a83f7"));
+                }
+            }
+            let radius = ((bottom - top) / 2.).min((right - left) / 2.);
+            let cap_left = left + radius;
+            let cap_right = right - radius;
+            let center_y = (top + bottom) / 2.;
+            let ix0 = ((left + 1.) * scale).ceil() as u32;
+            let iy0 = ((top + 1.) * scale).ceil() as u32;
+            let ix1 = ((right - 1.) * scale).floor() as u32;
+            let iy1 = ((bottom - 1.) * scale).floor() as u32;
+            let mut inside_blue = 0usize;
+            for py in iy0..iy1 {
+                for px in ix0..ix1 {
+                    let cx = (px as f32 + 0.5) / scale;
+                    let cy = (py as f32 + 0.5) / scale;
+                    let dx = cx - cx.clamp(cap_left, cap_right);
+                    let dy = cy - center_y;
+                    if (dx * dx + dy * dy).sqrt() > radius - 1. {
+                        continue;
+                    }
+                    let p = image.get_pixel(px, py);
+                    if is_ring_blue([p[0], p[1], p[2]], 16) {
+                        inside_blue += 1;
+                    }
+                }
+            }
+            if inside_blue != 0 {
+                failures.push(format!("{name} interior has {inside_blue} #3a83f7 pixels"));
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("; "));
     }
 }
