@@ -144,14 +144,18 @@ fn library_controls_are_targetable_by_debug_selector() -> Result<()> {
                 == Some(true)
         })
     })?;
-    require_selectors(&mut fx, &["library-empty-trash"])?;
+    require_selectors(&mut fx, &["library-empty-trash", "library-crumb-1"])?;
 
-    fx.click_id("library-crumb-0")?;
+    fx.click_id("library-crumb-1")?;
     fx.wait("library root", |fx| {
         fx.read(|root, cx| {
             root.space_page()
                 .and_then(|p| p.read(cx).library.as_ref())
-                .is_some_and(|l| !l.trash && l.path.is_empty())
+                .is_some_and(|l| {
+                    !l.trash
+                        && l.path.is_empty()
+                        && matches!(&l.items, Items::Ready(nodes) if !nodes.is_empty())
+                })
         })
     })?;
 
@@ -162,6 +166,11 @@ fn library_controls_are_targetable_by_debug_selector() -> Result<()> {
                 .and_then(|p| p.read(cx).library.as_ref().map(|l| l.path.clone()))
                 == Some(vec![("dir-1".into(), "Docs".into())])
         })
+    })?;
+
+    fx.click_id("library-crumb-0")?;
+    fx.wait("library closed", |fx| {
+        fx.read(|root, cx| root.space_page().is_some_and(|p| p.read(cx).library.is_none()))
     })?;
 
     Ok(())
