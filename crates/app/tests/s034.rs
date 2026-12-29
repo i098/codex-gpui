@@ -66,7 +66,7 @@ fn recorded_switch_writes_and_back_navigation() -> anyhow::Result<()> {
         if step["type"] == "key" {
             fx.keys(step["portKey"].as_str().unwrap())?;
         } else if step["target"]["text"] == "Back" {
-            fx.click_id("back")?;
+            fx.keys("cmd-[")?;
         } else {
             let label = step["target"]["text"].as_str().unwrap();
             fx.click(fx.at("settings", label)?)?;

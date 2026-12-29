@@ -462,6 +462,7 @@ pub fn shell(
         let mut shell = Shell::new(nav, pane);
         shell.selected_rail = None;
         shell.chat_chrome = false;
+        shell.history = false;
         shell.new_tab = false;
         shell
     });
@@ -941,7 +942,7 @@ impl SettingsNav {
             .flex()
             .items_center()
             .gap(px(8.))
-            .px(px(12.))
+            .px(px(13.))
             .relative()
             .child(shapes::decoration(Self::search_decoration(t)))
             .child(icon("search", 16., t.text_secondary))
@@ -949,7 +950,8 @@ impl SettingsNav {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(text(s, 14., 18., 430., color)),
+                    .debug_selector(|| "settings-search-text".into())
+                    .child(text(s, 13., 20., 430., color)),
             )
             .when(!query.is_empty(), |d| {
                 d.child(
@@ -1166,12 +1168,7 @@ impl Render for SettingsNav {
                     nav_label(label).to_lowercase().contains(&needle) && visible(label)
                 })
                 .map(|&(label, glyph)| {
-                    let color = if label == section {
-                        t.icon_primary
-                    } else {
-                        t.text
-                    };
-                    let leading = icon(glyph, 16., color);
+                    let leading = icon(glyph, 16., t.text);
                     self.item(label, nav_label(label).into(), leading, &t, window, cx)
                 })
                 .collect();
@@ -2663,6 +2660,7 @@ mod tests {
                 .as_str()
                 .is_some_and(|c| c.contains("border-primary-outline"))
         });
+        let ref_input = rect_of(&|n| n["tag"] == "input");
         let ref_general = rect_of(&|n| n["tag"] == "button" && n["label"] == "General");
         let ref_account = rect_of(&|n| n["tag"] == "button" && n["label"] == "Account");
         let ref_profile =
@@ -2706,6 +2704,25 @@ mod tests {
             .expect("settings-nav-General bounds");
         assert_eq!(f32::from(search.origin.y), ref_search[1], "search y");
         assert_eq!(f32::from(search.size.height), ref_search[3], "search h");
+        let search_text = app
+            .debug_bounds(window.into(), "settings-search-text")
+            .unwrap()
+            .expect("settings-search-text bounds");
+        assert_eq!(
+            [
+                search_text.origin.x,
+                search_text.origin.y,
+                search_text.size.height
+            ],
+            [ref_input[0], ref_input[1], ref_input[3]].map(px),
+            "search text"
+        );
+        for id in ["back", "forward"] {
+            assert!(
+                app.debug_bounds(window.into(), id).unwrap().is_none(),
+                "{id}"
+            );
+        }
         assert_eq!(f32::from(general.origin.y), ref_general[1], "general y");
         assert_eq!(f32::from(general.size.height), ref_general[3], "general h");
         for (label, expected) in [("Profile", ref_profile), ("Account", ref_account)] {

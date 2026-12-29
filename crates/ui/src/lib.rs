@@ -406,6 +406,7 @@ pub struct Shell {
     pub selected_rail: Option<&'static str>,
     /// Titlebar `Hide sidebar` button (chat routes; Settings hides it).
     pub chat_chrome: bool,
+    pub history: bool,
     /// Titlebar `New tab` button (chat routes; Settings and Automations hide it).
     pub new_tab: bool,
     pub header_actions: Option<AnyView>,
@@ -531,6 +532,7 @@ impl Shell {
             can_go_forward: false,
             selected_rail: Some("home"),
             chat_chrome: true,
+            history: true,
             new_tab: true,
             header_actions: None,
             main_composited: false,
@@ -2414,20 +2416,22 @@ impl Shell {
                     window.start_window_move();
                 }
             })
-            .child(tooltip(
-                back.left(history_left).on_click(dispatch::<GoBack>),
-                "Back",
-                Some("⌘["),
-                Side::Bottom,
-            ))
-            .child(tooltip(
-                forward
-                    .left(history_left + px(36.))
-                    .on_click(dispatch::<GoForward>),
-                "Forward",
-                Some("⌘]"),
-                Side::Bottom,
-            ))
+            .when(self.history, |d| {
+                d.child(tooltip(
+                    back.left(history_left).on_click(dispatch::<GoBack>),
+                    "Back",
+                    Some("⌘["),
+                    Side::Bottom,
+                ))
+                .child(tooltip(
+                    forward
+                        .left(history_left + px(36.))
+                        .on_click(dispatch::<GoForward>),
+                    "Forward",
+                    Some("⌘]"),
+                    Side::Bottom,
+                ))
+            })
             .when(self.chat_chrome, |d| {
                 d.child(tooltip(
                     focus::ring(
