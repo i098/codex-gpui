@@ -101,6 +101,7 @@ pub struct Theme {
     pub text_error: Hsla,
     /// `var(--app-color-text-success)`
     pub text_success: Hsla,
+    /// `var(--color-chart-green)` `Needs approval` badge.
     pub chart_green: Hsla,
     /// `var(--app-color-text-warning)`
     pub text_warning: Hsla,
@@ -136,8 +137,9 @@ pub struct Theme {
     pub control_thumb: Hsla,
     /// `var(--codex-base-accent)`
     pub accent: Hsla,
-    /// `var(--color-background-info-solid)` Unread dot.
+    /// `var(--color-background-info-solid)` Explore dot.
     pub info_solid: Hsla,
+    /// `var(--color-accent)` Unread dot.
     pub unread_dot: Hsla,
     /// `var(--color-ring)`
     pub focus_ring: Hsla,
