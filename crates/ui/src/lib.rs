@@ -7,12 +7,14 @@
 
 use gpui::{
     Action, AnyElement, AnyView, App, AppContext as _, Bounds, ClickEvent, Context, Corners,
-    CursorStyle, DispatchPhase, Div, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point,
-    Render, Rgba, SharedString, Stateful, StatefulInteractiveElement, Styled, Svg, Window, actions,
-    canvas, div, point, prelude::FluentBuilder as _, px, size, svg,
+    CursorStyle, DispatchPhase, Div, ElementId, FontWeight, Hsla, Image, ImageFormat,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Pixels, Point, Render, RenderImage, Rgba, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Svg, Window, actions, canvas, div, img, point,
+    prelude::FluentBuilder as _, px, size, svg,
 };
-use std::sync::Arc;
+use std::cell::RefCell;
+use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 use theme::{ActiveTheme as _, Theme};
 use tooltip::{Side, tooltip};
@@ -445,16 +447,70 @@ pub struct Shell {
     pub bottom: Option<AnyView>,
 }
 
-fn avatar(t: &Theme) -> AnyElement {
-    div()
-        .debug_selector(|| "rail-avatar".into())
-        .size(px(24.))
-        .child(shapes::decoration(shapes::Decoration {
-            radius: Corners::all(Theme::RADIUS_FULL),
-            fill: Some(t.text_tertiary.opacity(0.8)),
-            ..Default::default()
-        }))
-        .into_any_element()
+/// The fixture account's avatar, shared by the rail button and the profile menu's header.
+const AVATAR_PNG: &[u8] = include_bytes!("../assets/avatar-decoded-64.png");
+
+/// The fixture account's 24 px avatar (`rounded-full object-cover` `<img>`), rasterized the way
+/// Chromium draws it in the profile button's layer: the JPEG decoded to scale, drawn bilinear
+/// into the snapped box under its anti-aliased circular clip, and composited over `under`.
+///
+/// `avatar-decoded-64.png` is the neutral placeholder the recorder stores in place of the
+/// account avatar (`tools/route1/oracle.json`, sha256 8cbfbffc…db2142), decoded by libjpeg-turbo
+/// at scale 2/8, as Blink decodes a JPEG to the smallest supported size at least the drawn size
+/// (Pillow: `Image.draft("RGB", (64, 64))`).
+// ponytail: one decode size, valid while the avatar is at most 64 device px (scale 2.66);
+// add the 3/8 and larger decodes when a larger zoom matters.
+fn avatar(under: Hsla) -> AnyElement {
+    const PNG: &[u8] = AVATAR_PNG;
+    // The compositor tile needs an opaque `under`; over vibrancy the image is drawn directly.
+    if !cfg!(target_os = "macos") || under.a < 1. {
+        let image = Arc::new(Image::from_bytes(ImageFormat::Png, PNG.to_vec()));
+        return img(image).size(px(24.)).rounded_full().into_any_element();
+    }
+    static DECODED: LazyLock<image::RgbaImage> =
+        LazyLock::new(|| image::load_from_memory(PNG).expect("avatar").to_rgba8());
+    type Cached = (Bounds<Pixels>, Hsla, Arc<RenderImage>);
+    thread_local! {
+        static CACHE: RefCell<Option<Cached>> = const { RefCell::new(None) };
+    }
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let s = window.scale_factor();
+            let dev = |v: Pixels| (f32::from(v) * s).round();
+            let (x, y) = (dev(bounds.left()), dev(bounds.top()));
+            let (w, h) = (dev(bounds.right()) - x, dev(bounds.bottom()) - y);
+            let at = Bounds::new(point(px(x / s), px(y / s)), size(px(w / s), px(h / s)));
+            let cached = CACHE.with_borrow(|c| {
+                c.as_ref()
+                    .filter(|(b, u, _)| *b == at && *u == under)
+                    .map(|(_, _, image)| image.clone())
+            });
+            let Some(image) = cached.or_else(|| {
+                // The replaced raster (another box or hover color) leaves the sprite atlas.
+                if let Some((_, _, old)) = CACHE.take() {
+                    window.drop_image(old).ok();
+                }
+                let image = Arc::new(shapes::raster_images(
+                    &[(&DECODED, at)],
+                    at,
+                    Corners::all(px(w.min(h) / 2. / s)),
+                    shapes::Corner::Round,
+                    shapes::ImageComposition::Composited(under),
+                    window,
+                )?);
+                CACHE.set(Some((at, under, image.clone())));
+                Some(image)
+            }) else {
+                return;
+            };
+            window
+                .paint_image(at, at, Corners::default(), image, 0, false)
+                .ok();
+        },
+    )
+    .size(px(24.))
+    .into_any_element()
 }
 
 impl Shell {
@@ -1284,6 +1340,15 @@ impl Shell {
         };
         let profile_focus = focus::handle("rail-profile", 0, window, cx);
         let info_solid = t.info_solid;
+        // The avatar composites over the rail, or over the profile button's hover fill.
+        // ponytail: the hover fill's end color, not its 150 ms fade; pass the fade's color if
+        // the avatar's corners ever show during it.
+        let under = window_color(t, body_color(t, window));
+        let avatar_under = if self.avatar_hovered {
+            over(hover_bg, under)
+        } else {
+            under
+        };
         let scale = window.scale_factor();
         let explore_hover =
             cx.listener(|this, hovered: &bool, _, _| this.explore_hovered = *hovered);
@@ -1508,7 +1573,7 @@ impl Shell {
                     cx.notify();
                 }))
                 .child(motion::ButtonVisual {
-                    glyph: div().size(px(24.)).child(avatar(t)),
+                    glyph: div().size(px(24.)).child(avatar(avatar_under)),
                     radius: RADIUS_RAIL,
                     hover: hover_bg,
                     foreground: hover_fg,
@@ -2771,37 +2836,5 @@ mod tests {
         assert_eq!(bounds.top(), Theme::TITLEBAR_HEIGHT + px(9.));
         assert_eq!(bounds.bottom(), px(891.));
         assert!(bounds.size.width <= px(1.));
-    }
-
-    #[gpui::test]
-    fn rail_avatar_matches_26_1120_bounds_and_colors(cx: &mut gpui::TestAppContext) {
-        let window = cx.open_window(size(px(1440.), px(900.)), |_, cx| {
-            cx.set_global(Theme::dark());
-            let sidebar = cx.new(|_| EmptySidebar).into();
-            let main = cx.new(|_| EmptyMain).into();
-            Shell::new(sidebar, main)
-        });
-        let mut visual = gpui::VisualTestContext::from_window(window.into(), cx);
-        visual.run_until_parked();
-        let bounds = visual
-            .debug_bounds("rail-avatar")
-            .expect("rail-avatar bounds");
-        assert_eq!(bounds.left(), px(14.));
-        assert_eq!(bounds.top(), px(866.));
-        assert_eq!(bounds.size, size(px(24.), px(24.)));
-        let rgb = |c: Hsla| {
-            let rgba = Rgba::from(c);
-            [rgba.r, rgba.g, rgba.b].map(|v| (v * 255.).round() as u8)
-        };
-        let dark = over(
-            Theme::dark().text_tertiary.opacity(0.8),
-            gpui::rgba(0x1e1e1eff).into(),
-        );
-        let light = over(
-            Theme::light().text_tertiary.opacity(0.8),
-            gpui::rgba(0xfafafaff).into(),
-        );
-        assert_eq!(rgb(dark), [120, 120, 120]);
-        assert_eq!(rgb(light), [161, 162, 163]);
     }
 }

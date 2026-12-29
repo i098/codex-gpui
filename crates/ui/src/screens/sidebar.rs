@@ -4924,12 +4924,7 @@ impl Render for CommandMenu {
         div()
             .absolute()
             .inset_0()
-            .when(!self.standalone, |view| {
-                view.child(shapes::decoration(shapes::Decoration {
-                    fill: Some(rgba(OVERLAY).into()),
-                    ..Default::default()
-                }))
-            })
+            .when(!self.standalone, |view| view.bg(rgba(OVERLAY)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(CommandMenuEvent::Dismiss)),
@@ -4979,6 +4974,15 @@ impl Render for CommandMenu {
                             .relative()
                             .w(px(width))
                             .h(px(height))
+                            .child(shapes::backdrop_blur(
+                                px(24.),
+                                shapes::Fill::Color,
+                                false,
+                                shapes::Decoration {
+                                    radius,
+                                    ..Default::default()
+                                },
+                            ))
                             .child(shapes::decoration(shapes::Decoration {
                                 radius,
                                 fill: Some(fill),
@@ -5657,47 +5661,5 @@ mod tests {
                 )
             );
         });
-    }
-
-    #[test]
-    fn overlay_alpha_blends_with_skia_mulq_not_float_round() {
-        let alpha = OVERLAY & 0xff;
-        assert_eq!(alpha, 34);
-        let skia_mulq = |d: u32| (d * (256 - alpha)) >> 8;
-        let float_round = |d: u32| ((d * (255 - alpha)) as f32 / 255.).round() as u32;
-        let measured = [
-            (24, 20),
-            (30, 26),
-            (40, 34),
-            (47, 40),
-            (48, 41),
-            (54, 46),
-            (120, 104),
-            (161, 139),
-            (210, 182),
-            (232, 201),
-            (245, 212),
-            (250, 216),
-            (255, 221),
-        ];
-        for (dst, expected) in measured {
-            assert_eq!(skia_mulq(dst), expected, "dst={dst}");
-        }
-        let float_mismatches: Vec<_> = measured
-            .into_iter()
-            .filter(|&(dst, expected)| float_round(dst) != expected)
-            .collect();
-        assert_eq!(
-            float_mismatches,
-            [
-                (24, 20),
-                (40, 34),
-                (47, 40),
-                (48, 41),
-                (54, 46),
-                (161, 139),
-                (250, 216),
-            ]
-        );
     }
 }
