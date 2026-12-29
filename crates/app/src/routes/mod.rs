@@ -67,7 +67,6 @@ pub enum Route {
     ChatGptChat(String),
     /// Explore ▸ `Projects` (`/projects`).
     Projects,
-    /// Sidebar `Your dot` (`/dots/home`): the dots eligibility landing.
     Dots,
     /// Settings ▸ `Profile` (`/profile`): the signed-in user's profile page.
     Profile,
@@ -241,6 +240,7 @@ impl Root {
         self.images_page = None;
         self.gpts_page = None;
         self.chatgpt_chat_page = None;
+        self.dots_page = None;
         self.projects_page = None;
         self.onboarding_page = None;
         self.cloud_modal = None;
@@ -422,6 +422,11 @@ impl Root {
                 .unwrap_or_else(|| self.focus.clone()),
             Route::ChatGptChat(_) => self
                 .chatgpt_chat_page
+                .as_ref()
+                .map(|page| page.read(cx).composer.focus_handle(cx))
+                .unwrap_or_else(|| self.focus.clone()),
+            Route::Dots => self
+                .dots_page
                 .as_ref()
                 .map(|page| page.read(cx).composer.focus_handle(cx))
                 .unwrap_or_else(|| self.focus.clone()),

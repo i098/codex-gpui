@@ -140,7 +140,7 @@ impl VoiceChat {
         added
     }
 
-    fn card(&self) -> VoiceCard {
+    pub(crate) fn card(&self) -> VoiceCard {
         let status = match &self.status {
             Status::Starting => "Starting voice chat…".to_owned(),
             Status::Live => "Voice chat".to_owned(),
@@ -170,7 +170,6 @@ impl VoiceChat {
 }
 
 impl Root {
-    /// Pushes the session state into the open thread view when it shows the session's thread.
     pub(crate) fn sync_voice(&mut self, cx: &mut Context<Self>) {
         if let Some(view) = self.thread.clone() {
             let card = self
@@ -179,6 +178,15 @@ impl Root {
                 .filter(|voice| voice.thread_id == view.read(cx).id())
                 .map(VoiceChat::card);
             view.update(cx, |view, cx| view.set_voice(card, cx));
+        }
+        if let Some(page) = self.dots_page.clone() {
+            let thread_id = page.read(cx).thread_id();
+            let card = self
+                .voice_chat
+                .as_ref()
+                .filter(|voice| Some(voice.thread_id.as_str()) == thread_id.as_deref())
+                .map(VoiceChat::card);
+            page.update(cx, |page, cx| page.set_call(card, cx));
         }
         crate::hotkey::sync_voice_control(cx);
     }
@@ -252,6 +260,10 @@ impl Root {
             self.toast(Toast::info("Open a conversation to start a voice chat"), cx);
             return;
         };
+        self.start_voice_chat_for(id, cx);
+    }
+
+    pub(crate) fn start_voice_chat_for(&mut self, id: String, cx: &mut Context<Self>) {
         if self.voice_chat.as_ref().is_some_and(VoiceChat::is_live) {
             return;
         }
