@@ -592,33 +592,36 @@ impl Page {
 
     fn heading(&self, cx: &App) -> gpui::AnyElement {
         let t = cx.theme();
+        let show_orb = !matches!(self.load, Load::Failed(_));
         div()
             .flex()
             .items_center()
             .gap(px(20.))
             .child(text("Your dot", 28., 36., 430., t.text))
-            .child(
-                div()
-                    .id("dots-orb")
-                    .debug_selector(|| "dots-orb".into())
-                    .size(px(34.))
-                    .flex_none()
-                    .rounded_full()
-                    .bg(t.accent.opacity(0.22))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .size(px(22.))
-                            .rounded_full()
-                            .bg(t.accent)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(div().size(px(7.)).rounded_full().bg(t.text)),
-                    ),
-            )
+            .when(show_orb, |row| {
+                row.child(
+                    div()
+                        .id("dots-orb")
+                        .debug_selector(|| "dots-orb".into())
+                        .size(px(34.))
+                        .flex_none()
+                        .rounded_full()
+                        .bg(t.accent.opacity(0.22))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            div()
+                                .size(px(22.))
+                                .rounded_full()
+                                .bg(t.accent)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(div().size(px(7.)).rounded_full().bg(t.text)),
+                        ),
+                )
+            })
             .into_any_element()
     }
 
@@ -718,12 +721,29 @@ impl Page {
                     div()
                         .id("dots-notice-dismiss")
                         .debug_selector(|| "dots-notice-dismiss".into())
-                        .px(px(6.))
-                        .py(px(2.))
-                        .rounded(px(4.))
+                        .role(gpui::Role::Button)
+                        .aria_label("Dismiss")
+                        .tab_index(0)
+                        .h(px(28.))
+                        .px(px(10.))
+                        .flex()
+                        .items_center()
+                        .rounded_full()
+                        .border_1()
+                        .border_color(if notice.error {
+                            t.text_error.opacity(0.2)
+                        } else {
+                            t.border
+                        })
                         .cursor_pointer()
-                        .hover(|s| s.bg(t.ghost_hover))
-                        .child(text("Dismiss", 12., 16., 500., t.text_secondary))
+                        .hover(|s| {
+                            s.bg(if notice.error {
+                                t.text_error.opacity(0.1)
+                            } else {
+                                t.ghost_hover
+                            })
+                        })
+                        .child(text("Dismiss", 12., 16., 500., color))
                         .on_click(cx.listener(|this, _, _, cx| this.clear_notice(cx))),
                 )
                 .into_any_element(),

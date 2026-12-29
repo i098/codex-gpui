@@ -864,8 +864,10 @@ impl Composer {
                     .map(|d| {
                         if self.chat {
                             d.child(self.chatgpt_model_picker(t, cx))
-                        } else {
+                        } else if self.requires_model {
                             d.child(model_button)
+                        } else {
+                            d
                         }
                     }),
             )
