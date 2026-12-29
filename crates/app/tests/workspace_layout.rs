@@ -22,18 +22,17 @@ fn new_chat_exchanges(lines: &[Value], thread_id: &str) -> Result<Vec<Value>> {
                 .then(|| line["msg"]["id"].clone())
         })
         .context("thread/start request id")?;
-    let mut thread = lines
+    let mut result = lines
         .iter()
         .find_map(|line| {
             (line["dir"] == "recv" && line["msg"]["id"] == start_id)
-                .then(|| line["msg"]["result"]["thread"].as_object().cloned())
-                .flatten()
+                .then(|| line["msg"]["result"].clone())
         })
         .context("thread/start result")?;
-    thread.insert("id".into(), json!(thread_id));
-    thread.insert("sessionId".into(), json!(thread_id));
+    result["thread"]["id"] = json!(thread_id);
+    result["thread"]["sessionId"] = json!(thread_id);
     let mut added = Vec::new();
-    added.extend(exchange("thread/start", json!({ "thread": thread })));
+    added.extend(exchange("thread/start", result));
     added.extend(exchange(
         "turn/start",
         json!({
@@ -188,13 +187,19 @@ fn default_workspace_full_view_applies_on_live_toggle_for_new_chats() -> Result<
     fx.keys("enter")?;
     fx.wait_thread(GREETING)?;
     fx.action(Box::new(ui::OpenChangesPanel))?;
-    ensure!(fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split));
+    ensure!(
+        fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split),
+        "first chat with setting off must open side tab in Split"
+    );
 
     fx.cx.update(|cx| {
         cx.global_mut::<app::host_settings::Settings>()
             .write("default-workspace-full-view", json!(true))
     })?;
-    ensure!(fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split));
+    ensure!(
+        fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split),
+        "changing setting must not alter an open side tab"
+    );
 
     fx.keys("cmd-w")?;
     ensure!(fx.read(|root, _| root.side_tabs().is_empty()));
@@ -203,10 +208,16 @@ fn default_workspace_full_view_applies_on_live_toggle_for_new_chats() -> Result<
     fx.keys("enter")?;
     fx.wait_thread(SECOND)?;
     fx.action(Box::new(ui::OpenChangesPanel))?;
-    ensure!(fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Full));
+    ensure!(
+        fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Full),
+        "new chat after enabling Full view by default must open side tab in Full"
+    );
 
     fx.keys("cmd-shift-f")?;
-    ensure!(fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split));
+    ensure!(
+        fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split),
+        "manual toggle must switch Full back to Split"
+    );
 
     fx.keys("cmd-w")?;
     ensure!(fx.read(|root, _| root.side_tabs().is_empty()));
@@ -219,7 +230,10 @@ fn default_workspace_full_view_applies_on_live_toggle_for_new_chats() -> Result<
     fx.keys("enter")?;
     fx.wait_thread(THIRD)?;
     fx.action(Box::new(ui::OpenChangesPanel))?;
-    ensure!(fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split));
+    ensure!(
+        fx.read(|root, _| root.workspace_layout() == WorkspaceLayout::Split),
+        "new chat after disabling Full view by default must open side tab in Split"
+    );
     Ok(())
 }
 
