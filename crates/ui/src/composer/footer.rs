@@ -513,7 +513,7 @@ impl Composer {
             || !self.attachments.is_empty()
             || !self.diff_comments.is_empty();
         let stopping = self.running && !has_input;
-        let waiting_for_model = loading && !self.running;
+        let waiting_for_model = self.requires_model && loading && !self.running;
         let shell_disabled = self.shell_disabled_reason().is_some();
         let armed = stopping && self.stop_armed.is_some();
         // An empty draft turns Send into `Start new voice chat` (hotkey composers keep Send).
@@ -864,8 +864,10 @@ impl Composer {
                     .map(|d| {
                         if self.chat {
                             d.child(self.chatgpt_model_picker(t, cx))
-                        } else {
+                        } else if self.requires_model {
                             d.child(model_button)
+                        } else {
+                            d
                         }
                     }),
             )
