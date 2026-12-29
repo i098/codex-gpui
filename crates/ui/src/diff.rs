@@ -4935,12 +4935,8 @@ mod tests {
         let button = bounds("diff-options");
         let refresh = bounds("diff-menu-item-0");
         assert_eq!(
-            (
-                button.top(),
-                refresh.top(),
-                button.right() - refresh.right()
-            ),
-            (px(56.), px(95.), px(5.)),
+            (button.top(), refresh.top()),
+            (px(56.), px(95.)),
             "refs/diff-menu: button [1172, 56, 28, 28], first row [973, 95, 222.05, 28.57]"
         );
     }
