@@ -257,7 +257,7 @@ FLOAT_OVERRIDES = {
             #[cfg(not(target_os = "macos"))]
             text_disabled: rgba(0xffffff7f).into(),""",
     ("light", "text_default_nav"): "rgba(0x1a1c1fcc).into()",
-    ("dark", "switch_track"): "white_mix(0.1)",
+    ("dark", "switch_track"): "white_mix_fill(0.1)",
     # Darker than the original on purpose (captain 2026-11-10): a darker neutral window and a
     # more see-through sidebar over the macOS vibrancy. Light keeps the original values.
     ("dark", "background_surface_under"): "rgba(0x0e0e0eff).into()",
