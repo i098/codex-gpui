@@ -242,9 +242,18 @@ impl Host for Backend {
                 let items: Vec<Value> = files
                     .iter()
                     .filter(|f| {
+                        let cat_match = file_types.is_empty()
+                            || file_types.iter().any(|t| {
+                                *t == f.category
+                                    || (*t == "images" && f.category == "image")
+                                    || (*t == "documents" && f.category == "document")
+                                    || (*t == "pdfs" && f.category == "pdf")
+                                    || (*t == "spreadsheets" && f.category == "spreadsheet")
+                                    || (*t == "presentations" && f.category == "presentation")
+                            });
                         !f.trashed
                             && f.name.to_ascii_lowercase().contains(&query)
-                            && (file_types.is_empty() || file_types.contains(&f.category))
+                            && cat_match
                             && (source.is_none() || source == Some(f.source))
                     })
                     .map(|f| json!({"node": node(f)}))
@@ -867,7 +876,7 @@ fn library_search_with_filters() -> Result<()> {
     ensure!(bodies.iter().any(|(u, b)| {
         u == "POST /global/search"
             && b["query"] == "walking"
-            && b["source_requests"][0]["filters"]["file_types"] == json!(["image"])
+            && b["source_requests"][0]["filters"]["file_types"] == json!(["images"])
             && b["source_requests"][0]["filters"]["source"] == "generated"
     }));
     Ok(())
@@ -913,8 +922,18 @@ fn library_suggested_and_images_tabs() -> Result<()> {
 fn library_preview_opens_shared_file() -> Result<()> {
     let mut fx = Fx::new()?;
     let backend = seed_backend();
+    backend.files.lock().unwrap().push(File {
+        id: "libfile_notes".into(),
+        name: "shared-notes.txt".into(),
+        parent: None,
+        trashed: false,
+        favorite: None,
+        category: "document",
+        source: "uploaded",
+        size: 1024,
+    });
     let page = open_page(&mut fx, backend.clone())?;
-    let link = app::deep_link::parse("https://chatgpt.com/library/share?file_id=notes")
+    let link = app::deep_link::parse("https://chatgpt.com/library/share/libfile_notes")
         .context("parses")?;
     let root = fx.root.clone();
     fx.cx.update_window(fx.window, |_, window, cx| {
@@ -927,7 +946,7 @@ fn library_preview_opens_shared_file() -> Result<()> {
                     .library
                     .as_ref()
                     .and_then(|l| l.preview.value.as_ref()),
-                Some(Preview::Ready(file)) if file.id == "notes" && file.name == "walking-notes.txt"
+                Some(Preview::Ready(file)) if file.id == "libfile_notes" && file.name == "shared-notes.txt"
             )
         })
     })?;
@@ -938,7 +957,7 @@ fn library_preview_opens_shared_file() -> Result<()> {
             .lock()
             .unwrap()
             .iter()
-            .any(|l| l == "GET /files/library/files/notes")
+            .any(|l| l == "GET /files/library/files/libfile_notes")
     );
     Ok(())
 }
