@@ -20,7 +20,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 ### Changed
 - Scheduled matches Codex 26.1120: ownership filtering (`Owner`) moves into the Filter menu behind a teams gate, and the Personal/Team tabs and `Manage teams` link are removed (previously added from 26.1007 in #989).
 - `Chat sidebar options` ▸ `Organize sidebar` adds `By connection`, grouping local projects under `This computer` and configured remote connections below it (#1663).
-- Settings follows Codex 26.1120: the nav groups are Account, App, Data & Privacy and Integrations, the General page is one flat list with a subtitle, and switches are black and white (#1638).
+- Settings follows Codex 26.1120: select your name above Account to open Profile. The App, Data & Privacy and Integrations groups follow Account. General has one flat list with a subtitle, and switches are black and white (#1638).
 
 ### Fixed
 - Align the composer effort menu's right edge with its trigger, hide the effort slider focus ring after a mouse click, and match the Settings sidebar search box height, clear fill, and border (#1638, #1665).

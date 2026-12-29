@@ -1098,6 +1098,9 @@ pub fn parity_flow(screen: &str, reach: fn(&mut Fx) -> Result<()>) -> Result<Str
                 let (bridge, events) = Bridge::replay(&write_script(&lines)?)?;
                 let settings = recorded_host_settings()?;
                 let mut fx = Fx::boot(theme, size, bridge, events, settings, start, true)?;
+                if screen == "settings" {
+                    fx.cx.update(ui::screens::settings::fixture_profile);
+                }
                 reach(&mut fx)?;
                 fx.cx.run_until_parked();
                 ensure!(
