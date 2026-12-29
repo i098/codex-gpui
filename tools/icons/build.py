@@ -57,9 +57,8 @@ RUNTIME = {"bell-unread-dark", "calendar-check-filled", "chevron-down-small", "c
 # effect (a fade mask) that a plain blend does not reproduce, so those uses are skipped.
 UNEVEN_BG = {"composer-arrow-up"}
 DOCKED_FOOTER = {"plus", "permissions", "mic", "voice"}
-INDEPENDENT_DEFAULTS = {"composer-thumb-ring-dark", "composer-thumb-ring-light", "composer-tick-dark",
-                        "composer-tick-light", "computer-use-chrome", "diff-more", "folder-add",
-                        "settings-default-app", "thread-mcp"}
+INDEPENDENT_DEFAULTS = {"composer-tick-dark", "composer-tick-light", "computer-use-chrome", "diff-more",
+                        "folder-add", "settings-default-app", "thread-mcp"}
 
 _spec = importlib.util.spec_from_file_location("icons", ROOT / "tools/extract/icons.py")
 icons = importlib.util.module_from_spec(_spec)
