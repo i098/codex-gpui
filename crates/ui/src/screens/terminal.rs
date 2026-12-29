@@ -252,7 +252,7 @@ pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
             })),
             cx,
         );
-        view.summary_open = true;
+        view.summary_open = false;
         view.footer_rise = footer_rise;
     });
     let view = thread.read(cx);
@@ -571,6 +571,10 @@ pub fn running_command_replay(started_at: i64) -> Vec<Event> {
         if params["item"]["type"] == "userMessage" {
             params["item"]["content"] =
                 json!([{"type": "text", "text": "Run the check again", "text_elements": []}]);
+        }
+        if method == "turn/completed" {
+            params["turn"]["durationMs"] = 15_000.into();
+            params["turn"]["completedAt"] = (started_at + 15).into();
         }
         events.push(Event::Notification { method, params });
         if let Some(params) = output {
