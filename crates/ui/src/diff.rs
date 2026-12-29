@@ -2313,7 +2313,7 @@ impl SplitScreen {
             }))
             .child(
                 div().pl(px(6.)).child(
-                    strip_button("diff-new-tab", t.text_tertiary, None)
+                    strip_button("diff-new-tab", t.text, None)
                         .id("strip-new-tab")
                         .role(gpui::Role::Button)
                         .aria_label("New tab")
@@ -2341,7 +2341,7 @@ impl SplitScreen {
             .flex()
             .gap(px(6.))
             .child(
-                strip_button(glyph, t.text_tertiary, full.then_some(t.text_alpha_5))
+                strip_button(glyph, t.text, full.then_some(t.text_alpha_5))
                     .id("workspace-full-view")
                     .role(gpui::Role::Button)
                     .aria_label(label)
@@ -2352,7 +2352,7 @@ impl SplitScreen {
                     .on_click(dispatch_action(crate::ShowWorkspaceTabView)),
             )
             .child(
-                strip_button("diff-hide-tabs", t.text, Some(t.text_alpha_5))
+                strip_button("diff-hide-tabs", t.text, Some(t.ghost_hover))
                     .id("workspace-step-layout")
                     .role(gpui::Role::Button)
                     .aria_label(step_label)
