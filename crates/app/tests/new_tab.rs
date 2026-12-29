@@ -2,10 +2,14 @@
 //! replaces that tab with the tab it opens, as the original's `thread-side-panel-new-tab`.
 use crate::common;
 
-use anyhow::{Context as _, Result};
-use app::SidePanel;
+use anyhow::{Context as _, Result, bail, ensure};
+use app::{Route, SidePanel};
 use common::*;
+use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use ui::screens::diff::panel::OpenFile;
 
 #[test]
@@ -134,5 +138,213 @@ fn files_opens_the_workspace_tree_tab() -> Result<()> {
     assert!(path.ends_with("src/math.py"), "{path}");
     assert!(fx.read(|r, cx| r.file_view().unwrap().read(cx).file_tree_open()));
     fx.capture_evidence(evidence, "files-picked")?;
+    Ok(())
+}
+
+struct NewPageHost {
+    pages_gate: bool,
+    bootstrap_calls: AtomicUsize,
+    page_posts: Mutex<Vec<Value>>,
+    post_status: u16,
+}
+
+impl NewPageHost {
+    fn new(pages_gate: bool, post_status: u16) -> Arc<Self> {
+        Arc::new(Self {
+            pages_gate,
+            bootstrap_calls: AtomicUsize::new(0),
+            page_posts: Mutex::new(Vec::new()),
+            post_status,
+        })
+    }
+}
+
+impl app::host::Host for NewPageHost {
+    fn fetch(&self, request: &app::host::Request) -> Result<Value> {
+        let app::host::Request::Http(http) = request else {
+            return Ok(json!({"status": 404, "body": "{}"}));
+        };
+        let url = http["url"].as_str().unwrap_or_default();
+        if url == "/wham/statsig/bootstrap" {
+            self.bootstrap_calls.fetch_add(1, Ordering::SeqCst);
+            let gates = json!({"2200939124": {"value": self.pages_gate}});
+            let body = json!({"statsigPayload": json!({"feature_gates": gates}).to_string()});
+            return Ok(json!({"status": 200, "body": body.to_string()}));
+        }
+        if http["method"] == "POST" && url == "/pages" {
+            self.page_posts.lock().unwrap().push(http.clone());
+            let body = if self.post_status == 200 {
+                r#"{"metadata":{"page_id":"new-page-1","document_type":"page"}}"#
+            } else {
+                r#"{"error":"failed"}"#
+            };
+            return Ok(json!({"status": self.post_status, "body": body}));
+        }
+        if url.starts_with("/pages?") || url.starts_with("/spaces/v2?") {
+            return Ok(json!({"status": 200, "body": r#"{"items":[],"next_cursor":null}"#}));
+        }
+        if url.starts_with("/pages/") && url.ends_with("/realtime-token") {
+            return Ok(json!({"status": 500, "body": "{}"}));
+        }
+        bail!("unexpected {http}")
+    }
+
+    fn identity(&self) -> Option<app::host::Identity> {
+        Some(app::host::Identity {
+            account_id: "00000000-0000-4000-8000-000000000000".into(),
+            user_id: "user-000000000000000000000000".into(),
+            device_id: "new-page-fixture".into(),
+        })
+    }
+
+    fn projects(&self) -> Result<Vec<ui::screens::sidebar::Project>> {
+        Ok(Vec::new())
+    }
+}
+
+fn new_page_fx(host: Arc<NewPageHost>) -> Result<Fx> {
+    let mut fx = Fx::scripted(script(None, |_| {})?)?;
+    fx.root
+        .update(&mut fx.cx, |root, cx| root.set_host(host, cx));
+    fx.action(Box::new(app::GoToRecentChat(1)))?;
+    fx.wait_thread(SUBTRACT)?;
+    Ok(fx)
+}
+
+fn open_new_page_tab(fx: &mut Fx) -> Result<()> {
+    fx.action(Box::new(ui::screens::diff::panel::OpenNewSideTab))?;
+    fx.advance(Duration::ZERO)
+}
+
+fn click_left(fx: &mut Fx, id: &str) -> Result<()> {
+    let row = fx.require_bounds_id(id)?;
+    fx.click((f32::from(row.origin.x) + 20., f32::from(row.center().y)))
+}
+
+#[test]
+fn new_page_is_hidden_when_pages_gate_is_off() -> Result<()> {
+    let host = NewPageHost::new(false, 200);
+    let mut fx = new_page_fx(host.clone())?;
+    open_new_page_tab(&mut fx)?;
+    fx.wait("pages bootstrap", |_| {
+        host.bootstrap_calls.load(Ordering::SeqCst) > 0
+    })?;
+    fx.advance(Duration::ZERO)?;
+    fx.advance(Duration::ZERO)?;
+    ensure!(fx.visible_id("new-tab-browser"));
+    ensure!(!fx.visible_id("new-tab-new-page"));
+    Ok(())
+}
+
+#[test]
+fn new_page_is_shown_when_gate_is_on_and_posts_exact_body() -> Result<()> {
+    let host = NewPageHost::new(true, 200);
+    let mut fx = new_page_fx(host.clone())?;
+    open_new_page_tab(&mut fx)?;
+    fx.wait("New page entry", |fx| {
+        fx.advance(Duration::ZERO).is_ok() && fx.visible_id("new-tab-new-page")
+    })?;
+    click_left(&mut fx, "new-tab-new-page")?;
+    fx.wait("created Space page", |fx| {
+        fx.route() == Route::Space
+            && !fx.read(|r, _| r.side_tabs().contains(&SidePanel::NewTab))
+            && host.page_posts.lock().unwrap().len() == 1
+    })?;
+    let posts = host.page_posts.lock().unwrap();
+    ensure!(posts.len() == 1, "expected one POST /pages, got {posts:?}");
+    let request = &posts[0];
+    ensure!(request["method"] == "POST");
+    ensure!(request["url"] == "/pages");
+    ensure!(request["headers"]["Content-Type"] == "application/json");
+    let body: Value = serde_json::from_str(request["body"].as_str().context("POST /pages body")?)?;
+    let key = body["idempotency_key"]
+        .as_str()
+        .context("idempotency_key")?;
+    uuid::Uuid::parse_str(key)?;
+    let mut without_key = body.clone();
+    without_key["idempotency_key"] = json!("<uuid>");
+    ensure!(
+        without_key
+            == json!({
+                "destination": "personal_file_drive",
+                "idempotency_key": "<uuid>",
+                "initial_blocks": [],
+                "title": "",
+            }),
+        "body {body}"
+    );
+    let opened = fx.read(|r, cx| {
+        r.space_page()
+            .and_then(|page| page.read(cx).document.as_ref().map(|doc| doc.id.clone()))
+    });
+    ensure!(opened.as_deref() == Some("new-page-1"), "opened {opened:?}");
+    Ok(())
+}
+
+#[test]
+fn new_page_double_click_creates_only_one_page() -> Result<()> {
+    let host = NewPageHost::new(true, 200);
+    let mut fx = new_page_fx(host.clone())?;
+    open_new_page_tab(&mut fx)?;
+    fx.wait("New page entry", |fx| {
+        fx.advance(Duration::ZERO).is_ok() && fx.visible_id("new-tab-new-page")
+    })?;
+    let row = fx.require_bounds_id("new-tab-new-page")?;
+    let at = (f32::from(row.origin.x) + 20., f32::from(row.center().y));
+    fx.hover(at)?;
+    let position = gpui::point(gpui::px(at.0), gpui::px(at.1));
+    fx.cx.update_window(fx.window, |_, window, cx| {
+        for click_count in [1, 2] {
+            window.dispatch_event(
+                gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                    button: gpui::MouseButton::Left,
+                    position,
+                    modifiers: gpui::Modifiers::default(),
+                    click_count,
+                    first_mouse: false,
+                }),
+                cx,
+            );
+            window.dispatch_event(
+                gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+                    button: gpui::MouseButton::Left,
+                    position,
+                    modifiers: gpui::Modifiers::default(),
+                    click_count,
+                }),
+                cx,
+            );
+        }
+    })?;
+    fx.wait("created Space page", |fx| fx.route() == Route::Space)?;
+    fx.cx.run_until_parked();
+    let count = host.page_posts.lock().unwrap().len();
+    ensure!(count == 1, "expected one POST /pages, got {count}");
+    Ok(())
+}
+
+#[test]
+fn new_page_shows_error_toast_on_failure() -> Result<()> {
+    let host = NewPageHost::new(true, 500);
+    let mut fx = new_page_fx(host.clone())?;
+    open_new_page_tab(&mut fx)?;
+    fx.wait("New page entry", |fx| {
+        fx.advance(Duration::ZERO).is_ok() && fx.visible_id("new-tab-new-page")
+    })?;
+    click_left(&mut fx, "new-tab-new-page")?;
+    fx.wait("Could not create page toast", |fx| {
+        fx.read(|r, cx| r.toasts(cx).iter().any(|t| t == "Could not create page"))
+    })?;
+    ensure!(fx.route() == Route::Thread(SUBTRACT.into()));
+    ensure!(host.page_posts.lock().unwrap().len() == 1);
+
+    open_new_page_tab(&mut fx)?;
+    fx.wait("New page retry entry", |fx| {
+        fx.advance(Duration::ZERO).is_ok() && fx.visible_id("new-tab-new-page")
+    })?;
+    click_left(&mut fx, "new-tab-new-page")?;
+    fx.wait("second failed POST /pages", |_| {
+        host.page_posts.lock().unwrap().len() == 2
+    })?;
     Ok(())
 }
