@@ -150,7 +150,7 @@ pub(crate) fn actions(root: Div, owner: &crate::Root, cx: &mut Context<crate::Ro
     }
 }
 
-fn active_thread<'a>(
+pub(crate) fn active_thread<'a>(
     root: &'a crate::Root,
     cx: &App,
 ) -> Option<&'a gpui::Entity<crate::ThreadView>> {

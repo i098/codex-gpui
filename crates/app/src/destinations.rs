@@ -4,7 +4,7 @@ use crate::{
 };
 use anyhow::{Context as _, Result, ensure};
 use bridge::Bridge;
-use gpui::{AppContext as _, Context, SharedString};
+use gpui::{AppContext as _, Context, SharedString, Window};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -239,6 +239,7 @@ struct Destination {
     server: SharedString,
     tool: SharedString,
     resource_uri: SharedString,
+    connector_id: Option<SharedString>,
     is_mcp: bool,
 }
 
@@ -307,13 +308,15 @@ fn destination(server: &str, tool: &Value, cached_title: Option<&str>) -> Option
     {
         return None;
     }
+    let connector_id = meta
+        .get("connectorId")
+        .or_else(|| meta.get("connector_id"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(|id| SharedString::from(id.to_owned()));
     let connector = if server == "codex_apps" {
-        meta.get("connectorId")
-            .or_else(|| meta.get("connector_id"))
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|id| !id.is_empty())
-            .unwrap_or(server)
+        connector_id.as_deref().unwrap_or(server)
     } else {
         server
     };
@@ -339,6 +342,7 @@ fn destination(server: &str, tool: &Value, cached_title: Option<&str>) -> Option
         server: server.to_owned().into(),
         tool: name.to_owned().into(),
         resource_uri: uri.to_owned().into(),
+        connector_id,
         is_mcp: true,
     })
 }
@@ -402,6 +406,7 @@ fn eligible(catalog: Option<&Catalog>, cached: Option<&[CachedServer]>) -> Vec<D
             server: SharedString::default(),
             tool: SharedString::default(),
             resource_uri: SharedString::default(),
+            connector_id: None,
             is_mcp: false,
         })
         .collect();
@@ -477,6 +482,7 @@ fn mcp_destinations(
             server: destination.server.clone(),
             tool: destination.tool.clone(),
             resource_uri: destination.resource_uri.clone(),
+            connector_id: destination.connector_id.clone(),
             unread: !persisted.seen.contains(destination.id.as_ref()),
         })
         .collect()
@@ -572,6 +578,7 @@ impl Root {
     pub(crate) fn open_mcp_destination(
         &mut self,
         destination: ui::McpDestination,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let updated: Arc<[ui::McpDestination]> = self
@@ -612,10 +619,35 @@ impl Root {
             })
             .detach();
         }
-        self.toast(
-            ui::toast::Toast::info(format!("Opened {}", destination.label)),
-            cx,
-        );
+        #[cfg(target_os = "macos")]
+        {
+            let Some(thread) = crate::native_menus::active_thread(self, cx).cloned() else {
+                self.toast(
+                    ui::toast::Toast::info("Open a thread to launch connected apps"),
+                    cx,
+                );
+                return;
+            };
+            let Some(key) =
+                thread.update(cx, |view, cx| view.open_mcp_destination(&destination, cx))
+            else {
+                self.toast(
+                    ui::toast::Toast::danger(format!("Could not open {}", destination.label)),
+                    cx,
+                );
+                return;
+            };
+            self.set_side(crate::SidePanel::McpApp(key), window, cx);
+            return;
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = window;
+            self.toast(
+                ui::toast::Toast::info(format!("Opened {}", destination.label)),
+                cx,
+            );
+        }
     }
 
     fn set_sidebar_layout(&mut self, layout: Arc<SidebarLayout>, cx: &mut Context<Self>) {
@@ -1037,6 +1069,7 @@ mod tests {
                 server: SharedString::default(),
                 tool: SharedString::default(),
                 resource_uri: SharedString::default(),
+                connector_id: None,
                 is_mcp: false,
             })
             .collect();
@@ -1155,8 +1188,40 @@ mod tests {
         assert_eq!(listed.len(), 2);
         assert_eq!(listed[0].label.as_ref(), "Linear");
         assert!(listed[0].unread);
+        assert_eq!(listed[0].connector_id, None);
         assert_eq!(listed[1].label.as_ref(), "Notion");
         assert!(!listed[1].unread);
+        assert_eq!(listed[1].connector_id.as_deref(), Some("notion"));
+    }
+
+    #[test]
+    fn connector_id_propagates_from_camel_or_snake_case_metadata() {
+        let mut camel = tool("open");
+        camel["_meta"]["connectorId"] = json!("  connector_camel  ");
+        assert_eq!(
+            destination("codex_apps", &camel, None)
+                .unwrap()
+                .connector_id
+                .as_deref(),
+            Some("connector_camel")
+        );
+        let mut snake = tool("open");
+        snake["_meta"]["connector_id"] = json!("connector_snake");
+        assert_eq!(
+            destination("codex_apps", &snake, None)
+                .unwrap()
+                .connector_id
+                .as_deref(),
+            Some("connector_snake")
+        );
+        let mut blank = tool("open");
+        blank["_meta"]["connector_id"] = json!("   ");
+        assert_eq!(
+            destination("codex_apps", &blank, None)
+                .unwrap()
+                .connector_id,
+            None
+        );
     }
 
     #[test]
