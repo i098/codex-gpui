@@ -416,6 +416,7 @@ pub struct Shell {
     pub main_layer: bool,
     /// The opaque accelerated scroller that can occlude the page frame.
     pub main_opaque_scroll: Option<gpui::ScrollHandle>,
+    pub main_under_titlebar: bool,
     /// A chat needs attention (unread): the rail's Home item carries the unread dot.
     pub attention: bool,
     /// Unseen, unpinned MCP destinations; `None` while their source is unavailable.
@@ -535,6 +536,7 @@ impl Shell {
             main_composited: false,
             main_layer: false,
             main_opaque_scroll: None,
+            main_under_titlebar: false,
             attention: false,
             unread_destinations: None,
             mcp_destinations: Arc::from([]),
@@ -2312,7 +2314,11 @@ impl Shell {
             .tab_stop(false)
             .track_focus(focus)
             .absolute()
-            .top(Theme::TITLEBAR_HEIGHT)
+            .top(if self.main_under_titlebar {
+                px(0.)
+            } else {
+                Theme::TITLEBAR_HEIGHT
+            })
             .right_0()
             .bottom_0()
             .overflow_hidden()
@@ -2665,6 +2671,16 @@ impl Render for Shell {
                         shapes::paint(&main_fill, None, main, window, cx)
                     });
                 }
+            },
+        )
+        .absolute()
+        .size_full();
+        let ring = canvas(
+            |_, _, _| {},
+            move |bounds, (), window, cx| {
+                let main = main_box(bounds, main_left, window.scale_factor());
+                let surface_box =
+                    Bounds::from_corners(point(main.left(), bounds.top()), bounds.bottom_right());
                 window.with_skia_layer(255, |window| {
                     shapes::paint(&ring, None, surface_box, window, cx)
                 });
@@ -2712,6 +2728,7 @@ impl Render for Shell {
             // content drops a fractional (zoomed) top.
             .children(sidebar_below)
             .child(self.main_panel(main_left, open, &main_focus, &t, hairline_width, cx))
+            .child(ring)
             .children(sidebar_above)
             .when(self.sidebar_open, |d| {
                 d.child(

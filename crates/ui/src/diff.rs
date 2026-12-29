@@ -2623,7 +2623,7 @@ impl Render for SplitScreen {
         let open = self.shell.read(cx).sidebar_open;
         let chat = self.layout == WorkspaceLayout::Chat;
         if let Some(thread) = &self.thread {
-            thread.update(cx, |view, cx| view.set_clips(chat, chat && !open, cx));
+            thread.update(cx, |view, cx| view.set_fills_main(chat, cx));
         }
         // A visible panel's tab strip brings its own `New tab`; a hidden one at compact width
         // shows its own controls instead.
@@ -2954,6 +2954,7 @@ pub fn with_side_tabs(
     shell.update(cx, |shell, cx| {
         // File and Changes panels also composite the surface itself.
         shell.main_composited = thread.is_some();
+        shell.main_under_titlebar = thread.is_some() && layout == WorkspaceLayout::Chat;
         shell.main_opaque_scroll = panel.as_ref().and_then(|(view, ..)| {
             view.clone()
                 .downcast::<DiffPanel>()

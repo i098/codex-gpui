@@ -83,8 +83,8 @@ fn capture_cell() -> Result<()> {
             fx.click(fx.at("thread", "Worked for")?)?;
             fx.advance(std::time::Duration::from_millis(400))?;
             let screen = if state == "tools" {
-                // The original's `Edited a file, read files, ran commands` summary row.
-                fx.click((520., 332.))?;
+                let (x, y) = fx.at("thread-worked", "Edited a file, read files, ran commands")?;
+                fx.click((x + (width as f32 - 1280.) / 2., y))?;
                 fx.advance(std::time::Duration::from_millis(400))?;
                 "thread-tools"
             } else {
@@ -140,14 +140,17 @@ fn capture_cell() -> Result<()> {
         ("diff", "rest" | "menu") => {
             fx.click(fx.at("home", "Add a subtract")?)?;
             fx.wait_thread(SUBTRACT)?;
-            fx.keys("alt-cmd-b")?;
+            let (x, y) = fx.at("thread", "View changes")?;
+            fx.click((x + (width as f32 - 1280.) / 2., y))?;
             ensure!(fx.read(|root, _| root.side_panel()) == Some(SidePanel::Changes));
-            if state == "menu" {
+            let screen = if state == "menu" {
                 fx.click((width as f32 - 88., 68.))?;
                 "diff-menu"
             } else {
                 "diff"
-            }
+            };
+            fx.hover((width as f32 * 0.6, 6.))?;
+            screen
         }
         ("automations", "empty") => {
             let host = RecordedScheduled {
