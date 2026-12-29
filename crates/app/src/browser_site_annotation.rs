@@ -716,7 +716,6 @@ mod standalone_tests {
     struct Account {
         granted: AtomicBool,
         reads: AtomicUsize,
-        gate: std::sync::Mutex<Option<(async_channel::Sender<()>, async_channel::Receiver<()>)>>,
     }
 
     impl host::Host for Account {
@@ -732,11 +731,6 @@ mod standalone_tests {
             if matches!(request, host::Request::Http(http) if http["url"].as_str().is_some_and(|url| url.ends_with("/statsig/bootstrap")))
             {
                 self.reads.fetch_add(1, Ordering::SeqCst);
-                let wait = self.gate.lock().unwrap().take();
-                if let Some((entered, release)) = wait {
-                    let _ = entered.send_blocking(());
-                    let _ = release.recv_blocking();
-                }
             }
             let gate = Gate::BrowserAnnotationMultiSelect.id();
             let body =
@@ -993,7 +987,8 @@ mod standalone_tests {
         assert!(tab.read_with(&f.cx, |tab, _| !tab.annotation_multi_select()));
 
         f.root.update(&mut f.cx, |root, cx| {
-            root.set_account(Some(&signed_in()), cx)
+            root.login = None;
+            root.set_account(Some(&signed_in()), cx);
         });
         pump(&mut f.cx, "re-sign-in enables multi-select", |cx| {
             tab.read_with(cx, |tab, _| tab.annotation_multi_select())
@@ -1130,14 +1125,31 @@ mod standalone_tests {
         });
         f.cx.update(|cx| apply_gates(&tab, false, None, cx));
 
-        let (entered_tx, entered_rx) = async_channel::bounded(1);
-        let (release_tx, release_rx) = async_channel::bounded(1);
-        *f.account.gate.lock().unwrap() = Some((entered_tx, release_rx));
+        let first_before = f.account.reads.load(Ordering::SeqCst);
+        let second_before = second_account.reads.load(Ordering::SeqCst);
+        let issued_before = f.cx.update(|cx| standalone_gates(cx).read(cx).issued);
         f.account.granted.store(false, Ordering::SeqCst);
         f.root
             .update(&mut f.cx, |root, cx| sync_standalone_tabs(root, cx));
-        pump(&mut f.cx, "first root enters blocked fetch", |_| {
-            !entered_rx.is_empty()
+        let first_issued = f.cx.update(|cx| standalone_gates(cx).read(cx).issued);
+        assert_eq!(first_issued, issued_before + 1);
+        second_root.update(&mut f.cx, |root, cx| sync_standalone_tabs(root, cx));
+        let second_issued = f.cx.update(|cx| standalone_gates(cx).read(cx).issued);
+        assert_eq!(second_issued, first_issued + 1);
+        pump(&mut f.cx, "both roots finish overlapping sync", |cx| {
+            f.account.reads.load(Ordering::SeqCst) > first_before
+                && second_account.reads.load(Ordering::SeqCst) > second_before
+                && tab.read_with(cx, |tab, _| tab.annotation_multi_select())
+        });
+
+        f.cx.update(|cx| apply_gates(&tab, false, None, cx));
+        let (release_stale, stale) = async_channel::bounded::<(bool, Option<bool>)>(1);
+        let stale =
+            f.cx.background_executor()
+                .spawn(async move { stale.recv().await.unwrap() });
+        f.cx.update(|cx| {
+            let gates = standalone_gates(cx);
+            gates.update(cx, |gates, cx| gates.refresh(&tab, stale, cx));
         });
 
         let second_before = second_account.reads.load(Ordering::SeqCst);
@@ -1147,16 +1159,18 @@ mod standalone_tests {
                 && tab.read_with(cx, |tab, _| tab.annotation_multi_select())
         });
 
-        let first_before = f.cx.update(|cx| standalone_gates(cx).read(cx).issued);
-        release_tx.send_blocking(()).unwrap();
+        let issued_after_second = f.cx.update(|cx| standalone_gates(cx).read(cx).issued);
+        release_stale.send_blocking((false, Some(true))).unwrap();
         f.cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(50));
         f.cx.run_until_parked();
         assert_eq!(
             f.cx.update(|cx| standalone_gates(cx).read(cx).issued),
-            first_before
+            issued_after_second
         );
-        assert!(tab.read_with(&f.cx, |tab, _| tab.annotation_multi_select()));
+        assert!(tab.read_with(&f.cx, |tab, _| {
+            tab.annotation_multi_select() && tab.site_annotation_api().is_none()
+        }));
 
         for ordering in 0..5 {
             f.cx.update(|cx| apply_gates(&tab, false, None, cx));
