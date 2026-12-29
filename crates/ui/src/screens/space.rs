@@ -140,6 +140,12 @@ pub struct SpacePage {
     invite_field: Entity<Composer>,
     /// A new Page waits for `write` to put the cursor in its title (`focusTitle`).
     focus_title: bool,
+    /// Library search field, dialog name field and sharing invite field.
+    search_field: Entity<Composer>,
+    library_field: Entity<Composer>,
+    library_invite: Entity<Composer>,
+    /// The preview image of the active Library file, when it has one.
+    pub preview_image: Option<(String, std::sync::Arc<gpui::Image>)>,
     confirmation: Option<Entity<Confirmation>>,
     focus: FocusHandle,
 }
@@ -205,6 +211,7 @@ fn button(
 ) -> Stateful<Div> {
     let id = id.into();
     let label = label.into();
+    let selector = id.to_string();
     let t = cx.theme().clone();
     let focus = focus::handle(id.clone(), 0, window, cx);
     let press = std::rc::Rc::new(press);
@@ -227,6 +234,7 @@ fn button(
         px(2.),
         cx,
     )
+    .debug_selector(move || selector.clone())
     .on_click(cx.listener(move |page, _, window, cx| press(page, window, cx)))
     .on_key_down(cx.listener(move |page, event: &KeyDownEvent, window, cx| {
         if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -259,6 +267,18 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
         let invite_field =
             cx.new(|cx| Composer::embedded_field("Invite by email", "", px(13.), px(18.), cx));
         cx.observe(&invite_field, |_, _, cx| cx.notify()).detach();
+        let search_field =
+            cx.new(|cx| Composer::embedded_field("Search files", "", px(13.), px(18.), cx));
+        cx.observe(&search_field, |page: &mut SpacePage, _, cx| {
+            page.library_search_edited(cx)
+        })
+        .detach();
+        let library_field =
+            cx.new(|cx| Composer::embedded_field("Folder name", "", px(14.), px(20.), cx));
+        cx.observe(&library_field, |_, _, cx| cx.notify()).detach();
+        let library_invite =
+            cx.new(|cx| Composer::embedded_field("Invite people", "", px(12.), px(16.), cx));
+        cx.observe(&library_invite, |_, _, cx| cx.notify()).detach();
         SpacePage {
             spaces: Spaces::Loading,
             pages: Pages::Loading,
@@ -271,6 +291,10 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
             body_field,
             invite_field,
             focus_title: false,
+            search_field,
+            library_field,
+            library_invite,
+            preview_image: None,
             confirmation: None,
             focus: cx.focus_handle(),
         }
@@ -314,6 +338,7 @@ impl Render for SpacePage {
         };
         div()
             .id("space-page")
+            .relative()
             .size_full()
             .track_focus(&self.focus)
             .flex()
@@ -331,6 +356,7 @@ impl Render for SpacePage {
                     .pb(px(30.))
                     .child(body),
             )
+            .children(self.library_dialog_overlay(window, cx))
             .children(self.confirmation.clone())
     }
 }
