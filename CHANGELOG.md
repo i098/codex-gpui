@@ -24,6 +24,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 
 ### Fixed
 - Align the composer effort menu's right edge with its trigger, hide the effort slider focus ring after a mouse click, and match the Settings sidebar search box height, clear fill, and border (#1638, #1665).
+- Sidebar and composer icons now use the colors and positions captured in Codex 26.1120 instead of the older 26.1029 layout.
 - Make the ChatGPT model picker and Internal models submenu opaque, and flip or clamp the submenu to keep it inside the window.
 - Find in file shows the current result and a selection toolbar. Add to chat copies the match into the draft. Edit selects it in the file editor.
 - The Changes panel and thread transcript match Codex 26.1120: the watch-limited banner uses a 20 px surface pill with primary text and a 24 px bordered Refresh button, the 1280 px panel fills the full right edge, and the transcript reserves a 10 px scrollbar gutter on each side so the narrow chat turn card clips to `E` and `+4`.
