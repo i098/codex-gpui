@@ -18,14 +18,26 @@ const APP = !!process.env.R1_APP_CDP;
 const INJECT = process.env.R1_INJECT;
 const inject = (...messages) => fs.appendFileSync(INJECT, messages.map((m) => `${JSON.stringify(m)}\n`).join(""));
 const NOW = Date.UTC(2026, 9, 15, 17, 0, 0);
-// The clock and Math.random of preload-stub.js: relative times must not change between captures.
-const CLOCK = `(() => {
+export const mixSeed = (n) => {
+  let h = n >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+};
+const parseUintEnv = (name, fallback) => {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0) throw new Error(`invalid ${name}: ${raw}`);
+  return value;
+};
+export const clockSource = (initialSeed = 42) => `(() => {
   const RealDate = Date, t0 = performance.now(), now = () => Math.floor(${NOW} + performance.now() - t0);
   window.Date = class extends RealDate {
     constructor(...a) { super(...(a.length ? a : [now()])); }
     static now() { return now(); }
   };
-  let seed = 42;
+  let seed = ${initialSeed >>> 0};
   Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
   window.__r1SetSeed = (n) => { seed = n >>> 0; };
 })()`;
@@ -251,32 +263,39 @@ const STATES = {
     await d.key("ArrowRight", "ArrowRight", 39);
     await d.waitFor(visibleMenu("Manual order"), "sort submenu");
   },
-  automations: async (d) => {
-    const rawSeed = process.env.R1_SHUFFLE_SEED;
-    if (rawSeed !== undefined && rawSeed !== "") {
-      const seed = Number(rawSeed);
-      if (!Number.isInteger(seed) || seed < 0) throw new Error(`invalid R1_SHUFFLE_SEED: ${rawSeed}`);
-      await d.evaluate(`window.__r1SetSeed?.(${seed})`);
-    }
+  automations: async (d, ctx) => {
     const wanted = parseFallbackOrder(process.env.R1_AUTOMATIONS_FALLBACK);
-    const maxAttempts = wanted.length ? 240 : 1;
-    let last = "";
-    let same = 0;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const maxReloads = parseUintEnv("R1_AUTOMATIONS_MAX_RELOADS", 600);
+    const baseSeed = parseUintEnv("R1_SHUFFLE_SEED", 42);
+    const openAndRead = async () => {
       await d.click(byText("Scheduled"));
       await d.waitFor(`document.body.innerText.includes("Scheduled") && !document.body.innerText.includes("Loading scheduled")`, "automations page");
-      if (!wanted.length) return;
+      if (!wanted.length) return null;
       await d.waitFor(`(${AUTOMATIONS_CARDS}).length >= ${3 + wanted.length}`, "automations cards");
-      const titles = await d.evaluate(AUTOMATIONS_CARDS);
-      if (fallbackOrderMatches(titles, wanted)) return;
-      const key = titles.slice(3, 3 + wanted.length).join("|");
-      same = key === last ? same + 1 : 1;
-      last = key;
-      if (same >= 6) throw new Error(`automations fallback order stayed ${key} across ${same} mounts`);
-      if (attempt === maxAttempts) throw new Error(`automations fallback order did not match ${wanted.join("|")} after ${maxAttempts} mounts (last: ${key})`);
-      await d.click(byText("Home"));
-      await d.waitFor(`!!document.querySelector(".ProseMirror")`, "home before remount");
+      return d.evaluate(AUTOMATIONS_CARDS);
+    };
+    const seen = new Set();
+    let titles = await openAndRead();
+    if (!wanted.length || fallbackOrderMatches(titles, wanted)) return;
+    let lastKey = titles.slice(3, 3 + wanted.length).join("|");
+    seen.add(lastKey);
+    console.error(`automations miss attempt=0 seed=${baseSeed} got=${lastKey}`);
+    if (!ctx?.isApp || !ctx?.reloadWithSeed) {
+      throw new Error(`automations fallback order mismatch without app reload: ${lastKey}`);
     }
+    for (let attempt = 1; attempt <= maxReloads; attempt++) {
+      const nextSeed = mixSeed(baseSeed + attempt);
+      await ctx.reloadWithSeed(nextSeed);
+      titles = await openAndRead();
+      if (fallbackOrderMatches(titles, wanted)) {
+        console.error(`automations matched attempt=${attempt} seed=${nextSeed} unique=${seen.size}`);
+        return;
+      }
+      lastKey = titles.slice(3, 3 + wanted.length).join("|");
+      seen.add(lastKey);
+      console.error(`automations miss attempt=${attempt} seed=${nextSeed} got=${lastKey}`);
+    }
+    throw new Error(`automations fallback order did not match ${wanted.join("|")} after ${maxReloads} reloads (unique=${seen.size}, last=${lastKey})`);
   },
   // The subtract thread's Files tab with `cgx-b-panel-files` open under `All files`. Since 26.1120 Files sits in
   // the side panel launcher's `More tools and shortcut options` menu. The tree is not in the page's DOM: wait by time.
@@ -520,30 +539,40 @@ export async function capture(screen, theme, w, h, outDir = new URL("../../refs/
     await p.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 0, mobile: false });
     // macOS overlay scrollbars are invisible at rest.
     await p.send("Emulation.setScrollbarsHidden", { hidden: true });
-    if (APP) {
-      // The app keeps its own locale, zone and theme (app.mjs launches it for one theme); only the
-      // clock is fixed, and the page starts again at Home.
-      await p.send("Page.enable");
-      ({ identifier: clockScript } = await p.send("Page.addScriptToEvaluateOnNewDocument", { source: CLOCK }));
-      const origin = await p.evaluate("performance.timeOrigin");
-      await p.send("Page.reload");
-      for (let i = 0; i < 100 && (await p.evaluate("performance.timeOrigin").catch(() => origin)) === origin; i++) await sleep(100);
-    } else await p.send("Page.navigate", { url: `${SERVER}/index.html?theme=${theme}` });
-    const d = driver(p, w, h);
-    // The fixture Home fills Recents; a real account can have none, so home-empty only needs the
-    // composer. A real account may also still show its onboarding card, which the state step skips.
+    const baseSeed = parseUintEnv("R1_SHUFFLE_SEED", 42);
     const ready = screen === "home-empty"
       ? `(document.querySelector("[contenteditable=true],textarea")) && !document.body.innerText.includes("What type of work do you do") && !document.body.innerText.includes("Loading model")`
       : `document.querySelector("nav[aria-label='App navigation']") && document.querySelectorAll("nav [data-thread-title]").length >= 3 && !document.body.innerText.includes("Loading model")`;
-    await d.waitFor(ready, "home", 90000);
-    // Main sends the opaque-window message once, when a window starts; the reloaded page asks for it again.
-    if (APP) await p.evaluate(`window.dispatchEvent(new MessageEvent("message", { data: { type: "electron-window-opaque-surface-changed", opaqueWindowSurfaceEnabled: true } }))`);
-    if (APP && !(await p.evaluate(`document.documentElement.dataset.theme === ${JSON.stringify(theme)}`))) throw new Error(`the app runs another theme than ${theme}`);
+    const d = driver(p, w, h);
+    const prepareAppPage = async () => {
+      await d.waitFor(ready, "home", 90000);
+      await p.evaluate(`window.dispatchEvent(new MessageEvent("message", { data: { type: "electron-window-opaque-surface-changed", opaqueWindowSurfaceEnabled: true } }))`);
+      if (!(await p.evaluate(`document.documentElement.dataset.theme === ${JSON.stringify(theme)}`))) throw new Error(`the app runs another theme than ${theme}`);
+      for (const t of ["Continue with current model", "Dismiss ChatGPT beacon banner"])
+        if (await p.evaluate(`!!(${byText(t)})`)) await d.click(byText(t));
+    };
+    const reloadWithSeed = async (nextSeed) => {
+      if (clockScript) {
+        await p.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: clockScript }).catch(() => {});
+        clockScript = undefined;
+      }
+      ({ identifier: clockScript } = await p.send("Page.addScriptToEvaluateOnNewDocument", { source: clockSource(nextSeed) }));
+      const origin = await p.evaluate("performance.timeOrigin");
+      await p.send("Page.reload");
+      for (let i = 0; i < 100 && (await p.evaluate("performance.timeOrigin").catch(() => origin)) === origin; i++) await sleep(100);
+      await prepareAppPage();
+    };
+    if (APP) {
+      await p.send("Page.enable");
+      await reloadWithSeed(baseSeed);
+    } else {
+      await p.send("Page.navigate", { url: `${SERVER}/index.html?theme=${theme}` });
+      await d.waitFor(ready, "home", 90000);
+    }
     await settle(1000);
-    // Announcement modals and beacon banners are dismissed the way a user would.
     for (const t of ["Continue with current model", "Dismiss ChatGPT beacon banner"])
       if (await p.evaluate(`!!(${byText(t)})`)) await d.click(byText(t));
-    await STATES[screen](d).catch(async (e) => {
+    await STATES[screen](d, { isApp: APP, reloadWithSeed: APP ? reloadWithSeed : null }).catch(async (e) => {
       const shot = await p.send("Page.captureScreenshot", { format: "png" });
       fs.mkdirSync(path.join(outDir, screen), { recursive: true });
       fs.writeFileSync(path.join(outDir, screen, `${theme}@${w}x${h}.failed.png`), Buffer.from(shot.data, "base64"));
