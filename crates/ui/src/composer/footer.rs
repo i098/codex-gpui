@@ -1166,6 +1166,7 @@ mod tests {
                 )))
                 .child(card);
             div()
+                .on_key_down(crate::focus::tab)
                 .size_full()
                 .flex()
                 .bg(t.surface)
@@ -1629,15 +1630,19 @@ mod tests {
             let right = f32::from(bounds.right());
             let top = f32::from(bounds.top());
             let bottom = f32::from(bounds.bottom());
-            let mid_x = (left + right) / 2.;
-            let mid_y = (top + bottom) / 2.;
+            let mid_x = ((left + right) / 2.) * scale;
+            let mid_y = ((top + bottom) / 2.) * scale;
+            let top_y = (top * scale).round() - scale;
+            let bottom_y = (bottom * scale).round() + scale - 1.;
+            let left_x = (left * scale).round() - scale;
+            let right_x = (right * scale).round() + scale - 1.;
             for (side, sx, sy) in [
-                ("top", mid_x, top - 1.),
-                ("bottom", mid_x, bottom + 1.),
-                ("left", left - 1., mid_y),
-                ("right", right + 1., mid_y),
+                ("top", mid_x, top_y),
+                ("bottom", mid_x, bottom_y),
+                ("left", left_x, mid_y),
+                ("right", right_x, mid_y),
             ] {
-                let rgb = sample_rgb(&image, sx * scale, sy * scale, name);
+                let rgb = sample_rgb(&image, sx, sy, name);
                 if !is_ring_blue(rgb, 8) {
                     failures.push(format!("{name} {side} outer ring pixel {rgb:?} != #3a83f7"));
                 }
