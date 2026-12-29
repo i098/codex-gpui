@@ -1009,14 +1009,12 @@ fn home_beacon() -> Result<String> {
         .update(|cx| home.update(cx, |home, cx| home.set_beacon(true, cx)));
     fx.cx.run_until_parked();
     fx.capture_evidence("CGX_BEACON_EVIDENCE", "after-beacon")?;
-    let (x, y) = fx.at("home", "Choose project")?;
-    // The buttons sit 550 and 622 px right of `Choose project`, one slot above it.
-    fx.click((x + 550., y - 61.))?;
+    fx.click_id("home-beacon-start")?;
     ensure!(
         fx.read(|root, cx| !root.toasts(cx).is_empty()),
         "Start Voice raised no request"
     );
-    fx.click((x + 622., y - 61.))?;
+    fx.click_id("home-beacon-dismiss")?;
     ensure!(
         !fx.cx.update(|cx| home.read(cx).beacon),
         "× left the beacon open"
@@ -1598,7 +1596,6 @@ fn appearance_theme_control() -> Result<String> {
     Ok(String::new())
 }
 
-/// General control centers in 26.1120's settings capture (`refs/settings` is still 26.1029).
 const CLOSE_SHORTCUT_SELECT: (f32, f32) = (1092.5, 806.);
 const LANGUAGE_SELECT: (f32, f32) = (1114., 667.);
 
