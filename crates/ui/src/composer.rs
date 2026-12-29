@@ -1668,6 +1668,7 @@ impl Composer {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut editor = Self::new("Edit message", false, cx);
+        editor.requires_model = false;
         editor.set_text(message, cx);
         editor.on_cancel_edit = Some(Rc::new(cancel));
         editor.focus_handle.focus(window, cx);

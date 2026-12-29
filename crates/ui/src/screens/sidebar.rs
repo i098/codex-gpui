@@ -387,6 +387,7 @@ pub struct HomeSidebar {
     cwds: HashMap<String, SharedString>,
     /// Projects whose `Show more` was clicked: they list every loaded chat.
     projects_shown_all: HashSet<SharedString>,
+    hovered_row: Option<String>,
 }
 
 /// Emitted when a Recents row is clicked, with the thread id.
@@ -545,6 +546,7 @@ impl HomeSidebar {
             archived: None,
             cwds: thread_cwds(threads),
             projects_shown_all: HashSet::new(),
+            hovered_row: None,
         }
     }
 
@@ -1497,6 +1499,8 @@ impl HomeSidebar {
             id: id.to_owned(),
             title: label.clone(),
         };
+        let hover_id = id.to_owned();
+        let hovered = self.hovered_row.as_deref() == Some(id);
         thread_row(
             id,
             (label, indent),
@@ -1505,6 +1509,7 @@ impl HomeSidebar {
             cx,
             (
                 focused,
+                hovered,
                 self.pinned.contains(id),
                 self.activity_clock.is_some(),
                 self.sections
@@ -1513,6 +1518,22 @@ impl HomeSidebar {
             ),
             [&row_focus, &pin_focus, &archive_focus],
         )
+        .on_hover(cx.listener(move |this, is_hovered: &bool, _, cx| {
+            let changed = if *is_hovered {
+                this.hovered_row.as_deref() != Some(hover_id.as_str()) && {
+                    this.hovered_row = Some(hover_id.clone());
+                    true
+                }
+            } else if this.hovered_row.as_deref() == Some(hover_id.as_str()) {
+                this.hovered_row = None;
+                true
+            } else {
+                false
+            };
+            if changed {
+                cx.notify();
+            }
+        }))
         .when(self.activity_clock.is_some(), |d| {
             d.h(px(53.5)).child(
                 div()
@@ -1926,7 +1947,7 @@ fn thread_row(
     selected: bool,
     (end, awaiting): (Option<RowEnd>, bool),
     cx: &App,
-    (focused, pinned, activity, in_section): (bool, bool, bool, bool),
+    (focused, hovered, pinned, activity, in_section): (bool, bool, bool, bool, bool),
     handles: [&gpui::Entity<focus::ControlFocus>; 3],
 ) -> Stateful<Div> {
     let t = cx.theme();
@@ -1992,8 +2013,12 @@ fn thread_row(
                     .top(px(if activity { 6. } else { 5. }))
                     // Right insets in the 272 px row, so the title follows the panel's width.
                     .right(px(if activity {
-                        if focused { 85. } else { 5. }
-                    } else if focused {
+                        if focused || hovered {
+                            85.
+                        } else {
+                            5.
+                        }
+                    } else if focused || hovered {
                         56.
                     } else {
                         11. + clip
