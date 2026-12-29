@@ -3494,9 +3494,10 @@ impl Render for ThreadView {
                 // Only with a live-watched turn (refs/terminal): refs/thread matches unsnapped.
                 let body = body
                     .when(live_turn.is_some(), |b| b.snap_origin())
-                    .when(i + 1 == n && live_turn == Some(&turn.id), |b| {
-                        b.min_h(live_min_h)
-                    });
+                    .when(
+                        keeps_live_room(turn, live_turn.map(String::as_str), i + 1 == n),
+                        |b| b.min_h(live_min_h),
+                    );
                 match &self.forked_from {
                     Some(parent) if i == 0 && stand_in.is_none() => div()
                         .flex()
@@ -4101,6 +4102,10 @@ fn separators(turns: &[Turn], now: i64) -> Vec<Option<i64>> {
 
 /// (`Today` | `Yesterday` | `Wednesday` | `Wed, Oct 14` | `Oct 14, 2025`, ` 9:54 PM`) of a
 /// unix time in local time; past a week the time reads ` at 9:54 PM`.
+fn keeps_live_room(turn: &Turn, live_turn: Option<&str>, is_last: bool) -> bool {
+    is_last && live_turn == Some(turn.id.as_str()) && turn.status == TurnStatus::InProgress
+}
+
 fn day_and_time(at: i64, now: i64, utc_offset: i64) -> (String, String) {
     let (local, today) = (at + utc_offset, now + utc_offset);
     let t = chrono::DateTime::from_timestamp(local, 0).unwrap_or_default();
@@ -5893,6 +5898,11 @@ mod tests {
                 ),
                 ("Yesterday".into(), " 9:54 PM".into())
             );
+            assert!(!keeps_live_room(turn, view.live_turn.as_deref(), true));
+            let mut active = turn.clone();
+            active.status = TurnStatus::InProgress;
+            assert!(keeps_live_room(&active, view.live_turn.as_deref(), true));
+            assert!(!keeps_live_room(&active, view.live_turn.as_deref(), false));
         });
     }
 }

@@ -135,7 +135,8 @@ const FLOWS: &[(&str, Flow)] = &[
             // The thread column centers in the window; `at` reads the 1280 px reference.
             let (x, y) = fx.at("thread", "View changes")?;
             fx.click((x + (fx.size.0 - 1280.) / 2., y))?;
-            fx.hover((fx.size.0 * 0.6, 6.))
+            fx.hover((fx.size.0 * 0.6, 6.))?;
+            fx.cx.update_window(fx.window, |_, window, cx| window.blur(cx))
         })
     }),
     ("background_terminal_tab", background_terminal_tab),
