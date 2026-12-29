@@ -2064,12 +2064,22 @@ impl Render for SettingsPane {
                     })
                 }))
         });
-        let column = |d: Div| d.w_full().max_w(px(768.));
+        let column = |d: Div| {
+            d.relative().w_full().max_w(px(768.)).child(
+                canvas(
+                    |bounds, window, _| shapes::record_painted(bounds, window),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0()
+                .mx(px(20.)),
+            )
+        };
         div()
             .size_full()
             .flex()
             .flex_col()
-            .child(
+            .child(crate::recorded_bounds(
                 div()
                     .id("settings-page")
                     .flex_1()
@@ -2113,7 +2123,7 @@ impl Render for SettingsPane {
                                 .children(groups),
                         ),
                     ),
-            )
+            ))
             .children(dialog)
             .into_any_element()
     }

@@ -769,6 +769,17 @@ pub fn rounded_clip(
     RoundedClip {
         radius,
         corner,
+        path_outset: None,
+        child: child.into_any_element(),
+    }
+}
+
+fn sidebar_clip_path(child: impl IntoElement) -> RoundedClip {
+    let radius = px(12.);
+    RoundedClip {
+        radius,
+        corner: shapes::Corner::Round,
+        path_outset: Some(radius),
         child: child.into_any_element(),
     }
 }
@@ -776,6 +787,7 @@ pub fn rounded_clip(
 pub struct RoundedClip {
     radius: Pixels,
     corner: shapes::Corner,
+    path_outset: Option<Pixels>,
     child: AnyElement,
 }
 
@@ -825,9 +837,15 @@ impl gpui::Element for RoundedClip {
     ) {
         let child = &mut self.child;
         let radius = Corners::all(self.radius);
-        shapes::with_rounded_clip(radius, self.corner, bounds, true, window, |window| {
-            child.paint(window, cx)
-        });
+        let paint = |window: &mut Window| child.paint(window, cx);
+        match self.path_outset {
+            Some(outset) => {
+                let mut clip = bounds;
+                clip.size.width += outset;
+                shapes::with_unsnapped_clip(clip, radius, window, paint)
+            }
+            None => shapes::with_rounded_clip(radius, self.corner, bounds, true, window, paint),
+        }
     }
 }
 
@@ -2264,7 +2282,7 @@ impl Shell {
             .flex_col()
             .overflow_hidden()
             .layer()
-            .child(
+            .child(sidebar_clip_path(
                 div()
                     .size_full()
                     .flex()
@@ -2273,7 +2291,7 @@ impl Shell {
                     .left(px(-16.) * (1. - progress))
                     .opacity(progress)
                     .child(self.sidebar.clone()),
-            )
+            ))
     }
 
     /// `_MainContentSurface`'s content box, square since 26.1120: its fill paints with the page
