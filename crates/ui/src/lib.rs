@@ -962,7 +962,7 @@ impl Render for EmptySidebar {
                 true,
                 ModeSwitch {
                     current: "Codex",
-                    wordmark: ("codex-wordmark", 53.22),
+                    wordmark: ("codex-wordmark", 56.34),
                     on_click: Box::new(|_, _, _| {}),
                     menu: None,
                 },
@@ -1058,6 +1058,14 @@ pub struct ModeSwitch {
     pub wordmark: (&'static str, f32),
     pub on_click: ModeSwitchClick,
     pub menu: Option<AnyElement>,
+}
+
+fn wordmark_style(name: &str, width: f32, t: &Theme) -> (f32, f32, Hsla) {
+    if name == "codex-wordmark" {
+        (14., 322. / 80., t.text)
+    } else {
+        (18., width / 18., t.text_default_nav)
+    }
 }
 
 /// Top of the Home sidebar: `Codex ⌄` mode switch, activity bell and search, then the
@@ -1169,17 +1177,13 @@ pub fn home_sidebar_header(
                                 },
                             )))
                         })
-                        .child(
-                            icon::icon_sized(
-                                mode.wordmark.0,
-                                mode.wordmark.1,
-                                18.,
-                                t.text_default_nav,
-                            )
-                            // `h-[1em] w-auto` on the svg's viewBox (width x 18).
-                            .auto_width(mode.wordmark.1 / 18.)
-                            .own_layer(Some(mode_switch)),
-                        )
+                        .child({
+                            let (height, aspect, color) =
+                                wordmark_style(mode.wordmark.0, mode.wordmark.1, t);
+                            icon::icon_sized(mode.wordmark.0, mode.wordmark.1, height, color)
+                                .auto_width(aspect)
+                                .own_layer(Some(mode_switch))
+                        })
                         .child(
                             icon::icon("chevron-down-medium", 14., t.text_tertiary)
                                 .own_layer(Some(mode_switch)),
@@ -2783,5 +2787,23 @@ mod tests {
         layout.edit(SidebarEdit::Pin("builtin:sites".into(), true));
         assert!(layout.pinned(&RAIL_DESTINATIONS[1]));
         assert_eq!(layout.order.last().unwrap(), "builtin:sites");
+    }
+
+    #[test]
+    fn codex_wordmark_uses_14px_white_svg_without_changing_chatgpt() {
+        let dark = Theme::dark();
+        let light = Theme::light();
+        assert_eq!(
+            wordmark_style("codex-wordmark", 56.34, &dark),
+            (14., 322. / 80., dark.text)
+        );
+        assert_eq!(
+            wordmark_style("codex-wordmark", 56.34, &light),
+            (14., 322. / 80., light.text)
+        );
+        assert_eq!(
+            wordmark_style("chatgpt-wordmark", 77.13, &dark),
+            (18., 77.13 / 18., dark.text_default_nav)
+        );
     }
 }

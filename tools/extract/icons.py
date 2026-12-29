@@ -30,7 +30,7 @@ NAMES = {
     "da39a3ee5e": "code-review",
     "1a7ed673eb": "sites",
     # Sidebar header and window toolbar
-    "44fbbf3301": "codex-wordmark",
+    "929b3a0ff4": "codex-wordmark",
     "e06d40d7cb": "chevron-down-medium",
     "8c95f6018f": "bell",
     "1e0845ea5b": "search",

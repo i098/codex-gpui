@@ -103,7 +103,7 @@ impl HomeSidebar {
             wordmark: if self.chatgpt_surface() {
                 ("chatgpt-wordmark", 77.13)
             } else {
-                ("codex-wordmark", 53.22)
+                ("codex-wordmark", 56.34)
             },
             on_click: Box::new(cx.listener(|s, _, window, cx| s.open_mode_menu(window, cx))),
             menu: self
