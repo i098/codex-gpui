@@ -537,22 +537,22 @@ impl Composer {
                                                 )],
                                             )
                                         })),
-                                ),
+                                )
+                                .when(interactive && ring, |d| {
+                                    d.child(
+                                        div()
+                                            .absolute()
+                                            .left(px(1.))
+                                            .top(px(1.))
+                                            .size(px(thumb + 4.))
+                                            .child(shapes::decoration(shapes::Decoration {
+                                                radius: Corners::all(px(9999.)),
+                                                border: Some((px(2.), accent)),
+                                                ..Default::default()
+                                            })),
+                                    )
+                                }),
                         )
-                        .when(interactive && ring, |d| {
-                            d.child(
-                                div()
-                                    .absolute()
-                                    .left(px(thumb_x - thumb / 2. - 2.))
-                                    .top(px(12. - thumb / 2. - 2.))
-                                    .size(px(thumb + 4.))
-                                    .child(shapes::decoration(shapes::Decoration {
-                                        radius: Corners::all(px(9999.)),
-                                        border: Some((px(2.), accent)),
-                                        ..Default::default()
-                                    })),
-                            )
-                        })
                         .when(interactive, |d| {
                             d.on_mouse_down(MouseButton::Left, move |_, _, cx| press(cx))
                                 .on_mouse_up(MouseButton::Left, move |_, _, cx| release(cx))
