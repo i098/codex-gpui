@@ -798,7 +798,11 @@ impl SpacePage {
                 let writable = edit.is_some();
                 let active_block = document.ui.active_block.clone();
                 let title_row = if writable {
-                    div().w_full().min_w_0().child(self.title_field.clone())
+                    div()
+                        .w_full()
+                        .min_w_0()
+                        .debug_selector(|| "document-title-input".into())
+                        .child(self.title_field.clone())
                 } else {
                     div()
                         .w_full()
@@ -896,9 +900,11 @@ impl SpacePage {
                                 &t,
                             ),
                         };
+                        let block_selector = format!("page-block-{}", block.id);
                         block_elements.push(
                             div()
-                                .id(SharedString::from(format!("page-block-{}", block.id)))
+                                .id(SharedString::from(block_selector.clone()))
+                                .debug_selector(move || block_selector)
                                 .px(px(8.))
                                 .py(px(4.))
                                 .rounded(px(8.))
@@ -943,6 +949,7 @@ impl SpacePage {
                         d.child(
                             div()
                                 .id("document-empty-add")
+                                .debug_selector(|| "document-empty-add".into())
                                 .px(px(12.))
                                 .py(px(10.))
                                 .rounded(Theme::RADIUS_XL_BASE)
@@ -989,8 +996,10 @@ impl SpacePage {
         let id_delete = block_id.to_owned();
         let id_insert = block_id.to_owned();
         let accent: gpui::Hsla = gpui::rgb(0x0285ff).into();
+        let edit_selector = format!("page-block-edit-{block_id}");
         div()
-            .id(SharedString::from(format!("page-block-edit-{block_id}")))
+            .id(SharedString::from(edit_selector.clone()))
+            .debug_selector(move || edit_selector)
             .flex()
             .flex_col()
             .gap(px(6.))
@@ -1101,6 +1110,7 @@ impl SpacePage {
         };
         div()
             .id("page-formatting-toolbar")
+            .debug_selector(|| "page-formatting-toolbar".into())
             .flex()
             .flex_wrap()
             .items_center()
@@ -1139,6 +1149,7 @@ impl SpacePage {
         let t = cx.theme().clone();
         div()
             .id("page-insert-menu-panel")
+            .debug_selector(|| "page-insert-menu-panel".into())
             .w(px(220.))
             .flex()
             .flex_col()
@@ -1164,6 +1175,7 @@ impl SpacePage {
         let t = cx.theme().clone();
         div()
             .id("page-template-menu-panel")
+            .debug_selector(|| "page-template-menu-panel".into())
             .w(px(220.))
             .flex()
             .flex_col()
@@ -1195,6 +1207,7 @@ impl SpacePage {
         };
         div()
             .id("page-share-popover")
+            .debug_selector(|| "page-share-popover".into())
             .w(px(280.))
             .flex()
             .flex_col()
@@ -1248,6 +1261,7 @@ impl SpacePage {
                             .border_1()
                             .border_color(t.border_subtle)
                             .bg(t.surface)
+                            .debug_selector(|| "share-invite-input".into())
                             .on_key_down(cx.listener(|page, event: &KeyDownEvent, _, cx| {
                                 if event.keystroke.key.as_str() == "enter" {
                                     page.submit_invite(cx);

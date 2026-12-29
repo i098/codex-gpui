@@ -354,6 +354,7 @@ pub(super) fn render(
 fn card(t: &Theme, id: &'static str) -> gpui::Stateful<Div> {
     div()
         .id(id)
+        .debug_selector(move || id.to_owned())
         .w_full()
         .flex()
         .flex_col()
@@ -372,9 +373,12 @@ fn chip_button(
     cx: &mut Context<SpacePage>,
     on_press: impl Fn(&mut SpacePage, &mut Context<SpacePage>) + 'static,
 ) -> gpui::Stateful<Div> {
+    let id = id.into();
+    let selector = id.to_string();
     let hover_bg = t.ghost_hover;
     div()
-        .id(id.into())
+        .id(id)
+        .debug_selector(move || selector)
         .size(px(20.))
         .flex()
         .items_center()
@@ -555,6 +559,7 @@ fn render_solar(
             let ring_color = t.text;
             div()
                 .id(SharedString::from(format!("solar-planet-{index}")))
+                .debug_selector(move || format!("solar-planet-{index}"))
                 .role(gpui::Role::Button)
                 .aria_label(planet.name)
                 .flex_none()
@@ -665,6 +670,7 @@ fn render_piano(
             let pressed = active_key == Some(index);
             div()
                 .id(SharedString::from(format!("piano-white-{index}")))
+                .debug_selector(move || format!("piano-white-{index}"))
                 .role(gpui::Role::Button)
                 .aria_label(key.label)
                 .flex_1()
@@ -697,6 +703,7 @@ fn render_piano(
             let width_pct = (0.64 / WHITE_KEYS.len() as f32) * 100.0;
             div()
                 .id(SharedString::from(format!("piano-black-{offset}")))
+                .debug_selector(move || format!("piano-black-{offset}"))
                 .role(gpui::Role::Button)
                 .aria_label(key.label)
                 .absolute()
