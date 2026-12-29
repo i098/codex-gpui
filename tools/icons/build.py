@@ -35,6 +35,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
+MANIFEST = ROOT / "crates/parity/manifest.json"
 OUT = ROOT / "assets/icons/px"
 WORK = Path("/tmp/cgx/icons")
 MAC = "/tmp/cgx-mac/icons"
@@ -125,9 +126,15 @@ def covered(nodes, i, box):
     return False
 
 
+def manifest_refs_dir():
+    data = json.loads(MANIFEST.read_text())
+    return data["refs_dir"]
+
+
 def read_uses():
     uses = []
-    for spec_path in sorted(ROOT.glob("refs/*/*.spec.json")):
+    refs_dir = manifest_refs_dir()
+    for spec_path in sorted(ROOT.glob(f"{refs_dir}/*/*.spec.json")):
         spec = json.loads(spec_path.read_text())
         by_id = {n["id"]: n for n in spec["nodes"]}
         vw, vh = spec["viewport"][0] * 2, spec["viewport"][1] * 2
