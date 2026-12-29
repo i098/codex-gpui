@@ -498,7 +498,7 @@ impl HomeSidebar {
                     .px(px(8.))
                     .child(div().relative().h(px(1.)).child(shapes::decoration(
                         shapes::Decoration {
-                            fill: Some(t.text_alpha_5),
+                            fill: Some(t.text_alpha_10),
                             ..Default::default()
                         },
                     )))
