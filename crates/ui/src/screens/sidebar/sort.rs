@@ -64,7 +64,7 @@ const ROW: f32 = 28.5714;
 const WIDTH: f32 = 180.;
 const SUB_WIDTH: f32 = 180.;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Entry {
     Organize,
     Sort,
@@ -606,5 +606,58 @@ impl HomeSidebar {
             .with_priority(4)
             .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TestRoot(AnyView);
+
+    impl Render for TestRoot {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.0.clone()
+        }
+    }
+
+    #[gpui::test]
+    fn chat_options_builders_open_matching_submenus(cx: &mut gpui::TestAppContext) {
+        let opened = |cx: &mut gpui::TestAppContext,
+                      build: fn(&mut Window, &mut App) -> AnyView| {
+            let window = cx.open_window(size(px(1280.), px(832.)), |window, cx| {
+                cx.set_global(Theme::dark());
+                TestRoot(build(window, cx))
+            });
+            cx.update_window(window.into(), |root, window, cx| {
+                let shell = root
+                    .downcast::<TestRoot>()
+                    .expect("root wraps TestRoot")
+                    .read(cx)
+                    .0
+                    .clone()
+                    .downcast::<Shell>()
+                    .expect("chat options screen wraps Shell");
+                let sidebar = shell
+                    .read(cx)
+                    .sidebar
+                    .clone()
+                    .downcast::<HomeSidebar>()
+                    .expect("Shell sidebar is HomeSidebar");
+                let sub = sidebar
+                    .read(cx)
+                    .options_menu
+                    .as_ref()
+                    .expect("options menu is open")
+                    .sub
+                    .map(|(entry, _)| entry);
+                window.remove_window();
+                sub
+            })
+            .unwrap()
+        };
+        assert_eq!(opened(cx, build_options), None);
+        assert_eq!(opened(cx, build_options_organize), Some(Entry::Organize));
+        assert_eq!(opened(cx, build_options_sort), Some(Entry::Sort));
     }
 }
