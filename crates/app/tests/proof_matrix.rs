@@ -25,21 +25,13 @@ fn capture_cell() -> Result<()> {
     let output = Path::new(&output);
     let mut lines = common::script(None, |_| {})?;
     if (surface.as_str(), state.as_str()) == ("thread", "code") {
-        // s008's bridge step: the greeting's final answer becomes its recorded code block.
         let rec: Value =
             serde_json::from_str(include_str!("../../../refs/interactions/s008.json"))?;
-        for line in &mut lines {
-            let Some(turns) = line.pointer_mut("/msg/result/thread/turns") else {
-                continue;
-            };
-            for turn in turns.as_array_mut().into_iter().flatten() {
-                for item in turn["items"].as_array_mut().into_iter().flatten() {
-                    if item["id"] == rec["fixture"]["itemId"] {
-                        item["text"] = rec["fixture"]["source"].clone();
-                    }
-                }
-            }
-        }
+        patch_code_answer(
+            &mut lines,
+            &rec["fixture"]["itemId"],
+            &rec["fixture"]["source"],
+        );
     }
     if surface == "automations" {
         // Installing the recorded Scheduled host reads the account and MCP catalog again.
@@ -49,18 +41,12 @@ fn capture_cell() -> Result<()> {
         }
     }
     if (surface.as_str(), state.as_str()) == ("thread", "approval") {
-        // s015's first approval request, right after the subtract thread's read.
         let rec: Value =
             serde_json::from_str(include_str!("../../../refs/interactions/s015.json"))?;
-        let read = lines
-            .iter()
-            .position(|v| v["dir"] == "recv" && v["msg"]["result"]["thread"]["id"] == SUBTRACT)
-            .context("no thread/read reply")?;
-        let request = rec["steps"][8]["message"]["request"].clone();
-        lines.insert(
-            read + 1,
-            serde_json::json!({ "dir": "recv", "msg": request }),
-        );
+        insert_approval_after_turns_page(
+            &mut lines,
+            rec["steps"][8]["message"]["request"].clone(),
+        )?;
     }
     let mut fx = Fx::open(theme, (width as f32, height as f32), lines)?;
     // A host fixture's storage must outlive the capture.
@@ -156,12 +142,7 @@ fn capture_cell() -> Result<()> {
             fx.wait_thread(SUBTRACT)?;
             fx.keys("alt-cmd-b")?;
             ensure!(fx.read(|root, _| root.side_panel()) == Some(SidePanel::Changes));
-            // The original's header row is collapsed; the file header sits at the panel's top.
-            let panel_left =
-                width as f32 - 4. - 664.17f32.min((width as f32 - 344.5 - 320.).max(320.));
-            fx.click((panel_left + 100., 111.))?;
             if state == "menu" {
-                // `Changes options`, the header's first button (28 px, 88 px from the right).
                 fx.click((width as f32 - 88., 68.))?;
                 "diff-menu"
             } else {
@@ -188,7 +169,13 @@ fn capture_cell() -> Result<()> {
         _ => anyhow::bail!("no native recipe for {surface}/{state}"),
     };
     fx.cx.run_until_parked();
-    let native = fx.reference_shot()?;
+    let spec_path = output
+        .join("refs")
+        .join(format!("{screen}/{theme}@{width}x{height}.spec.json"));
+    if spec_path.is_file() {
+        fx.sync_unread_destinations(&spec_path)?;
+    }
+    let native = fx.reference_theme_shot()?;
     let mut metrics = parity::diff_ref(&output.join("refs"), output, screen, theme, &native)?;
     fs::rename(output.join(&metrics.ref_png), output.join("original.png"))?;
     fs::rename(output.join(&metrics.port_png), output.join("native.png"))?;
@@ -312,9 +299,40 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
             .update(&mut fx.cx, |root, cx| root.on_event(event, cx));
         fx.cx.run_until_parked();
     }
-    fx.click((fx.size.0 - 63., 22.))?;
-    fx.click((fx.size.0 - 202., 179.7))?;
+    fx.click_id("toggle-summary")?;
+    fx.click_id("background-process-0")?;
     ensure!(fx.read(|root, _| root.side_panel()) == Some(SidePanel::Terminal));
+    Ok(())
+}
+
+fn patch_code_answer(lines: &mut [Value], item_id: &Value, source: &Value) {
+    for line in lines {
+        for pointer in ["/msg/result/thread/turns", "/msg/result/data"] {
+            let Some(turns) = line.pointer_mut(pointer) else {
+                continue;
+            };
+            for turn in turns.as_array_mut().into_iter().flatten() {
+                for item in turn["items"].as_array_mut().into_iter().flatten() {
+                    if item["id"] == *item_id {
+                        item["text"] = source.clone();
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn insert_approval_after_turns_page(lines: &mut Vec<Value>, request: Value) -> Result<()> {
+    let at = 2 + lines
+        .iter()
+        .position(|v| {
+            v["dir"] == "send"
+                && v["msg"]["method"] == "thread/turns/list"
+                && v["msg"]["params"]["threadId"] == SUBTRACT
+                && v["msg"]["params"]["sortDirection"] == "desc"
+        })
+        .context("no thread/turns/list request")?;
+    lines.insert(at, serde_json::json!({ "dir": "recv", "msg": request }));
     Ok(())
 }
 
@@ -409,4 +427,61 @@ fn regions_keep_diagonal_text_and_geometry_counts() {
             },
         ]
     );
+}
+
+#[test]
+fn thread_code_patch_updates_paged_turns_list() -> Result<()> {
+    let rec: Value = serde_json::from_str(include_str!("../../../refs/interactions/s008.json"))?;
+    let mut lines = common::script(None, |_| {})?;
+    let item_id = &rec["fixture"]["itemId"];
+    let source = &rec["fixture"]["source"];
+    patch_code_answer(&mut lines, item_id, source);
+    let paged_text = lines
+        .iter()
+        .find(|line| {
+            line["dir"] == "recv"
+                && line["msg"]["result"]["data"]
+                    .as_array()
+                    .is_some_and(|turns| {
+                        turns.iter().any(|turn| {
+                            turn["items"].as_array().is_some_and(|items| {
+                                items.iter().any(|item| item["id"] == *item_id)
+                            })
+                        })
+                    })
+        })
+        .and_then(|line| {
+            line["msg"]["result"]["data"]
+                .as_array()?
+                .iter()
+                .find_map(|turn| {
+                    turn["items"]
+                        .as_array()?
+                        .iter()
+                        .find_map(|item| (item["id"] == *item_id).then(|| item["text"].clone()))
+                })
+        });
+    assert_eq!(paged_text.as_ref(), Some(source));
+    Ok(())
+}
+
+#[test]
+fn thread_approval_inserts_after_subtract_turns_page() -> Result<()> {
+    let rec: Value = serde_json::from_str(include_str!("../../../refs/interactions/s015.json"))?;
+    let request = rec["steps"][8]["message"]["request"].clone();
+    let mut lines = common::script(None, |_| {})?;
+    insert_approval_after_turns_page(&mut lines, request.clone())?;
+    let inserted = lines
+        .iter()
+        .position(|v| v["dir"] == "recv" && v["msg"] == request)
+        .context("inserted approval request")?;
+    assert_eq!(lines[inserted - 2]["dir"], "send");
+    assert_eq!(lines[inserted - 2]["msg"]["method"], "thread/turns/list");
+    assert_eq!(lines[inserted - 2]["msg"]["params"]["threadId"], SUBTRACT);
+    assert_eq!(
+        lines[inserted - 2]["msg"]["params"]["sortDirection"],
+        "desc"
+    );
+    assert_eq!(lines[inserted - 1]["dir"], "recv");
+    Ok(())
 }
