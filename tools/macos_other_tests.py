@@ -17,6 +17,12 @@ GUARD = 'cfg!(target_os = "macos")'
 CRATE_GUARD = re.compile(r'#!\[cfg\(target_os\s*=\s*"macos"\)\]')
 SKIP_MACRO = "skip_unless_macos!"
 FN_CFG_GUARD = re.compile(r'#\[cfg\(\s*target_os\s*=\s*"macos"\s*\)\]')
+MOD_CFG_GUARD = re.compile(
+    r'#\[cfg\(\s*target_os\s*=\s*"macos"\s*\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{'
+)
+IGNORED_CFG_HELPER = re.compile(
+    r"\s*(?:use\s+crate::common\s*;|common::install_panic_hook\(\s*\)\s*;)"
+)
 SKIP_NOTICE = re.compile(r"^skipped (\S+): the Metal replay requires macOS$", re.M)
 
 
@@ -24,6 +30,17 @@ def has_fn_cfg_guard(text):
     return any(
         "#[test]" in match.group("attrs") and FN_CFG_GUARD.search(match.group("attrs"))
         for match in guarded.TEST_FN.finditer(text)
+    )
+
+
+def has_mod_cfg_guard(text):
+    return bool(MOD_CFG_GUARD.search(text))
+
+
+def has_inline_cfg_guard(text):
+    return any(
+        not IGNORED_CFG_HELPER.match(text, match.end())
+        for match in FN_CFG_GUARD.finditer(text)
     )
 
 
@@ -38,7 +55,13 @@ def other_test_files(root):
         text = path.read_text()
         if GUARD in text:
             continue
-        if SKIP_MACRO in text or CRATE_GUARD.search(text) or has_fn_cfg_guard(text):
+        if (
+            SKIP_MACRO in text
+            or CRATE_GUARD.search(text)
+            or has_fn_cfg_guard(text)
+            or has_mod_cfg_guard(text)
+            or has_inline_cfg_guard(text)
+        ):
             files.append(path)
     return files
 
@@ -53,6 +76,10 @@ def file_kind(path):
         return "skip"
     if has_fn_cfg_guard(text):
         return "fn_cfg"
+    if has_mod_cfg_guard(text):
+        return "mod_cfg"
+    if has_inline_cfg_guard(text):
+        return "inline_cfg"
     return "plain"
 
 
@@ -61,7 +88,7 @@ def parse_tests(source, target):
     for match in re.finditer(r"(?m)^\s*(?:pub\s+)?mod\s+(\w+)\s*\{", source):
         brace = source.find("{", match.end() - 1)
         body = guarded.fn_body(source, brace)
-        modules.append((match.start(), match.start() + len(body), match.group(1)))
+        modules.append((match.start(), brace + len(body), match.group(1)))
     tests = []
     for match in guarded.TEST_FN.finditer(source):
         attrs = match.group("attrs")
@@ -241,12 +268,15 @@ def run_suite(
     skip_files = sum(1 for path in files if file_kind(path) == "skip")
     crate_files = sum(1 for path in files if file_kind(path) == "crate")
     fn_cfg_files = sum(1 for path in files if file_kind(path) == "fn_cfg")
+    mod_cfg_files = sum(1 for path in files if file_kind(path) == "mod_cfg")
+    inline_cfg_files = sum(1 for path in files if file_kind(path) == "inline_cfg")
     ignored = sum(1 for test in tests if test["ignored"])
     selected_expected = sum(len(expected.get(target, [])) for target in selected)
     selected_skipped = sum(1 for key in skipped if key.partition("::")[0] in set(selected))
     print(
         f"macOS-only app test files: {len(files)} "
-        f"({skip_files} skip_unless_macos, {crate_files} crate-level, {fn_cfg_files} fn-level)"
+        f"({skip_files} skip_unless_macos, {crate_files} crate-level, "
+        f"{fn_cfg_files} fn-level, {mod_cfg_files} mod-level, {inline_cfg_files} inline)"
     )
     print(f"app test targets without a cfg! guard: {len(targets)}")
     print(f"tests: {len(tests)} total, {sum(len(v) for v in expected.values())} expected, {ignored} ignored, {len(skipped)} excluded")
