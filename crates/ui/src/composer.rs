@@ -3074,11 +3074,12 @@ impl Composer {
                     if let Some(f) = self.on_model.clone() {
                         f(None, cx);
                     }
+                    self.toggle_menu(Menu::Effort, window, cx);
                 } else {
                     self.select_model(index - 1);
+                    self.toggle_menu(Menu::Effort, window, cx);
+                    self.picked(cx);
                 }
-                self.toggle_menu(Menu::Effort, window, cx);
-                self.picked(cx);
             }
             // `mh.Item` `onSelect`: a new version becomes the selection, then the menu closes.
             // The row after the versions is the `Internal models` sub trigger.
