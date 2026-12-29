@@ -501,6 +501,7 @@ pub enum LoginEvent {
     /// The sign-in requirements are read and the screen shows its methods.
     MethodsLoaded,
     Authenticated,
+    Skip,
     RestartBedrock {
         region: String,
     },
@@ -551,6 +552,7 @@ enum Command {
     CopyLink,
     UseCode,
     Retry,
+    Skip,
     PlaySnake,
     ShowBedrock,
     BedrockMethod(bedrock::Method),
@@ -590,6 +592,7 @@ pub struct Login {
     gateway_pending: bool,
     hovered_button: Option<&'static str>,
     gateway_provider: Option<(String, String)>,
+    qa_skip: bool,
 }
 
 impl EventEmitter<LoginEvent> for Login {}
@@ -652,6 +655,7 @@ impl Login {
             hovered_button: None,
             gateway_provider: None,
             gateway_pending: false,
+            qa_skip: false,
         };
         this.load_policy(cx);
         this
@@ -688,6 +692,21 @@ impl Login {
         self.options = options;
         self.browser_loading = false;
         cx.notify();
+    }
+
+    pub fn enable_qa_skip(&mut self, cx: &mut Context<Self>) {
+        self.qa_skip = true;
+        cx.notify();
+    }
+
+    pub fn qa_skip_enabled(&self) -> bool {
+        self.qa_skip
+    }
+
+    pub fn skip_qa(&mut self, cx: &mut Context<Self>) {
+        if self.qa_skip {
+            cx.emit(LoginEvent::Skip);
+        }
     }
 
     pub fn restart_ready(&self) -> bool {
@@ -1018,6 +1037,7 @@ impl Login {
                 }
             }
             Command::CreateKey => cx.open_url("https://platform.openai.com/api-keys"),
+            Command::Skip => self.skip_qa(cx),
             Command::PlaySnake => self.start_snake(window, cx),
             Command::ShowBedrock => self.open_bedrock(cx),
             Command::ShowOtherMethods => {
@@ -1420,6 +1440,16 @@ impl Login {
                     cx,
                 ));
             }
+            if self.qa_skip {
+                body = body.child(self.button(
+                    "qa-skip-signin",
+                    "Skip sign-in (QA)",
+                    Command::Skip,
+                    Style::Link,
+                    window,
+                    cx,
+                ));
+            }
         }
         body
     }
@@ -1585,6 +1615,16 @@ impl Login {
                         "Retry",
                         Command::Retry,
                         Style::Outline,
+                        window,
+                        cx,
+                    ))
+                })
+                .when(self.qa_skip, |body| {
+                    body.child(self.button(
+                        "qa-skip-signin",
+                        "Skip sign-in (QA)",
+                        Command::Skip,
+                        Style::Link,
                         window,
                         cx,
                     ))
@@ -1842,5 +1882,34 @@ mod gateway_oauth_tests {
                 .poll(&mut TaskContext::from_waker(Waker::noop())),
             Poll::Ready((Err(_), true))
         ));
+    }
+
+    #[test]
+    fn qa_skip_is_disabled_by_default_and_emits_only_when_enabled() {
+        let mut app = gpui::HeadlessAppContext::new(textsys::text_system());
+        app.update(|cx| cx.set_global(theme::Theme::dark()));
+        let login = app.new(Login::new);
+        let skipped = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let count = skipped.clone();
+        let _subscription = app.update(|cx| {
+            cx.subscribe(&login, move |_, event, _| {
+                if matches!(event, LoginEvent::Skip) {
+                    count.set(count.get() + 1);
+                }
+            })
+        });
+        login.update(&mut app, |login, cx| {
+            assert!(!login.qa_skip_enabled());
+            login.skip_qa(cx);
+        });
+        app.run_until_parked();
+        assert_eq!(skipped.get(), 0);
+        login.update(&mut app, |login, cx| {
+            login.enable_qa_skip(cx);
+            assert!(login.qa_skip_enabled());
+            login.skip_qa(cx);
+        });
+        app.run_until_parked();
+        assert_eq!(skipped.get(), 1);
     }
 }

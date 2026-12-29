@@ -690,6 +690,7 @@ pub struct Root {
     /// The app-server process died: the crash page (SH-145) shows until Try again.
     crashed: bool,
     qa_work_started: bool,
+    qa_skipped_signin: bool,
     /// Threads started or resumed by this app-server; others need `thread/resume` first.
     loaded: HashSet<String>,
     /// The original backend's automation tags, omitted by the compact Thread DTO.
@@ -1273,6 +1274,7 @@ impl Root {
             ready: false,
             crashed: false,
             qa_work_started: false,
+            qa_skipped_signin: false,
             loaded: HashSet::new(),
             automation_threads: HashSet::new(),
             automation_card_results: HashMap::new(),
@@ -1483,8 +1485,12 @@ impl Root {
                         .as_ref()
                         .is_none_or(|a| a.account.is_none() && a.requires_openai_auth)
                 {
-                    cx.set_global(AppServer(this.bridge.clone()));
-                    this.login = Some(this.new_login(window, cx));
+                    if qa::skip_signin_requested() {
+                        this.qa_skipped_signin = true;
+                    } else {
+                        cx.set_global(AppServer(this.bridge.clone()));
+                        this.login = Some(this.new_login(window, cx));
+                    }
                 }
                 match threads {
                     Ok(threads) => {
@@ -1564,7 +1570,14 @@ impl Root {
                 this.models = models;
                 this.refresh_automation_editor_options(None, cx);
                 this.ready = this.login.is_none();
-                if this.ready && !failed && !bridge.is_acp() {
+                if qa::skip_signin_active(this.qa_skipped_signin) {
+                    this.load_qa_chatgpt_models(cx);
+                }
+                if this.ready
+                    && !failed
+                    && !bridge.is_acp()
+                    && !qa::skip_signin_active(this.qa_skipped_signin)
+                {
                     this.refresh_home_banner(cx);
                     this.load_task_suggestions(cx);
                     this.load_dots_capability(cx);
@@ -1639,6 +1652,10 @@ impl Root {
     /// No account: the sign-in view replaces the window.
     pub fn signed_out(&self) -> bool {
         self.login.is_some()
+    }
+
+    pub fn qa_skipped_signin(&self) -> bool {
+        qa::skip_signin_active(self.qa_skipped_signin)
     }
 
     pub fn route(&self) -> &Route {
@@ -2007,8 +2024,12 @@ impl Root {
     fn mode_changed(&mut self, mode: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.home.update(cx, |home, cx| home.set_mode(mode, cx));
         if self.sidebar.read(cx).chatgpt_surface() {
-            self.load_chatgpt_chats(window, cx);
-            self.load_chatgpt_models(window, cx);
+            if qa::skip_signin_active(self.qa_skipped_signin) {
+                self.load_qa_chatgpt_models(cx);
+            } else {
+                self.load_chatgpt_chats(window, cx);
+                self.load_chatgpt_models(window, cx);
+            }
         }
         if self.state.route != Route::Home {
             self.navigate(Route::Home, window, cx);
@@ -8840,13 +8861,47 @@ impl Root {
         .detach();
     }
 
+    fn load_qa_chatgpt_models(&self, cx: &mut Context<Self>) {
+        if !qa::skip_signin_active(self.qa_skipped_signin) {
+            return;
+        }
+        let models = chatgpt_models::picker(&qa::fallback_chatgpt_models());
+        let limits = qa::fallback_chatgpt_limits();
+        for composer in [
+            self.home.read(cx).composer.clone(),
+            self.thread_composer.clone(),
+        ] {
+            composer.update(cx, |c, cx| {
+                c.set_chatgpt_models(Some(models.clone()), cx);
+                c.add_chatgpt_limits(limits.clone(), cx);
+            });
+        }
+    }
+
     fn finish_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.login = None;
         self.switching_account = false;
+        self.qa_skipped_signin = false;
         self.read_account(Some(window), cx);
         self.refresh_threads(cx);
         self.load_projects(cx);
         self.load_sections(cx);
+        cx.notify();
+    }
+
+    fn skip_sign_in(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !qa::ENABLED {
+            return;
+        }
+        if let Some(login) = self.login.take() {
+            login.update(cx, |login, cx| login.cancel_pending(cx));
+        }
+        self.switching_account = false;
+        self.qa_skipped_signin = true;
+        self.ready = true;
+        self.load_qa_chatgpt_models(cx);
+        self.select_route(cx);
+        self.sync(window, cx);
         cx.notify();
     }
 
@@ -8940,7 +8995,10 @@ impl Root {
                 let signed_out = account.account.is_none() && account.requires_openai_auth;
                 cx.update_window(handle, |_, window, cx| {
                     this.update(cx, |this, cx| {
-                        if signed_out && this.login.is_none() {
+                        if signed_out
+                            && this.login.is_none()
+                            && !qa::skip_signin_active(this.qa_skipped_signin)
+                        {
                             cx.set_global(AppServer(this.bridge.clone()));
                             this.login = Some(this.new_login(window, cx));
                             cx.notify();
