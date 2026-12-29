@@ -2,6 +2,7 @@ mod common;
 
 #[test]
 fn proxy() {
+    s023b::maybe_run_queue_proxy();
     common::proxy_child();
 }
 

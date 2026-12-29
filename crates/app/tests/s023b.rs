@@ -15,8 +15,7 @@ use std::{
     sync::Arc,
 };
 
-#[test]
-fn proxy() {
+pub(crate) fn maybe_run_queue_proxy() {
     if let (Ok(path), Ok(log)) = (
         std::env::var("CGX_PROXY_SCRIPT"),
         std::env::var("CGX_PROXY_LOG"),
@@ -29,6 +28,11 @@ fn proxy() {
             std::process::exit(0);
         }
     }
+}
+
+#[test]
+fn proxy() {
+    maybe_run_queue_proxy();
     proxy_child();
 }
 
