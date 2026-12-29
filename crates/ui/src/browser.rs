@@ -722,6 +722,14 @@ impl BrowserTab {
         }
     }
 
+    pub fn site_annotation_api(&self) -> Option<bool> {
+        self.site_annotation_api
+    }
+
+    pub fn site_annotation_blocked(&self) -> bool {
+        self.site_annotation_blocked
+    }
+
     pub fn site_annotation_permission_required(&self) -> bool {
         self.site_annotation_api.unwrap_or(true)
     }
