@@ -6,6 +6,18 @@ from tools.icons import build
 
 
 class IconFitTest(unittest.TestCase):
+    def test_rotated_twins_do_not_share_a_fitted_image(self):
+        groups = build.aliases().values()
+        for original, rotated in [
+            ("diff-find-previous", "diff-find-next"),
+            ("chevron-down", "import-history-up"),
+            ("navigation-chevron-down", "navigation-chevron-right"),
+        ]:
+            with self.subTest(original=original):
+                aliases = next(group for group in groups if original in group)
+                self.assertNotIn(rotated, aliases)
+                self.assertTrue(any(rotated in group for group in groups))
+
     def test_one_image_over_three_backgrounds(self):
         rng = np.random.default_rng(20261229)
         alpha = np.arange(256).reshape(16, 16, 1)

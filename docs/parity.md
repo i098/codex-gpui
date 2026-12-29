@@ -56,7 +56,7 @@ It prints a Markdown table for a PR body.
 
 Run `python3 -m unittest tools.icons.test_build` with NumPy and Pillow to check the fitter. For each alpha, the fitter rounds each channel at the midpoint of the required source values. This minimizes the worst rounding error across the captured backgrounds.
 
-In `tools/icons/check.json`, `name: null` means no installed SVG has that viewBox and path data. `fitted: false` means the selected image does not reproduce that occurrence, for example when a menu overlays the same icon at the same position. The isolated Metal icon test skips unnamed uses and compares named uses on a flat background. Use the full screen gate to check overlays and runtime layers.
+In `tools/icons/check.json`, `name: null` means no installed SVG matches the viewBox, path data and SVG transforms. Rotated arrows may share a path but cannot share a fitted image. `fitted: false` means the selected image does not reproduce that occurrence, for example when a menu overlays the same icon at the same position. The isolated Metal icon test skips unnamed uses and compares named uses on a flat background. Use the full screen gate to check overlays and runtime layers.
 
 The labs `tools/shapes/run.sh`, `tools/shapes/blur.sh` and `tools/text/measure.sh` compare shapes, blur and text with Chromium case by case.
 

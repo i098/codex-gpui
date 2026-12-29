@@ -145,6 +145,10 @@ def manifest_refs_dir():
     return data["refs_dir"]
 
 
+def glyph_key(svg):
+    return icons.key(svg), tuple(re.findall(r'\btransform="([^"]*)"', svg))
+
+
 def read_uses():
     uses = []
     refs_dir = manifest_refs_dir()
@@ -169,7 +173,7 @@ def read_uses():
                 continue
             *rgb, own = inventory.rgba8(node["style"]["color"])
             uses.append(dict(
-                ref=spec_path.with_suffix("").with_suffix(".png"), glyph=icons.key(svg),
+                ref=spec_path.with_suffix("").with_suffix(".png"), glyph=glyph_key(svg),
                 svg=svg, w=w, h=h, W=W, H=H, x0=x0, y0=y0,
                 docked=any(dx <= x and dy <= y and x + w <= dx + dw and y + h <= dy + dh
                            for dx, dy, dw, dh in docks),
@@ -273,7 +277,7 @@ def greedy(occs, cov, alpha):
 def aliases():
     names = collections.defaultdict(list)
     for p in sorted((ROOT / "assets/icons").glob("*.svg")):
-        names[icons.key(p.read_text())].append(p.stem)
+        names[glyph_key(p.read_text())].append(p.stem)
     return names
 
 
