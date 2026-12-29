@@ -1208,6 +1208,13 @@ impl ThreadView {
         &self.thread_id
     }
 
+    pub fn expand_for_capture(&mut self, keys: &[&str], cx: &mut Context<Self>) {
+        for key in keys {
+            self.expanded.insert((*key).to_owned());
+        }
+        cx.notify();
+    }
+
     pub fn set_voice(&mut self, voice: Option<VoiceCard>, cx: &mut Context<Self>) {
         self.voice = voice;
         cx.notify();

@@ -24,7 +24,7 @@
     },
     {
       "name": "chat-options",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -43,7 +43,7 @@
     },
     {
       "name": "chat-options-organize",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -62,7 +62,7 @@
     },
     {
       "name": "chat-options-sort",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -101,7 +101,7 @@
     },
     {
       "name": "composer-rest",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -119,7 +119,7 @@
     },
     {
       "name": "composer-typed",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -157,7 +157,7 @@
     },
     {
       "name": "diff-menu",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -175,7 +175,7 @@
     },
     {
       "name": "files-find",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -194,7 +194,7 @@
     },
     {
       "name": "files-markdown",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -213,7 +213,7 @@
     },
     {
       "name": "files-open",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -232,7 +232,7 @@
     },
     {
       "name": "files-tabs",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -288,7 +288,7 @@
     },
     {
       "name": "mobile-continuation",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -304,7 +304,7 @@
     },
     {
       "name": "mode-menu",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -322,7 +322,7 @@
     },
     {
       "name": "plugins",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -339,7 +339,7 @@
     },
     {
       "name": "profile-menu",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 2,
       "themes": [
         "dark",
@@ -358,7 +358,7 @@
     },
     {
       "name": "screenshot",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 4,
       "themes": [
         "dark",
@@ -418,7 +418,7 @@
     },
     {
       "name": "skills",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -474,7 +474,7 @@
     },
     {
       "name": "thread-approval",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -492,7 +492,7 @@
     },
     {
       "name": "thread-code",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -510,7 +510,7 @@
     },
     {
       "name": "thread-tools",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"
@@ -528,7 +528,7 @@
     },
     {
       "name": "thread-worked",
-      "status": "unwired",
+      "status": "wired",
       "png_count": 1,
       "themes": [
         "dark"

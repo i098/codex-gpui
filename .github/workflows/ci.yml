@@ -75,6 +75,7 @@ jobs:
         with:
           apt-packages: xvfb
           sccache: true
+      - run: .github/scripts/host-build-cache.sh
       - if: hashFiles('Cargo.toml') != ''
         run: cargo fmt --check
       - if: hashFiles('Cargo.toml') != ''
@@ -104,6 +105,7 @@ jobs:
         with:
           apt-packages: mesa-vulkan-drivers xvfb
           sccache: true
+      - run: .github/scripts/host-build-cache.sh
       - if: hashFiles('Cargo.toml') != ''
         uses: taiki-e/install-action@nextest
       # nextest does not run doctests; the next step runs them.

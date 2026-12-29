@@ -23,6 +23,10 @@ pub(super) fn page(root: &mut Root, cx: &mut Context<Root>) -> Entity<Shell> {
         load_pages(root, page, cx)
     })
     .detach();
+    cx.subscribe(&page, |root, page, _: &space::CreatePage, cx| {
+        create(root, page, cx)
+    })
+    .detach();
     cx.subscribe(&page, |root, page, action: &Action, cx| {
         library::on_action(root, page, action, cx)
     })
@@ -189,6 +193,25 @@ impl Root {
     }
 }
 
+fn create(root: &Root, page: Entity<SpacePage>, cx: &mut Context<Root>) {
+    let host = root.host.clone();
+    let page = page.downgrade();
+    cx.spawn(async move |_, cx| {
+        let created = cx
+            .background_spawn(async move { create_page(&*host, &uuid::Uuid::new_v4().to_string()) })
+            .await;
+        page.update(cx, |page, cx| match created {
+            Ok(created) => page.page_created(created, cx),
+            Err(error) => {
+                eprintln!("codex-gpui: cannot create page: {error:#}");
+                page.create_failed(cx);
+            }
+        })
+        .ok();
+    })
+    .detach();
+}
+
 /// `GET /spaces/v2?limit=100`, following `next_cursor`, newest `updated_at` first.
 fn on_share(
     root: &Root,
@@ -307,7 +330,9 @@ mod tests {
                 panic!("unexpected local request");
             };
             self.0.lock().unwrap().push(http.clone());
-            Ok(json!({"status": 200, "body": r#"{"metadata":{"page_id":"p1"}}"#}))
+            Ok(
+                json!({"status": 200, "body": r#"{"metadata":{"page_id":"p1","document_type":"page"}}"#}),
+            )
         }
     }
 
@@ -329,6 +354,8 @@ mod tests {
             })
         );
         assert_eq!(page.id, "p1");
+        assert_eq!(page.title, "Untitled");
+        assert_eq!(page.document_type.as_deref(), Some("page"));
         Ok(())
     }
 

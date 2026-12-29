@@ -58,7 +58,7 @@ impl HomeSidebar {
         self.close_mode_menu(window, cx);
     }
 
-    fn open_mode_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_mode_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.mode_menu.is_some() {
             return self.close_mode_menu(window, cx);
         }
