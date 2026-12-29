@@ -7,17 +7,17 @@
  "htmlClass": "",
  "rootVars": {
   "--brand-slate-400": "#7c9cc3",
-  "--color-device-stage": "#303030",
   "--pink-600": "#ba437a",
+  "--color-device-stage": "#303030",
   "--purple-200": "#be95fa",
   "--toast-close-button-start": "0",
   "--color-token-interactive-bg-secondary-selected": "rgba(255, 255, 255, 0.052)",
-  "--color-background-primary-surface": "light-dark(color-mix(in oklab, #ffffff 5%, transparent),color-mix(in oklab, #ffffff 8%, transparent))",
-  "--app-color-text-secondary": "color-mix(in oklab, color-mix(in srgb, #ffffff 65%, transparent), oklab(from color-mix(in srgb, #ffffff 65%, transparent) none a b / none) 25%)",
-  "--font-text-xs-size": ".75rem",
-  "--app-color-background-button-tertiary-active": "color-mix(in oklab, rgba(255, 255, 255, 0.1), oklab(from rgba(255, 255, 255, 0.1) none a b / none) 8%)",
-  "--diffs-header-font-family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
   "--color-background-segmented-form-selected": "light-dark(color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%),color-mix(in srgb, color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%) 90%, #ffffff))",
+  "--app-color-background-button-tertiary-active": "color-mix(in oklab, rgba(255, 255, 255, 0.1), oklab(from rgba(255, 255, 255, 0.1) none a b / none) 8%)",
+  "--font-text-xs-size": ".75rem",
+  "--app-color-text-secondary": "color-mix(in oklab, color-mix(in srgb, #ffffff 65%, transparent), oklab(from color-mix(in srgb, #ffffff 65%, transparent) none a b / none) 25%)",
+  "--diffs-header-font-family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+  "--color-background-primary-surface": "light-dark(color-mix(in oklab, #ffffff 5%, transparent),color-mix(in oklab, #ffffff 8%, transparent))",
   "--gray-150": "color-mix(in oklab, #1c1c1c, oklab(from #1c1c1c none a b / none) 8%)",
   "--color-background-success-soft-active": "#b8ebcc",
   "--modal-backdrop-fade-shadow": "0 8px 16px 0 #00000059, 0 2px 8px 0 #0003, inset 0 0 0 1px rgba(255, 255, 255, 0.042)",
@@ -26,9 +26,8 @@
   "--blue-a50": "color-mix(in srgb, #0285ff 13%, transparent)",
   "--color-avatar-purple": "#ae7bf9",
   "--app-shell-main-surface-clip-start-radius": "none",
-  "--color-text-danger-surface": "light-dark(#ba2623,#fa423e)",
-  "--radius-button-action": ".625rem",
   "--gray-fixed-975": "#101010",
+  "--radius-button-action": ".625rem",
   "--modal-container-inner-padding": "calc(.25rem * 5)",
   "--thread-composer-bottom-inset": "calc(.25rem * 4)",
   "--dil-radius-lg": "12px",
@@ -37,20 +36,21 @@
   "--font-openai-sans": "\"OpenAI Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
   "--badge-radius-lg": ".375rem",
   "--tw-mask-conic": "linear-gradient(#fff, #fff)",
-  "--dil-radius-4xl": "24px",
-  "--app-color-background-elevated-secondary": "color-mix(in oklab, rgba(255, 255, 255, 0.032), oklab(from rgba(255, 255, 255, 0.032) none a b / none) 8%)",
-  "--menu-separator-gutter": ".25rem calc(.25rem * 2)",
   "--color-border-success-outline": "light-dark(#00a240,#008635)",
+  "--menu-separator-gutter": ".25rem calc(.25rem * 2)",
+  "--ease-in": "cubic-bezier(.4, 0, 1, 1)",
+  "--dil-radius-4xl": "24px",
   "--app-color-ads-text-primary": "",
-  "--font-sans-default": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+  "--app-color-background-elevated-secondary": "color-mix(in oklab, rgba(255, 255, 255, 0.032), oklab(from rgba(255, 255, 255, 0.032) none a b / none) 8%)",
   "--color-background-composer-action-bar": "color-mix(in oklab, #282828, oklab(from #282828 none a b / none) 8%)",
-  "--shadow-hairline-width": ".5px",
+  "--font-sans-default": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
   "--text-base--line-height": "calc(1.5 / 1)",
+  "--shadow-hairline-width": ".5px",
   "--color-codex-radio-inactive": "rgba(255, 255, 255, 0.156)",
   "--color-background-primary-outline-hover": "light-dark(color-mix(in oklab, #ffffff 2%, transparent),color-mix(in oklab, #ffffff 4%, transparent))",
   "--menu-leading-size": "16px",
   "--color-background-caution-ghost-active": "color-mix(in srgb, #ffc300 15%, transparent)",
-  "--ease-in": "cubic-bezier(.4, 0, 1, 1)",
+  "--color-text-danger-surface": "light-dark(#ba2623,#fa423e)",
   "--radius-3xl-base": "1.25rem",
   "--color-text-tertiary": "color-mix(in oklab, rgba(255, 255, 255, 0.498), oklab(from rgba(255, 255, 255, 0.498) none a b / none) 25%)",
   "--color-avatar-gray": "#212121",
@@ -58,22 +58,22 @@
   "--color-gray-300": "color-mix(in oklab, #303030, oklab(from #303030 none a b / none) 8%)",
   "--codex-window-zoom": "1",
   "--color-ring-caution-outline": "#ffffff",
-  "--viewer-header-row-height": "calc(16px + .25rem * 8)",
   "--blue-600": "#004f99",
+  "--viewer-header-row-height": "calc(16px + .25rem * 8)",
   "--color-background-info-soft-hover": "#cce6ff",
   "--green-a25": "color-mix(in srgb, #04b84c 8%, transparent)",
   "--alert-gap": "calc(.25rem * 3)",
   "--orange-200": "#ff9e6c",
   "--radius-token-row": "9999px",
-  "--gray-600": "color-mix(in oklab, #8f8f8f, oklab(from #8f8f8f none a b / none) 8%)",
   "--color-token-text-tertiary": "color-mix(in oklab, rgba(255, 255, 255, 0.498), oklab(from rgba(255, 255, 255, 0.498) none a b / none) 25%)",
+  "--gray-600": "color-mix(in oklab, #8f8f8f, oklab(from #8f8f8f none a b / none) 8%)",
   "--avatar-overflow-font-size-scaling-two": ".37",
   "--tw-mask-top-to-position": "100%",
   "--color-green-500": "#00a240",
   "--color-token-diff-surface": "color-mix(in srgb, color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%) 94%, #ffffff)",
-  "--color-border-accent-outline": "#ffffff",
   "--color-text-primary-ghost-hover": "#ffffff",
   "--shadow-card": "0px 4px 16px 0px #0000000d",
+  "--color-border-accent-outline": "#ffffff",
   "--shadow-lg-strong": "0px 4px 8px -2px #00000021",
   "--color-background-caution-soft-alpha": "color-mix(in srgb, #ffc300 15%, transparent)",
   "--ease-enter": "cubic-bezier(.19, 1, .22, 1)",
@@ -85,16 +85,16 @@
   "--color-codex-terminal-background": "color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%)",
   "--app-color-icon-accent": "#2c67c5",
   "--checkbox-checked-background-color": "#ffffff",
-  "--color-text-accent": "#ffffff",
+  "--color-background-success-outline-active": "color-mix(in srgb, #04b84c 8%, transparent)",
   "--orange-75": "#ffcfb4",
   "--orange-500": "#e25507",
-  "--color-background-success-outline-active": "color-mix(in srgb, #04b84c 8%, transparent)",
+  "--color-text-accent": "#ffffff",
+  "--color-token-bg-primary": "color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%)",
   "--color-background-test-file": "color-mix(in srgb, #0285ff 3.5%, color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%))",
   "--font-text-3xs-size": ".5rem",
-  "--color-text-on-chat-accent": "#fff",
   "--height-toolbar-pane": "40px",
   "--color-background-secondary-soft-alpha-active": "light-dark(color-mix(in oklab, #ffffff 16%, transparent),color-mix(in oklab, #ffffff 20%, transparent))",
-  "--color-token-bg-primary": "color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%)",
+  "--color-text-on-chat-accent": "#fff",
   "--color-background-primary-soft-hover": "rgba(255, 255, 255, 0.078)",
   "--color-gray-100": "color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%)",
   "--menu-choice-item-gap-end": "calc(.25rem * 1.5)",
@@ -118,32 +118,32 @@
   "--color-chat-accent-pink": "#fa70ab",
   "--color-border-discovery-surface": "light-dark(color-mix(in srgb, #924ff7 6%, transparent),color-mix(in srgb, #924ff7 15%, transparent))",
   "--shadow-alpha-300": ".36",
-  "--spacing-token-sidebar": "clamp(240px, 275px, min(520px, calc(100vw - 320px)))",
+  "--color-background-danger-outline-active": "color-mix(in srgb, #fa423e 8%, transparent)",
   "--color-token-input-border": "rgba(255, 255, 255, 0.156)",
-  "--color-purple": "#924ff7",
   "--app-color-background-editor-opaque": "color-mix(in oklab, rgb(40, 40, 40), oklab(from rgb(40, 40, 40) none a b / none) 8%)",
   "--badge-icon-font-size-lg": "1rem",
+  "--color-purple": "#924ff7",
   "--viewer-header-height-compact": "calc(.25rem * 12)",
   "--color-green-900": "#003716",
-  "--color-text-accent-outline": "#ffffff",
-  "--color-background-danger-outline-active": "color-mix(in srgb, #fa423e 8%, transparent)",
+  "--spacing-token-sidebar": "clamp(240px, 275px, min(520px, calc(100vw - 320px)))",
   "--color-chart-green": "#04b84c",
-  "--text-2xs--line-height": ".875rem",
+  "--menu-row-height": "0px",
   "--radius-md": ".5rem",
+  "--color-text-accent-outline": "#ffffff",
   "--alpha-01": "color-mix(in oklab, #ffffff 1%, transparent)",
   "--blue-a75": "color-mix(in srgb, #0285ff 25%, transparent)",
+  "--text-2xs--line-height": ".875rem",
   "--color-content-magenta": "oklab(from light-dark(#cf42c5,#dd6adc) clamp(0, l + clamp(-0.015, 0.00329920 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00222747, 0.015), 1) calc(a * 0.99814377) calc(b * 0.99814377))",
   "--color-background-secondary-soft-hover": "rgba(255, 255, 255, 0.078)",
-  "--menu-row-height": "0px",
   "--badge-radius-sm": ".25rem",
   "--segmented-control-font-weight": "600",
   "--codex-data-color-red": "#fa423e",
-  "--color-border-danger-outline-hover": "#e02e2a",
   "--dil-radius-sm": "6px",
+  "--color-border-danger-outline-hover": "#e02e2a",
   "--color-background-primary-solid-active": "light-dark(color-mix(in oklab, #8f8f8f, oklab(from #8f8f8f none a b / none) 8%),color-mix(in oklab, #dcdcdc, oklab(from #dcdcdc none a b / none) 8%))",
   "--color-token-main-surface-primary": "color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%)",
-  "--control-gutter-md": ".75rem",
   "--alpha-08": "color-mix(in oklab, #ffffff 8%, transparent)",
+  "--control-gutter-md": ".75rem",
   "--color-border-primary-outline": "rgba(255, 255, 255, 0.156)",
   "--app-color-accent-purple": "#924ff7",
   "--color-token-bg-fog": "color-mix(in oklab, #ffffff 2.5%, transparent)",
@@ -154,20 +154,20 @@
   "--tooltip-text-warning-color": "color-mix(in srgb, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 70%, light-dark(#923b0f,#e25507))",
   "--color-background-discovery-soft-active": "#e0cefd",
   "--spacing-token-button-composer-sm": "calc(.25rem * 5)",
-  "--diffs-line-height": "calc(12px * 1.8)",
+  "--color-chart-purple": "#924ff7",
   "--chatgpt-blue-200": "#63a8f8",
   "--color-background-accent-ghost-hover": "color-mix(in srgb, #ffffff 17%, transparent)",
   "--segmented-control-background": "light-dark(color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%),color-mix(in oklab, #0d0d0d, oklab(from #0d0d0d none a b / none) 8%))",
   "--overflow-fade-bottom": "0px",
-  "--color-chart-purple": "#924ff7",
+  "--diffs-line-height": "calc(12px * 1.8)",
   "--wallpaper-chrome-fill": "color-mix(in oklab, rgb(40, 40, 40), oklab(from rgb(40, 40, 40) none a b / none) 10%)",
   "--font-heading-4xl-weight": "600",
   "--color-file-canvas": "#e0ac00",
   "--text-suggestion-description--line-height": "18px",
   "--link-primary-text-color": "#2c67c5",
   "--color-ring-info-solid": "#ffffff",
-  "--badge-indicator-size-md": ".75rem",
   "--color-content-slate": "oklab(from light-dark(#6e8eb5,#7c9cc3) clamp(0, l + clamp(-0.015, 0.00329920 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00222747, 0.015), 1) calc(a * 0.99814377) calc(b * 0.99814377))",
+  "--badge-indicator-size-md": ".75rem",
   "--tw-mask-radial": "linear-gradient(#fff, #fff)",
   "--menu-item-padding": "calc(.25rem * 1) calc(.25rem * 2)",
   "--badge-size-md": "1.375rem",
@@ -179,26 +179,26 @@
   "--codeblock-background-color": "color-mix(in oklab, #101010, oklab(from #101010 none a b / none) 8%)",
   "--tooltip-border-radius": "calc(1rem * 1)",
   "--menu-radio-indicator-hole-size": ".5rem",
-  "--shadow-xl": "0px 8px 16px -4px #0000001f",
   "--color-text-primary-surface": "#ffffff",
+  "--shadow-xl": "0px 8px 16px -4px #0000001f",
   "--color-ring-secondary-solid": "#ffffff",
-  "--color-background-info-surface": "light-dark(color-mix(in srgb, #0285ff 4%, transparent),color-mix(in srgb, #0285ff 13%, transparent))",
-  "--color-background-button-outline-hover": "rgba(255, 255, 255, 0.078)",
   "--color-text-success-solid": "#fff",
+  "--color-background-button-outline-hover": "rgba(255, 255, 255, 0.078)",
+  "--color-background-info-surface": "light-dark(color-mix(in srgb, #0285ff 4%, transparent),color-mix(in srgb, #0285ff 13%, transparent))",
   "--color-text-success-soft-alpha": "light-dark(#008635,#04b84c)",
   "--color-background-search-result-hover": "color-mix(in srgb, rgba(255, 255, 255, 0.078) 25%, transparent)",
   "--brand-orange-500": "#f7513c",
   "--color-background-primary-soft-alpha": "color-mix(in oklab, rgba(255, 255, 255, 0.032), oklab(from rgba(255, 255, 255, 0.032) none a b / none) 8%)",
-  "--color-codex-terminal-ansi-bright-magenta": "#924ff7",
   "--duration-basic": ".15s",
+  "--color-codex-terminal-ansi-bright-magenta": "#924ff7",
   "--color-chat-accent-blue": "#3566f0",
   "--app-shell-page-surface-shadow": "0 0 0 .5px light-dark(rgb(from rgba(255, 255, 255, 0.156) r g b / .04),rgb(from rgba(255, 255, 255, 0.156) r g b / .06)), 0px 4px 16px 0px #0000000d",
-  "--color-text-danger-soft-alpha": "light-dark(#ba2623,#fa423e)",
-  "--color-ring-success-outline": "#ffffff",
   "--control-radius-lg": ".625rem",
-  "--badge-font-weight-sm": "600",
-  "--color-text-chat-accent-orange": "light-dark(#ab1616,#fdb9ab)",
+  "--color-ring-success-outline": "#ffffff",
+  "--color-text-danger-soft-alpha": "light-dark(#ba2623,#fa423e)",
   "--color-background-primary-solid": "#ffffff",
+  "--color-text-chat-accent-orange": "light-dark(#ab1616,#fdb9ab)",
+  "--badge-font-weight-sm": "600",
   "--font-text-md-line-height": "1.5rem",
   "--badge-gutter-md": ".375rem",
   "--wide-block-panel-max-width-override": "calc(infinity * 1px)",
@@ -207,11 +207,11 @@
   "--font-heading-4xl-line-height": "3.75rem",
   "--text-onboarding-body--line-height": "calc(20 / 14)",
   "--color-text-primary-soft-alt": "#ffffff",
-  "--color-background-info-soft-alpha": "color-mix(in srgb, #0285ff 13%, transparent)",
-  "--yellow-500": "#e0ac00",
-  "--text-form-body--line-height": "1.25rem",
-  "--color-background-internal-badge": "light-dark(#ffdb66,#6e5400)",
   "--purple-100": "#ceb0fb",
+  "--color-background-info-soft-alpha": "color-mix(in srgb, #0285ff 13%, transparent)",
+  "--text-form-body--line-height": "1.25rem",
+  "--yellow-500": "#e0ac00",
+  "--color-background-internal-badge": "light-dark(#ffdb66,#6e5400)",
   "--red-700": "#911e1b",
   "--control-size-md": "2rem",
   "--color-codex-syntax-error": "light-dark(#ba2623,#ff8583)",
@@ -223,9 +223,9 @@
   "--color-text-success-outline": "#00a240",
   "--color-background-activity-rail-selected": "color-mix(in oklab, #ffffff 3%, transparent)",
   "--button-gap-md": "4px",
-  "--color-background-info-ghost-active": "color-mix(in srgb, #0285ff 13%, transparent)",
   "--font-text-2xs-tracking": ".025em",
   "--composer-adjacent-max-width": "100%",
+  "--color-background-info-ghost-active": "color-mix(in srgb, #0285ff 13%, transparent)",
   "--tw-space-y-reverse": "0",
   "--color-border-info-outline": "#0169cc",
   "--color-background-accent-solid-active": "#c2c2c2",
@@ -239,20 +239,20 @@
   "--app-shell-sidebar-divider": "rgba(255, 255, 255, 0.042)",
   "--color-background-danger-soft-alpha": "color-mix(in srgb, #fa423e 16%, transparent)",
   "--avatar-image-border-color": "light-dark(color-mix(in oklab, #ffffff 4%, transparent),color-mix(in oklab, #ffffff 15%, transparent))",
-  "--color-background-tip-soft": "light-dark(#e8f3fe,color-mix(in oklab, #339cff 16%, transparent))",
+  "--elevation-200-geo": "0 2px 4px -1px",
   "--text-entity-action--font-weight": "510",
   "--yellow-75": "#ffeeb8",
   "--color-background-caution-soft-alpha-active": "color-mix(in srgb, #ffc300 27%, transparent)",
   "--avatar-overflow-font-size-scaling-three": ".3",
   "--tw-drop-shadow-alpha": "100%",
-  "--elevation-200-geo": "0 2px 4px -1px",
-  "--gray-fixed-500": "#5d5d5d",
+  "--color-background-tip-soft": "light-dark(#e8f3fe,color-mix(in oklab, #339cff 16%, transparent))",
+  "--control-gutter-sm": ".625rem",
   "--color-text-business-claim": "light-dark(#0169cc,#66b5ff)",
   "--blue-500": "#0169cc",
-  "--control-gutter-sm": ".625rem",
+  "--gray-fixed-500": "#5d5d5d",
   "--font-code-weight": "normal",
-  "--text-dynamic-isle-row--line-height": "calc(20 / 14)",
   "--color-background-primary-soft-active": "rgba(255, 255, 255, 0.052)",
+  "--text-dynamic-isle-row--line-height": "calc(20 / 14)",
   "--color-text-chat-accent-slate": "light-dark(#4a6e98,#acc7e8)",
   "--popover-radius": ".75rem",
   "--codex-theme-accent-color": "#3a83f7",
@@ -266,16 +266,16 @@
   "--codex-base-ink": "#ffffff",
   "--tw-border-spacing-x": "0px",
   "--app-color-foreground-application-menu": "#e3e3e3",
-  "--tooltip-compact-font-weight": "430",
-  "--gray-fixed-150": "#dfdfdf",
-  "--spacing-token-safe-header-right": "0px",
   "--color-chart-sequential-3": "#0285ff",
   "--radius-form-dialog": "calc(.25rem * 6)",
+  "--spacing-token-safe-header-right": "0px",
+  "--tooltip-compact-font-weight": "430",
+  "--gray-fixed-150": "#dfdfdf",
   "--color-device-handle": "#414141",
   "--codex-base-accent": "#3a83f7",
   "--app-color-background-card": "",
-  "--control-size-xl": "2.5rem",
   "--color-surface-elevated-secondary": "color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%)",
+  "--control-size-xl": "2.5rem",
   "--color-codex-terminal-ansi-magenta": "#924ff7",
   "--comment-line-height": "calc(1.5 / 1)",
   "--app-color-background-status-error": "light-dark(#ffd9d9,#4d100e)",
@@ -289,17 +289,17 @@
   "--color-ring-secondary": "#ffffff",
   "--color-token-side-bar-background": "color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%)",
   "--shadow-300-stronger": "0 4px 8px -2px rgb(0 0 0 / calc(.36 * 1.6))",
-  "--alert-line-height": "1.25rem",
   "--badge-tracking-lg": "0em",
-  "--text-card-title--letter-spacing": "-.26px",
-  "--button-surface-border-color": "#0000000a",
   "--breakpoint-2xl": "96rem",
+  "--text-card-title--letter-spacing": "-.26px",
+  "--font-text-sm-tracking": "0em",
+  "--button-surface-border-color": "#0000000a",
   "--color-token-border-default": "rgba(255, 255, 255, 0.084)",
   "--dialog-backdrop-fade-filter": "blur(1px)",
   "--pink-800": "#6e2c4a",
-  "--color-usage-meter-surface": "light-dark(color-mix(in oklab, #131313, oklab(from #131313 none a b / none) 8%),color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%))",
   "--blur-3xl": "64px",
-  "--font-text-sm-tracking": "0em",
+  "--color-usage-meter-surface": "light-dark(color-mix(in oklab, #131313, oklab(from #131313 none a b / none) 8%),color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%))",
+  "--alert-line-height": "1.25rem",
   "--min-rows-composer-home": "1",
   "--shadow-sm": "0px 1px 2px -1px #00000014",
   "--tooltip-padding-block": "calc(.25rem * 1.25)",
@@ -312,13 +312,13 @@
   "--color-border-info-outline-hover": "#0169cc",
   "--green-a75": "color-mix(in srgb, #04b84c 29%, transparent)",
   "--shadow-dropdown-overlay": "0px 0px 0px .5px rgba(255, 255, 255, 0.084), 0px 8px 16px -4px #0000001f",
-  "--app-color-background-surface": "color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%)",
-  "--color-text-accent-action": "#000000",
   "--app-color-background-application-menu": "#1f1f1f",
-  "--default-font-family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-  "--spacing-conversation-title-inline": "calc(.25rem * 1.75)",
+  "--color-text-accent-action": "#000000",
   "--app-color-simple-scrim": "rgba(255, 255, 255, 0.104)",
+  "--default-font-family": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
   "--pink-300": "#ff8cc1",
+  "--app-color-background-surface": "color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%)",
+  "--spacing-conversation-title-inline": "calc(.25rem * 1.75)",
   "--gray-550": "color-mix(in oklab, #767676, oklab(from #767676 none a b / none) 8%)",
   "--color-text-chat-accent-lime": "light-dark(#586c11,#d8f590)",
   "--color-ring-warning-ghost": "#ffffff",
@@ -342,36 +342,36 @@
   "--spacing-nav-row-content": "calc(.25rem * 2)",
   "--font-text-3xs-line-height": ".75rem",
   "--shadow-2xl": "0px 16px 32px -8px #00000030",
+  "--pink-a75": "color-mix(in oklab, #ff66ad 28%, transparent)",
   "--color-ring-discovery-outline": "#ffffff",
-  "--shadow-100-strong": "0 1px 2px -1px rgb(0 0 0 / calc(.2 * 1.25))",
   "--composer-compact-gutter": "calc(.25rem * 2)",
   "--color-text-tooltip-classic": "#000",
-  "--pink-a75": "color-mix(in oklab, #ff66ad 28%, transparent)",
+  "--shadow-100-strong": "0 1px 2px -1px rgb(0 0 0 / calc(.2 * 1.25))",
   "--color-border-warning-outline-hover": "#e25507",
   "--color-text-execution-output-error": "light-dark(#911e1b,#e02e2a)",
   "--color-chat-accent-black": "light-dark(#000,light-dark(#f3f3f3,#414141))",
   "--yellow-800": "#6e5400",
   "--spacing-token-button-composer-gap": ".25rem",
-  "--color-text-composer-primary": "#000000",
-  "--color-content-pink": "oklab(from light-dark(#f31c91,#fa70ab) clamp(0, l + clamp(-0.015, 0.00329920 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00222747, 0.015), 1) calc(a * 0.99814377) calc(b * 0.99814377))",
   "--control-size-lg": "2.25rem",
+  "--color-content-pink": "oklab(from light-dark(#f31c91,#fa70ab) clamp(0, l + clamp(-0.015, 0.00329920 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00222747, 0.015), 1) calc(a * 0.99814377) calc(b * 0.99814377))",
   "--color-orange-700": "#923b0f",
+  "--color-text-composer-primary": "#000000",
   "--control-size-3xl": "3rem",
   "--color-ring-warning-outline": "#ffffff",
   "--color-text-discovery-outline-hover": "light-dark(#8046d9,#924ff7)",
   "--app-color-accent-blue": "#0285ff",
   "--color-text-secondary-soft-alt": "#ffffff",
   "--yellow-a25": "color-mix(in srgb, #ffc300 8%, transparent)",
+  "--green-950": "#011c0b",
   "--color-usage-meter-fill": "light-dark(color-mix(in srgb, color-mix(in oklab, #4f4f4f, oklab(from #4f4f4f none a b / none) 8%) 45%, color-mix(in oklab, #5d5d5d, oklab(from #5d5d5d none a b / none) 8%)),color-mix(in oklab, color-mix(in srgb, #ffffff 65%, transparent), oklab(from color-mix(in srgb, #ffffff 65%, transparent) none a b / none) 25%))",
   "--menu-choice-item-gap": "calc(.25rem * 1.5)",
-  "--green-950": "#011c0b",
   "--transition-duration-relaxed": ".3s",
   "--color-codex-terminal-ansi-bright-cyan": "#3a83f7",
   "--brand-orange-400": "#ff8066",
   "--color-text-caution": "light-dark(#916f00,#e0ac00)",
-  "--avatar-font-size-scaling": ".5",
-  "--color-text-caution-surface": "light-dark(#6e5400,#ffc300)",
   "--button-font-weight": "400",
+  "--color-text-caution-surface": "light-dark(#6e5400,#ffc300)",
+  "--avatar-font-size-scaling": ".5",
   "--badge-tracking-sm": ".025em",
   "--tooltip-text-success-color": "color-mix(in srgb, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 70%, light-dark(#00692a,#04b84c))",
   "--color-dialog-overlay": "#0002",
@@ -385,8 +385,8 @@
   "--radio-group-indicator-border-color": "rgba(255, 255, 255, 0.156)",
   "--app-color-editor-added": "rgba(64, 201, 119, 0.23)",
   "--drop-shadow-xs": "0 1px 1px #0000000d",
-  "--inset-toolbar": "46px",
   "--color-ring-discovery": "#ffffff",
+  "--inset-toolbar": "46px",
   "--app-color-background-accent-hover": "#133463",
   "--color-border-disabled": "color-mix(in oklab, #ffffff 6%, transparent)",
   "--color-text-discovery-soft-alpha": "light-dark(#6b3ab4,#be95fa)",
@@ -394,17 +394,17 @@
   "--font-text-xs-line-height": "1.125rem",
   "--badge-icon-font-size-sm": ".75rem",
   "--color-ring-warning-soft": "#ffffff",
-  "--font-heading-5xl-size": "4.5rem",
   "--container-4xl": "56rem",
   "--color-artifact-powerpoint": "#ba2623",
+  "--font-heading-5xl-size": "4.5rem",
   "--home-composer-inline-inset": "calc(.25rem * 3.25)",
   "--pink-1000": "#1a0a11",
   "--elevation-sidebar": "0 0 0 .5px rgba(255, 255, 255, 0.156), 0 3px 7.5px #00000008, 0 0 16px #00000005",
   "--color-background-success-soft": "#d9f4e4",
   "--app-color-ads-border-medium": "",
   "--color-device-handle-detail": "#afafaf",
-  "--color-artifact-powerpoint-surface": "light-dark(color-mix(in oklab, #ba2623 5%, transparent),color-mix(in oklab, #ff6764 12%, transparent))",
   "--blue-300": "#339cff",
+  "--color-artifact-powerpoint-surface": "light-dark(color-mix(in oklab, #ba2623 5%, transparent),color-mix(in oklab, #ff6764 12%, transparent))",
   "--font-heading-xl-size": "2rem",
   "--orange-1000": "#211107",
   "--color-text-disabled": "color-mix(in oklab, rgba(255, 255, 255, 0.498), oklab(from rgba(255, 255, 255, 0.498) none a b / none) 25%)",
@@ -414,9 +414,9 @@
   "--gray-925": "color-mix(in oklab, #f3f3f3, oklab(from #f3f3f3 none a b / none) 8%)",
   "--tw-shadow": "0 0 #0000",
   "--color-border-tooltip-classic": "color-mix(in oklab, #000 10%, transparent)",
-  "--color-text-secondary-outline": "color-mix(in oklab, color-mix(in srgb, #ffffff 65%, transparent), oklab(from color-mix(in srgb, #ffffff 65%, transparent) none a b / none) 25%)",
-  "--font-text-md-size": "1rem",
   "--font-code-size": "12px",
+  "--font-text-md-size": "1rem",
+  "--color-text-secondary-outline": "color-mix(in oklab, color-mix(in srgb, #ffffff 65%, transparent), oklab(from color-mix(in srgb, #ffffff 65%, transparent) none a b / none) 25%)",
   "--badge-indicator-size-lg": ".875rem",
   "--gray-400": "color-mix(in oklab, #414141, oklab(from #414141 none a b / none) 8%)",
   "--color-background-tooltip-classic": "#fff",
@@ -429,8 +429,8 @@
   "--color-surface-canvas": "color-mix(in srgb, color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%) 98%, #000)",
   "--color-ring-danger-ghost": "#ff8583",
   "--height-token-message": "calc(.25rem * 9)",
-  "--font-heading-5xl-weight": "600",
   "--orange-a75": "color-mix(in srgb, #fb6a22 33%, transparent)",
+  "--font-heading-5xl-weight": "600",
   "--color-token-editor-find-match-background": "#133463",
   "--text-onboarding-label": "16px",
   "--color-ring-success-ghost": "#ffffff",
@@ -449,8 +449,8 @@
   "--content-chromatic-channels": "clamp(0, l + clamp(-0.015, 0.00329920 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00222747, 0.015), 1) calc(a * 0.99814377) calc(b * 0.99814377)",
   "--text-base": "14px",
   "--color-background-secondary-ghost-hover": "rgba(255, 255, 255, 0.078)",
-  "--spacing-token-safe-header-left": "0px",
   "--gray-fixed-300": "#afafaf",
+  "--spacing-token-safe-header-left": "0px",
   "--tw-inset-shadow-alpha": "100%",
   "--color-background-success-soft-alpha": "color-mix(in srgb, #04b84c 15%, transparent)",
   "--aspect-video": "16 / 9",
@@ -471,10 +471,10 @@
   "--color-text-header-upgrade": "light-dark(#3a83f7,#63a8f8)",
   "--color-chart-sequential-4": "#66b5ff",
   "--gray-fixed-1000": "#0d0d0d",
-  "--gray-fixed-250": "#b9b9b9",
+  "--blue-a200": "color-mix(in srgb, #0285ff 60%, transparent)",
   "--color-text-tooltip-success": "color-mix(in srgb, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 70%, light-dark(#00692a,#04b84c))",
   "--color-text-discovery-ghost": "#8046d9",
-  "--blue-a200": "color-mix(in srgb, #0285ff 60%, transparent)",
+  "--gray-fixed-250": "#b9b9b9",
   "--app-color-accent-orange": "light-dark(#e25507,#fb6a22)",
   "--brand-slate-500": "#6e8eb5",
   "--brand-cyan-500": "#0695c8",
@@ -490,8 +490,8 @@
   "--brand-cyan-400": "#00b1ff",
   "--gray-25": "color-mix(in oklab, #101010, oklab(from #101010 none a b / none) 8%)",
   "--color-surface-secondary": "color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%)",
-  "--font-heading-xl-line-height": "2.375rem",
   "--dil-radius-3xl": "24px",
+  "--font-heading-xl-line-height": "2.375rem",
   "--color-ring-discovery-solid": "#ffffff",
   "--color-codex-terminal-ansi-bright-black": "color-mix(in oklab, rgba(255, 255, 255, 0.71), oklab(from rgba(255, 255, 255, 0.71) none a b / none) 25%)",
   "--blue-200": "#66b5ff",
@@ -515,8 +515,8 @@
   "--color-background-secondary-solid-active": "rgba(255, 255, 255, 0.052)",
   "--text-2xs": ".625rem",
   "--color-background-info-solid": "#0285ff",
-  "--app-color-background-elevated-tertiary-opaque": "color-mix(in oklab, rgb(40, 40, 40), oklab(from rgb(40, 40, 40) none a b / none) 8%)",
   "--shadow-200": "0 2px 4px -1px rgb(0 0 0 / .2)",
+  "--app-color-background-elevated-tertiary-opaque": "color-mix(in oklab, rgb(40, 40, 40), oklab(from rgb(40, 40, 40) none a b / none) 8%)",
   "--tw-gradient-via-position": "50%",
   "--color-chat-accent-magenta": "#dd6adc",
   "--font-content": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
@@ -536,22 +536,22 @@
   "--avatar-group-spacing": "-8px",
   "--input-soft-background-color": "color-mix(in oklab, rgba(255, 255, 255, 0.032), oklab(from rgba(255, 255, 255, 0.032) none a b / none) 8%)",
   "--cubic-enter": "cubic-bezier(.19, 1, .22, 1)",
-  "--color-background-caution-soft": "#fff6d9",
+  "--elevation-composer-dark": "inset 0 0 1px 0 #fff3",
   "--animate-pulse": "pulse 2s cubic-bezier(.4, 0, .6, 1) infinite",
   "--radius-2xl": "1rem",
-  "--elevation-composer-dark": "inset 0 0 1px 0 #fff3",
+  "--color-background-caution-soft": "#fff6d9",
   "--toast-close-button-end": "",
   "--codeblock-syntax-3": "light-dark(#008635,#40c977)",
   "--elevation-400-geo": "0 8px 16px -4px",
   "--drop-shadow-lg": "0 4px 4px #00000026",
   "--app-color-ads-background-secondary-press": "",
-  "--gray-750": "color-mix(in oklab, #b9b9b9, oklab(from #b9b9b9 none a b / none) 8%)",
+  "--font-text-3xs-weight": "400",
   "--text-xl": "28px",
   "--gray-1000": "color-mix(in oklab, #fff, oklab(from #fff none a b / none) 8%)",
   "--container-xs": "20rem",
-  "--font-text-3xs-weight": "400",
-  "--color-text-tooltip-danger": "color-mix(in srgb, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 70%, light-dark(#911e1b,#e02e2a))",
+  "--gray-750": "color-mix(in oklab, #b9b9b9, oklab(from #b9b9b9 none a b / none) 8%)",
   "--spacing-menu-row-content": "calc(.25rem * 2)",
+  "--color-text-tooltip-danger": "color-mix(in srgb, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 70%, light-dark(#911e1b,#e02e2a))",
   "--font-text-xs-weight": "400",
   "--upgrade-promotion-foreground": "#2c67c5",
   "--viewer-header-inline-inset": "calc(.25rem * 2)",
@@ -611,16 +611,16 @@
   "--brand-lime-400": "#b6d80b",
   "--app-color-ads-background-secondary": "",
   "--tw-translate-y": "0",
-  "--blur-xs": "4px",
-  "--control-size-2xl": "2.75rem",
-  "--ease-out": "cubic-bezier(0, 0, .2, 1)",
   "--color-background-home-suggestion-hover": "rgba(255, 255, 255, 0.078)",
+  "--ease-out": "cubic-bezier(0, 0, .2, 1)",
+  "--control-size-2xl": "2.75rem",
+  "--blur-xs": "4px",
   "--purple-800": "#3f226a",
   "--gray-500": "color-mix(in oklab, #5d5d5d, oklab(from #5d5d5d none a b / none) 8%)",
   "--color-text-info": "light-dark(#0169cc,#66b5ff)",
-  "--text-onboarding-title--line-height": "1.25",
-  "--color-amber-900": "oklch(41.4% .112 45.904)",
   "--app-shell-sidebar-popover-background": "rgb(from color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%) r g b / 1)",
+  "--color-amber-900": "oklch(41.4% .112 45.904)",
+  "--text-onboarding-title--line-height": "1.25",
   "--control-size-3xs": "1.375rem",
   "--color-ring-primary-solid": "#ffffff",
   "--leading-tight": "1.25",
@@ -648,22 +648,22 @@
   "--elevation-prominent": "0 0 0 .5px rgba(255, 255, 255, 0.156), 0 3px 7.5px #0000000a, 0 0 20px #0000000d",
   "--tooltip-corner-shape": "round",
   "--color-border-primary-surface": "light-dark(color-mix(in oklab, #ffffff 5%, transparent),color-mix(in oklab, #ffffff 8%, transparent))",
-  "--radius-4xl-base": "1.5rem",
   "--source-list-gutter": "calc(.25rem * 4)",
   "--shadow-200-strong": "0 2px 4px -1px rgb(0 0 0 / calc(.2 * 1.25))",
-  "--alpha-base": "#ffffff",
+  "--radius-4xl-base": "1.5rem",
   "--shadow-lg-stronger": "0px 4px 8px -2px #00000029",
   "--chat-max-width": "800px",
+  "--color-chat-accent-lime": "#b6d80b",
   "--color-text-discovery": "light-dark(#532d8d,#8046d9)",
   "--color-file-three-d": "#fb6a22",
-  "--color-chat-accent-lime": "#b6d80b",
+  "--alpha-base": "#ffffff",
   "--gray-850": "color-mix(in oklab, #dcdcdc, oklab(from #dcdcdc none a b / none) 8%)",
   "--wb-interactive-secondary-hover": "rgba(255, 255, 255, 0.078)",
   "--purple-600": "#6b3ab4",
   "--color-token-dropdown-background": "color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%)",
   "--text-4xl--line-height": "calc(2.5 / 2.25)",
-  "--shadow-mode-toggle-selected": "0px 2px 4px -1px #00000014",
   "--color-background-discovery-soft-alpha": "color-mix(in srgb, #924ff7 15%, transparent)",
+  "--shadow-mode-toggle-selected": "0px 2px 4px -1px #00000014",
   "--shadow-xl-spread": "0px 0px 0px .5px rgba(255, 255, 255, 0.084), 0px 8px 16px -4px #0000001f",
   "--app-color-background-button-secondary-active": "rgba(255, 255, 255, 0.12)",
   "--control-size-4xs": "1.25rem",
@@ -691,29 +691,29 @@
   "--yellow-25": "#fffbed",
   "--color-background-caution-surface": "light-dark(color-mix(in srgb, #ffc300 8%, transparent),color-mix(in srgb, #ffc300 15%, transparent))",
   "--green-a300": "color-mix(in srgb, #04b84c 75%, transparent)",
-  "--theme-variant": "dark",
   "--color-chart-blue": "#0285ff",
+  "--color-text-primary-ghost": "#ffffff",
   "--color-button-accent-hover": "#e0e0e0",
   "--font-heading-3xl-weight": "600",
   "--color-chart-red": "#fa423e",
   "--color-text-info-soft": "light-dark(#004f99,#339cff)",
-  "--brand-purple-500": "#9639ed",
-  "--green-1000": "#001207",
   "--color-background-secondary-soft-alpha": "rgba(255, 255, 255, 0.078)",
+  "--green-1000": "#001207",
   "--breakpoint-xl": "80rem",
-  "--color-background-accent-soft-alt": "color-mix(in srgb, #ffffff 10%, transparent)",
   "--color-border-primary-outline-hover": "light-dark(color-mix(in oklab, #ffffff 20%, transparent),color-mix(in oklab, #ffffff 30%, transparent))",
   "--radius-md-base": ".5rem",
-  "--color-text-primary-ghost": "#ffffff",
-  "--color-background-warning-solid-active": "#b9480d",
+  "--color-background-accent-soft-alt": "color-mix(in srgb, #ffffff 10%, transparent)",
+  "--brand-purple-500": "#9639ed",
+  "--theme-variant": "dark",
   "--color-text-info-ghost": "light-dark(#0169cc,#66b5ff)",
+  "--color-background-warning-solid-active": "#b9480d",
   "--popcorn-presentation-thumbnail-backdrop-filter": "blur(24px)",
   "--color-background-danger-solid-hover": "#ba2623",
   "--orange-800": "#6d2e0f",
   "--app-color-text-button-secondary": "#4f4f4f",
   "--shadow-400-stronger": "0 8px 16px -4px rgb(0 0 0 / calc(.3 * 1.6))",
-  "--color-avatar-blue": "#0485ff",
   "--color-ring-primary-outline": "#ffffff",
+  "--color-avatar-blue": "#0485ff",
   "--codex-theme-accent-background-hover": "#133463",
   "--color-text-tooltip-shortcut": "light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff)",
   "--color-gray-1000": "color-mix(in oklab, #fff, oklab(from #fff none a b / none) 8%)",
@@ -722,24 +722,24 @@
   "--color-text-discovery-soft": "light-dark(#6b3ab4,#be95fa)",
   "--color-border-primary-soft-alt": "#ffffff",
   "--color-usage-meter-symbol": "light-dark(color-mix(in oklab, #212121, oklab(from #212121 none a b / none) 8%),color-mix(in srgb, color-mix(in oklab, rgba(255, 255, 255, 0.498), oklab(from rgba(255, 255, 255, 0.498) none a b / none) 25%) 50%, transparent))",
-  "--font-text-2xs-line-height": ".875rem",
   "--color-gray-50": "color-mix(in oklab, #131313, oklab(from #131313 none a b / none) 8%)",
-  "--color-orange": "#fb6a22",
-  "--blur-xl": "24px",
+  "--font-text-2xs-line-height": ".875rem",
   "--text-page-body": "15px",
+  "--blur-xl": "24px",
+  "--color-orange": "#fb6a22",
   "--text-lg--line-height": "calc(1.75 / 1.125)",
   "--color-red-400": "#fa423e",
-  "--color-ring-warning": "#ffffff",
   "--app-color-icon-primary": "rgba(255, 255, 255, 0.904)",
+  "--color-ring-warning": "#ffffff",
   "--radio-group-indicator-hole-size": ".375rem",
   "--app-color-background-button-tertiary-hover": "color-mix(in oklab, rgba(255, 255, 255, 0.068), oklab(from rgba(255, 255, 255, 0.068) none a b / none) 8%)",
   "--tw-mask-bottom-to-position": "100%",
   "--text-suggestion-description": "13px",
-  "--color-background-primary-soft-alt": "color-mix(in srgb, #ffffff 10%, transparent)",
-  "--brand-pink-500": "#f31c91",
-  "--wb-border": "rgba(255, 255, 255, 0.084)",
   "--font-heading-xl-tracking": "-.025em",
+  "--color-background-primary-soft-alt": "color-mix(in srgb, #ffffff 10%, transparent)",
+  "--wb-border": "rgba(255, 255, 255, 0.084)",
   "--orange-400": "#fb6a22",
+  "--brand-pink-500": "#f31c91",
   "--font-sans": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
   "--radio-group-item-line-height": "1.25rem",
   "--app-color-text-button-primary": "rgb(13, 13, 13)",
@@ -749,15 +749,15 @@
   "--shadow-lg": "0px 4px 8px -2px #0000001a",
   "--color-background-secondary-ghost-active": "light-dark(color-mix(in oklab, #ffffff 12%, transparent),color-mix(in oklab, #ffffff 16%, transparent))",
   "--yellow-100": "#ffe48c",
-  "--color-ring-info-soft": "#ffffff",
+  "--height-token-settings-row": "4rem",
   "--color-text-danger-outline-hover": "#e02e2a",
-  "--font-text-2xs-size": ".625rem",
+  "--radius-xl-base": ".75rem",
   "--color-background-artifact-preview": "color-mix(in srgb, color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%) 98%, #000)",
   "--app-color-border-error": "light-dark(color-mix(in oklab, #e02e2a 15%, transparent),color-mix(in oklab, #fa423e 40%, transparent))",
-  "--radius-xl-base": ".75rem",
-  "--height-token-settings-row": "4rem",
+  "--color-ring-info-soft": "#ffffff",
   "--tooltip-text-danger-color": "color-mix(in srgb, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 70%, light-dark(#911e1b,#e02e2a))",
   "--markdown-wide-block-max-height": "80vh",
+  "--font-text-2xs-size": ".625rem",
   "--segmented-control-option-highlight-background-color": "light-dark(color-mix(in oklab, #212121, oklab(from #212121 none a b / none) 8%),color-mix(in oklab, #303030, oklab(from #303030 none a b / none) 8%))",
   "--color-gray-0": "color-mix(in oklab, #0d0d0d, oklab(from #0d0d0d none a b / none) 8%)",
   "--font-weight-light": "300",
@@ -765,16 +765,16 @@
   "--container-lg": "32rem",
   "--tooltip-letter-spacing": "-.15px",
   "--tracking-announcement-body": "-.01125rem",
-  "--red-400": "#fa423e",
   "--color-border-success-outline-hover": "light-dark(#00a240,#008635)",
+  "--red-400": "#fa423e",
   "--yellow-600": "#ba8e00",
   "--input-gap-xs": "4px",
   "--composer-gutter": "calc(.25rem * 3)",
   "--color-background-danger-solid": "#e02e2a",
   "--switch-track-color": "color-mix(in oklab, #ffffff 10%, transparent)",
-  "--codeblock-syntax-4": "#e04c91",
-  "--dialog-max-width": "450px",
   "--control-font-size-lg": "14px",
+  "--dialog-max-width": "450px",
+  "--codeblock-syntax-4": "#e04c91",
   "--font-small-caps-lg-line-height": "1.1875rem",
   "--color-text-internal-badge": "light-dark(#1a1400,#fffbed)",
   "--color-orange-300": "#ff8549",
@@ -791,9 +791,9 @@
   "--shadow-200-stronger": "0 2px 4px -1px rgb(0 0 0 / calc(.2 * 1.6))",
   "--switch-thumb-color-disabled": "#fff",
   "--input-text-color": "#ffffff",
+  "--color-gray-800": "color-mix(in oklab, #cdcdcd, oklab(from #cdcdcd none a b / none) 8%)",
   "--color-border-tooltip": "color-mix(in oklab, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 5%, transparent)",
   "--alpha-25": "color-mix(in oklab, #ffffff 25%, transparent)",
-  "--color-gray-800": "color-mix(in oklab, #cdcdcd, oklab(from #cdcdcd none a b / none) 8%)",
   "--color-background-caution-solid": "#ba8e00",
   "--color-file-image": "#ff66ad",
   "--text-onboarding-title--letter-spacing": "-.0225em",
@@ -805,14 +805,14 @@
   "--font-heading-md-line-height": "1.625rem",
   "--composer-navigation-snake-angle": "0deg",
   "--font-text-md-weight": "400",
-  "--radius-3xl": "1.25rem",
-  "--control-gutter-2xs": ".375rem",
-  "--wb-text-primary": "#ffffff",
-  "--legacy-accent-link": "",
-  "--app-color-icon-success": "light-dark(#00a240,#40c977)",
   "--app-color-decoration-modified": "light-dark(#923b0f,#ff8549)",
-  "--font-heading-xs-tracking": "0em",
+  "--radius-3xl": "1.25rem",
+  "--wb-text-primary": "#ffffff",
+  "--control-gutter-2xs": ".375rem",
+  "--app-color-icon-success": "light-dark(#00a240,#40c977)",
   "--height-token-nav-row": "calc(14px * 1.5 + calc(.25rem * 1) * 2)",
+  "--font-heading-xs-tracking": "0em",
+  "--legacy-accent-link": "",
   "--font-text-3xs-tracking": ".025em",
   "--purple-a300": "color-mix(in srgb, #924ff7 75%, transparent)",
   "--color-text-success": "light-dark(#00692a,#04b84c)",
@@ -853,34 +853,34 @@
   "--color-text-accent-outline-hover": "#e0e0e0",
   "--pink-400": "#ff66ad",
   "--radius-full": "9999px",
-  "--container-2xl": "42rem",
   "--badge-font-size-md": ".875rem",
+  "--container-2xl": "42rem",
   "--elevation-stroke-subtle": "0 0 0 .5px light-dark(rgb(from rgba(255, 255, 255, 0.156) r g b / .04),rgb(from rgba(255, 255, 255, 0.156) r g b / .06))",
   "--color-blue-200": "#66b5ff",
   "--shadow-alpha-200": ".2",
-  "--color-gray-200": "color-mix(in oklab, #212121, oklab(from #212121 none a b / none) 8%)",
   "--color-file-audio": "#924ff7",
   "--badge-font-size-sm": ".75rem",
-  "--color-text-tooltip-description": "color-mix(in oklab, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 90%, transparent)",
+  "--color-gray-200": "color-mix(in oklab, #212121, oklab(from #212121 none a b / none) 8%)",
   "--switch-thumb-size": "calc(19px - 2 * 3px)",
-  "--app-color-editor-deleted": "rgba(250, 66, 62, 0.23)",
+  "--color-text-tooltip-description": "color-mix(in oklab, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 90%, transparent)",
   "--pink-100": "#ffbada",
+  "--app-color-editor-deleted": "rgba(250, 66, 62, 0.23)",
   "--chatgpt-blue-500": "#2c67c5",
   "--alert-title-font-weight": "600",
   "--gray-fixed-75": "#f3f3f3",
   "--color-green-700": "#00692a",
   "--app-color-background-elevated-secondary-opaque": "color-mix(in oklab, #282828, oklab(from #282828 none a b / none) 8%)",
-  "--radius-xs": ".25rem",
   "--gray-fixed-25": "#fcfcfc",
-  "--gray-fixed-50": "#f9f9f9",
   "--color-file-video": "#924ff7",
+  "--gray-fixed-50": "#f9f9f9",
+  "--radius-xs": ".25rem",
   "--color-chart-sequential-1": "#013566",
   "--app-color-text-foreground": "#ffffff",
   "--spacing-token-button-composer": "calc(.25rem * 7)",
-  "--color-codex-syntax-literal": "light-dark(#ac4f23,#f1a275)",
-  "--padding-toolbar": "calc(.25rem * 4)",
-  "--color-background-accent-action": "#ffffff",
   "--color-background-accent-outline-hover": "color-mix(in srgb, #ffffff 17%, transparent)",
+  "--color-background-accent-action": "#ffffff",
+  "--padding-toolbar": "calc(.25rem * 4)",
+  "--color-codex-syntax-literal": "light-dark(#ac4f23,#f1a275)",
   "--breakpoint-sm": "40rem",
   "--text-6xl--line-height": "3.75rem",
   "--color-token-list-hover-background": "rgba(255, 255, 255, 0.078)",
@@ -894,11 +894,11 @@
   "--green-900": "#003716",
   "--menu-item-content-padding": ".25rem calc(.25rem * 2)",
   "--color-background-warning-outline-hover": "color-mix(in srgb, #fb6a22 7%, transparent)",
-  "--color-token-bg-secondary": "color-mix(in srgb, color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%) 92%, transparent)",
   "--color-ring-success": "#ffffff",
   "--color-token-dropdown-foreground": "#ffffff",
-  "--thread-content-max-width": "none",
+  "--color-token-bg-secondary": "color-mix(in srgb, color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%) 92%, transparent)",
   "--app-color-accent-yellow": "light-dark(#ffc300,#ffd240)",
+  "--thread-content-max-width": "none",
   "--blur-lg": "16px",
   "--app-color-background-danger-active": "light-dark(color-mix(in oklab, #e02e2a 90%, transparent),color-mix(in oklab, #fa423e 36%, transparent))",
   "--spacing-button-toolbar-inline": "calc(.25rem * 2)",
@@ -921,29 +921,29 @@
   "--tw-inset-ring-shadow": "0 0 #0000",
   "--color-background-success-solid-active": "light-dark(#00a240,#008635)",
   "--gray-75": "color-mix(in oklab, #161616, oklab(from #161616 none a b / none) 8%)",
-  "--radius-2xs": ".125rem",
   "--dialog-radius": ".75rem",
+  "--radius-2xs": ".125rem",
   "--brand-gray-500": "#5d5d5d",
-  "--radius-4xl": "1.5rem",
+  "--color-border-success-surface": "light-dark(color-mix(in srgb, #04b84c 8%, transparent),color-mix(in srgb, #04b84c 15%, transparent))",
   "--color-text-caution-ghost": "#916f00",
   "--switch-track-height": "19px",
   "--badge-gutter-lg": ".5rem",
   "--transition-ease-basic": "ease",
-  "--color-border-success-surface": "light-dark(color-mix(in srgb, #04b84c 8%, transparent),color-mix(in srgb, #04b84c 15%, transparent))",
-  "--gray-975": "color-mix(in oklab, #f9f9f9, oklab(from #f9f9f9 none a b / none) 8%)",
+  "--radius-4xl": "1.5rem",
   "--color-background-success-ghost-hover": "color-mix(in srgb, #04b84c 15%, transparent)",
-  "--pink-a300": "color-mix(in oklab, #ff66ad 76%, transparent)",
-  "--text-card-title--font-weight": "510",
+  "--gray-975": "color-mix(in oklab, #f9f9f9, oklab(from #f9f9f9 none a b / none) 8%)",
+  "--color-background-execution-traceback": "#000",
+  "--switch-track-color-hover": "color-mix(in oklab, #ffffff 10%, transparent)",
   "--color-background-accent-outline-active": "color-mix(in srgb, #ffffff 25%, transparent)",
   "--app-color-background-button-primary-inactive": "rgba(255, 255, 255, 0.032)",
   "--font-small-caps-md-size": ".6875rem",
   "--chatgpt-blue-600": "#1f4e94",
-  "--color-background-execution-traceback": "#000",
-  "--color-text-tooltip-tertiary": "color-mix(in oklab, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 80%, transparent)",
   "--font-mono": "ui-monospace, \"SFMono-Regular\", \"SF Mono\", menlo, consolas, \"Liberation Mono\", monospace",
-  "--switch-track-color-hover": "color-mix(in oklab, #ffffff 10%, transparent)",
+  "--color-text-tooltip-tertiary": "color-mix(in oklab, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 80%, transparent)",
+  "--pink-a300": "color-mix(in oklab, #ff66ad 76%, transparent)",
   "--shadow-tooltip": "0 8px 18px #0f172a33",
   "--yellow-a200": "color-mix(in srgb, #ffc300 59%, transparent)",
+  "--text-card-title--font-weight": "510",
   "--color-background-danger-soft": "#ffd9d9",
   "--font-heading-xs-line-height": "1.5rem",
   "--color-gray-500": "color-mix(in oklab, #5d5d5d, oklab(from #5d5d5d none a b / none) 8%)",
@@ -956,10 +956,10 @@
   "--color-token-text-secondary": "color-mix(in srgb, #ffffff 65%, transparent)",
   "--color-text-danger-ghost-hover": "#e02e2a",
   "--height-token-empty-state-page": "26.25rem",
-  "--color-avatar-light-blue": "#0169cc",
+  "--alpha-06": "color-mix(in oklab, #ffffff 6%, transparent)",
   "--tw-inset-shadow": "0 0 #0000",
   "--input-outline-border-color-hover": "light-dark(color-mix(in oklab, #ffffff 25%, transparent),color-mix(in oklab, #ffffff 30%, transparent))",
-  "--alpha-06": "color-mix(in oklab, #ffffff 6%, transparent)",
+  "--color-avatar-light-blue": "#0169cc",
   "--color-white": "#fff",
   "--color-ring-caution-soft": "#ffffff",
   "--color-blue-400": "#0285ff",
@@ -972,18 +972,18 @@
   "--color-token-editor-warning-foreground": "light-dark(#e25507,#ff8549)",
   "--switch-thumb-offset": "3px",
   "--orange-a300": "color-mix(in srgb, #fb6a22 81%, transparent)",
-  "--purple-1000": "#100a19",
-  "--color-text-secondary-ghost-hover": "#ffffff",
-  "--color-background-secondary-soft-alt": "color-mix(in oklab, #ffffff 5%, transparent)",
   "--padding-panel": "calc(.25rem * 3)",
-  "--color-text-secondary-soft": "#ffffff",
+  "--purple-1000": "#100a19",
+  "--color-background-secondary-soft-alt": "color-mix(in oklab, #ffffff 5%, transparent)",
+  "--color-text-secondary-ghost-hover": "#ffffff",
+  "--color-border-overlay": "rgba(255, 255, 255, 0.084)",
   "--app-color-background-button-secondary": "rgba(255, 255, 255, 0.052)",
   "--alpha-20": "color-mix(in oklab, #ffffff 20%, transparent)",
   "--yellow-a75": "color-mix(in srgb, #ffc300 27%, transparent)",
-  "--color-border-overlay": "rgba(255, 255, 255, 0.084)",
+  "--color-text-secondary-soft": "#ffffff",
   "--gray-100": "color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%)",
-  "--app-color-background-button-secondary-inactive": "rgba(255, 255, 255, 0.038)",
   "--color-media-control-background": "color-mix(in srgb, #fff 35%, #0d0d0d)",
+  "--app-color-background-button-secondary-inactive": "rgba(255, 255, 255, 0.038)",
   "--app-shell-main-surface-clip-end-radius": "none",
   "--font-heading-2xl-weight": "600",
   "--tw-space-x-reverse": "0",
@@ -999,37 +999,37 @@
   "--blue-1000": "#000d19",
   "--color-token-foreground": "#ffffff",
   "--model-picker-default-content-width": "calc(.25rem * 63.5)",
-  "--brand-blue-400": "#3566f0",
   "--color-codex-terminal-ansi-bright-green": "light-dark(#00a240,#40c977)",
+  "--brand-blue-400": "#3566f0",
   "--shadow-alpha-400": ".3",
-  "--radius-lg": ".625rem",
   "--color-border-subtle": "rgba(255, 255, 255, 0.042)",
+  "--radius-lg": ".625rem",
   "--app-color-background-button-primary-hover": "rgba(255, 255, 255, 0.058)",
-  "--checkbox-checked-mark-color": "#000000",
+  "--color-text-info-ghost-hover": "light-dark(#0169cc,#66b5ff)",
   "--color-background-warning-soft-active": "#ffcfb4",
   "--font-text-sm-size": ".875rem",
   "--orange-25": "#fff5f0",
-  "--color-text-info-ghost-hover": "light-dark(#0169cc,#66b5ff)",
+  "--checkbox-checked-mark-color": "#000000",
   "--color-text-mode-toggle-inactive": "color-mix(in oklab, #ffffff 80%, transparent)",
-  "--inset-toolbar-sm": "36px",
+  "--font-heading-2xl-size": "2.25rem",
   "--color-text-activity-context": "light-dark(#6b6b6b,color-mix(in oklab, color-mix(in srgb, #ffffff 65%, transparent), oklab(from color-mix(in srgb, #ffffff 65%, transparent) none a b / none) 25%))",
   "--codex-chat-font-size": "14px",
-  "--font-heading-2xl-size": "2.25rem",
+  "--inset-toolbar-sm": "36px",
   "--dil-radius-xl": "16px",
   "--codex-theme-accent-background-subtle": "#133463",
-  "--text-2xs--letter-spacing": ".025em",
   "--brand-yellow-400": "#ffcc38",
+  "--text-2xs--letter-spacing": ".025em",
   "--green-300": "#40c977",
   "--font-mono-default": "ui-monospace, \"SFMono-Regular\", \"SF Mono\", menlo, consolas, \"Liberation Mono\", monospace",
   "--color-background-accent-soft-alpha": "color-mix(in srgb, #ffffff 10%, transparent)",
   "--color-text-mode-toggle-primary": "#ffffff",
-  "--color-ring-primary": "#ffffff",
+  "--switch-track-color-checked": "#ffffff",
   "--sidebar-upgrade-glass-ink": "color-mix(in srgb, #3a83f7 46%, #fff)",
   "--loading-shimmer-mask-offset": "0%",
-  "--switch-track-color-checked": "#ffffff",
   "--color-background-secondary-outline-active": "light-dark(color-mix(in oklab, #ffffff 4%, transparent),color-mix(in oklab, #ffffff 6%, transparent))",
   "--color-text-caution-soft": "light-dark(#6e5400,#ffc300)",
   "--color-text-caution-hover": "#6e5400",
+  "--color-ring-primary": "#ffffff",
   "--white": "#fff",
   "--red-a200": "color-mix(in srgb, #fa423e 64%, transparent)",
   "--purple-25": "#f9f5fe",
@@ -1039,8 +1039,8 @@
   "--diffs-font-family": "ui-monospace, \"SFMono-Regular\", \"SF Mono\", menlo, consolas, \"Liberation Mono\", monospace",
   "--display-icon-leading": "none",
   "--green-50": "#d9f4e4",
-  "--color-codex-git-added": "#40c977",
   "--green-200": "#66d492",
+  "--color-codex-git-added": "#40c977",
   "--tw-scale-y": "1",
   "--menu-line-height": "calc(1.25 / .875)",
   "--color-usage-plan-wash": "light-dark(#e5f3ff,#000e1a)",
@@ -1055,8 +1055,8 @@
   "--color-background-neutral-solid-hover": "light-dark(color-mix(in oklab, #afafaf, oklab(from #afafaf none a b / none) 8%),color-mix(in oklab, #ededed, oklab(from #ededed none a b / none) 8%))",
   "--color-file-spreadsheet": "#04b84c",
   "--text-sm": "13px",
-  "--color-green-400": "#04b84c",
   "--color-codex-editor-inline-code-foreground": "#ffffff",
+  "--color-green-400": "#04b84c",
   "--gray-fixed-900": "#181818",
   "--hairline": ".5px",
   "--link-primary-text-color-hover": "#2c67c5",
@@ -1065,34 +1065,34 @@
   "--alpha-35": "color-mix(in oklab, #ffffff 35%, transparent)",
   "--color-background-primary-soft-alpha-hover": "light-dark(color-mix(in oklab, #ffffff 12%, transparent),color-mix(in oklab, #ffffff 16%, transparent))",
   "--control-font-size-sm": "12px",
-  "--shadow-xl-stronger": "0px 8px 16px -4px #00000030",
   "--text-form-title--font-weight": "590",
+  "--shadow-xl-stronger": "0px 8px 16px -4px #00000030",
   "--app-color-icon-secondary": "rgba(255, 255, 255, 0.71)",
   "--spacing-composer-input-footer": "calc(.25rem * 2)",
   "--color-text-warning": "light-dark(#923b0f,#e25507)",
   "--color-text-connected": "#339cff",
   "--text-form-title--line-height": "1.625rem",
-  "--diffs-gap-block": "0",
   "--color-text-chat-accent-purple": "light-dark(#7e14d0,#c8a4fb)",
+  "--diffs-gap-block": "0",
   "--alpha-0": "color-mix(in oklab, #ffffff 0%, transparent)",
   "--font-text-lg-line-height": "1.8125rem",
   "--toast-button-margin-end": "0",
   "--codex-library-masonry-columns": "1",
-  "--color-background-primary-ghost-active": "light-dark(color-mix(in oklab, #ffffff 12%, transparent),color-mix(in oklab, #ffffff 16%, transparent))",
   "--green-600": "#008635",
+  "--color-background-primary-ghost-active": "light-dark(color-mix(in oklab, #ffffff 12%, transparent),color-mix(in oklab, #ffffff 16%, transparent))",
   "--color-text-caution-solid": "#fff",
-  "--pink-500": "#e04c91",
   "--dialog-container-inner-padding": "calc(.25rem * 5)",
-  "--comment-font-size": "14px",
+  "--pink-500": "#e04c91",
+  "--color-token-description-foreground": "color-mix(in oklab, rgba(255, 255, 255, 0.498), oklab(from rgba(255, 255, 255, 0.498) none a b / none) 25%)",
   "--color-text-warning-solid": "#fff",
-  "--wallpaper-sidebar-text": "color-mix(in oklab, #ffffff, oklab(from #ffffff none a b / none) 25%)",
+  "--color-background-danger-solid-active": "#ba2623",
   "--padding-row-y": "calc(.25rem * 1)",
   "--shadow-popover-overlay": "0px 4px 8px -2px #0000001a",
-  "--color-background-danger-solid-active": "#ba2623",
+  "--wallpaper-sidebar-text": "color-mix(in oklab, #ffffff, oklab(from #ffffff none a b / none) 25%)",
+  "--comment-font-size": "14px",
   "--color-codex-icon-active": "rgba(255, 255, 255, 0.904)",
   "--color-border": "rgba(255, 255, 255, 0.084)",
   "--color-background-success-soft-alpha-active": "color-mix(in srgb, #04b84c 29%, transparent)",
-  "--color-token-description-foreground": "color-mix(in oklab, rgba(255, 255, 255, 0.498), oklab(from rgba(255, 255, 255, 0.498) none a b / none) 25%)",
   "--color-background-success-solid": "light-dark(#00a240,#008635)",
   "--color-border-button-outline": "rgba(255, 255, 255, 0.084)",
   "--gray-800": "color-mix(in oklab, #cdcdcd, oklab(from #cdcdcd none a b / none) 8%)",
@@ -1107,8 +1107,8 @@
   "--animate-token-pulsing-dot": "token-pulsing-dot 1.25s infinite ease-in-out",
   "--blue-25": "#f5faff",
   "--app-color-text-error": "light-dark(#e02e2a,#ff6764)",
-  "--container-xl": "36rem",
   "--modal-backdrop-fade-background": "light-dark(#f2f2f280,#00000080)",
+  "--container-xl": "36rem",
   "--color-token-text-primary": "#ffffff",
   "--text-control-label--line-height": "18px",
   "--color-usage-reserve": "light-dark(color-mix(in srgb, color-mix(in srgb, #ffc300, #e0ac00) 90%, #fff6d9),#ffd240)",
@@ -1122,25 +1122,25 @@
   "--image-viewer-transparent-backdrop-filter": "blur(4px)",
   "--color-text-mode-toggle-accent": "#ffffff",
   "--orange-a25": "color-mix(in srgb, #fb6a22 7%, transparent)",
-  "--chat-gutter": "calc(.25rem * 5)",
+  "--color-border-warning-outline": "#e25507",
   "--color-text-discovery-outline": "light-dark(#8046d9,#924ff7)",
   "--text-form-body": ".875rem",
+  "--chat-gutter": "calc(.25rem * 5)",
   "--color-chat-accent-orange": "#ff8066",
-  "--color-border-warning-outline": "#e25507",
   "--color-background-secondary-solid": "rgba(255, 255, 255, 0.052)",
   "--control-gutter-lg": ".875rem",
   "--shadow-400-strong": "0 8px 16px -4px rgb(0 0 0 / calc(.3 * 1.25))",
-  "--model-picker-work-content-width": "calc(.25rem * 63.5)",
   "--text-lg": "16px",
   "--color-chat-accent-purple": "#a25bff",
+  "--model-picker-work-content-width": "calc(.25rem * 63.5)",
   "--font-small-caps-lg-weight": "600",
   "--color-ring-secondary-ghost": "#ffffff",
-  "--color-ring-discovery-ghost": "#ffffff",
   "--color-background-activity-input": "light-dark(#dfdfdf,color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%))",
-  "--data-color-series-4": "#ffc300",
   "--viewer-header-height": "calc(16px + .25rem * 8)",
-  "--red-75": "#ffc6c5",
+  "--data-color-series-4": "#ffc300",
   "--color-background-danger-soft-alpha-hover": "color-mix(in srgb, #fa423e 30%, transparent)",
+  "--red-75": "#ffc6c5",
+  "--color-ring-discovery-ghost": "#ffffff",
   "--alpha-60": "color-mix(in oklab, #ffffff 60%, transparent)",
   "--color-background-discovery-soft": "#efe5fe",
   "--color-token-scrollbar-slider-background": "rgba(255, 255, 255, 0.084)",
@@ -1161,16 +1161,16 @@
   "--chatgpt-blue-400": "#3a83f7",
   "--shadow-color": "0 0 0",
   "--color-background-secondary-ghost-focus": "light-dark(color-mix(in oklab, #ffffff 12%, transparent),rgba(255, 255, 255, 0.078))",
-  "--text-5xl--font-weight": "400",
+  "--codex-theme-accent-icon": "#2c67c5",
   "--purple-700": "#532d8d",
   "--tw-divide-x-reverse": "0",
   "--wallpaper-tint-enabled": "true",
   "--app-color-icon-tertiary": "rgba(255, 255, 255, 0.51)",
-  "--codex-theme-accent-icon": "#2c67c5",
+  "--text-5xl--font-weight": "400",
   "--elevation-100-geo": "0 1px 2px -1px",
   "--control-icon-size-2xl": "1.5rem",
-  "--color-codex-syntax-name": "light-dark(#1f4e94,#63a8f8)",
   "--text-onboarding-label--letter-spacing": "-.02em",
+  "--color-codex-syntax-name": "light-dark(#1f4e94,#63a8f8)",
   "--color-background-secondary-soft-alpha-hover": "light-dark(color-mix(in oklab, #ffffff 12%, transparent),color-mix(in oklab, #ffffff 16%, transparent))",
   "--wb-surface-primary": "color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%)",
   "--color-border-danger-surface": "light-dark(color-mix(in srgb, #fa423e 8%, transparent),color-mix(in srgb, #fa423e 16%, transparent))",
@@ -1226,20 +1226,20 @@
   "--gray-fixed-350": "#9f9f9f",
   "--toast-z-index": "calc(2147480000 - 1)",
   "--shadow-100-stronger": "0 1px 2px -1px rgb(0 0 0 / calc(.2 * 1.6))",
-  "--color-chat-accent-red": "light-dark(#de4a43,#c54d45)",
   "--color-background-header-upgrade-hover": "light-dark(color-mix(in srgb, #3a83f7 9%, transparent),color-mix(in srgb, #a4cdfb 20%, transparent))",
-  "--font-heading-5xl-tracking": "-.025em",
+  "--color-chat-accent-red": "light-dark(#de4a43,#c54d45)",
   "--badge-radius-md": ".25rem",
+  "--font-heading-5xl-tracking": "-.025em",
   "--loading-blossom-delay": "1s",
   "--font-heading-3xl-tracking": "-.025em",
-  "--purple-75": "#e0cefd",
   "--text-card-title--line-height": "28px",
+  "--purple-75": "#e0cefd",
   "--switch-thumb-color-checked": "#000000",
   "--color-text-caution-ghost-hover": "#916f00",
   "--tracking-tooltip": "-.15px",
   "--color-background-text-selection": "color-mix(in srgb, #ffffff 32%, transparent)",
-  "--display-icon-compact": "contents",
   "--font-text-md-tracking": "0em",
+  "--display-icon-compact": "contents",
   "--thread-gutter": "calc(.25rem * 4)",
   "--gray-fixed-200": "#cdcdcd",
   "--font-heading-4xl-tracking": "-.025em",
@@ -1254,32 +1254,32 @@
   "--min-height-composer": "calc(2 * calc(.25rem * 5))",
   "--app-color-text-primary-solid": "",
   "--select-control-font-weight": "500",
-  "--radio-group-item-font-size": ".875rem",
+  "--color-text-toolbar-action": "color-mix(in oklab, rgba(255, 255, 255, 0.498), oklab(from rgba(255, 255, 255, 0.498) none a b / none) 25%)",
   "--color-red-700": "#911e1b",
   "--color-background-success-soft-alpha-hover": "color-mix(in srgb, #04b84c 29%, transparent)",
-  "--color-text-toolbar-action": "color-mix(in oklab, rgba(255, 255, 255, 0.498), oklab(from rgba(255, 255, 255, 0.498) none a b / none) 25%)",
+  "--radio-group-item-font-size": ".875rem",
   "--blur-md": "12px",
   "--color-text-neutral-solid": "color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%)",
   "--color-brand-logo-foreground": "#000",
   "--ease-enter-snappy": "cubic-bezier(.23, 1, .32, 1)",
+  "--modal-backdrop-fade-filter": "blur(1px)",
   "--color-token-text-code-block-background": "rgba(255, 255, 255, 0.052)",
   "--color-control-thumb-foreground": "light-dark(#ffffff,#000)",
-  "--modal-backdrop-fade-filter": "blur(1px)",
   "--spacing-composer-footer-bottom": "calc(.25rem * 2)",
   "--transition-duration-basic": ".15s",
   "--space-folder-hover": "0",
-  "--switch-thumb-color": "#fff",
   "--brand-red-500": "#ff002a",
-  "--color-gray-700": "color-mix(in oklab, #afafaf, oklab(from #afafaf none a b / none) 8%)",
+  "--switch-thumb-color": "#fff",
   "--yellow-a100": "color-mix(in srgb, #ffc300 45%, transparent)",
+  "--color-gray-700": "color-mix(in oklab, #afafaf, oklab(from #afafaf none a b / none) 8%)",
   "--radio-group-col-gap": "calc(.25rem * 2.5)",
   "--radius-sm-base": ".375rem",
   "--color-text-warning-outline": "#e25507",
   "--avatar-group-cutout-width": "3px",
   "--text-2xs--font-weight": "400",
   "--text-card-title": "22px",
-  "--yellow-a50": "color-mix(in srgb, #ffc300 15%, transparent)",
   "--breakpoint-md": "48rem",
+  "--yellow-a50": "color-mix(in srgb, #ffc300 15%, transparent)",
   "--modal-backdrop-background": "light-dark(#0000004d,#00000080)",
   "--pink-950": "#29101c",
   "--text-sm--line-height": "calc(1.25 / .875)",
@@ -1288,21 +1288,21 @@
   "--avatar-overflow-font-size-scaling-one": ".45",
   "--color-ring-caution": "#ffffff",
   "--tw-mask-top-from-position": "0%",
-  "--alpha-04": "color-mix(in oklab, #ffffff 4%, transparent)",
+  "--color-codex-editor-cursor": "#ffffff",
   "--color-content-cyan": "oklab(from light-dark(#0695c8,#00b1ff) clamp(0, l + clamp(-0.015, 0.00329920 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00222747, 0.015), 1) calc(a * 0.99814377) calc(b * 0.99814377))",
   "--font-ui-weight": "430",
-  "--color-codex-editor-cursor": "#ffffff",
+  "--color-border-caution-outline-hover": "#916f00",
   "--color-background-viewer-control": "light-dark(color-mix(in oklab, rgba(54, 54, 54, 0.96), oklab(from rgba(54, 54, 54, 0.96) none a b / none) 8%),color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%))",
   "--app-shell-sidebar-popover-radius": "calc(.75rem - .25rem)",
+  "--text-xs": "12px",
   "--input-gap-lg": "10px",
   "--font-weight-medium": "500",
   "--color-background-tooltip-shortcut": "color-mix(in oklab, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 25%, transparent)",
   "--orange-900": "#4a2206",
-  "--color-border-caution-outline-hover": "#916f00",
+  "--alpha-04": "color-mix(in oklab, #ffffff 4%, transparent)",
   "--ease-basic": "ease",
   "--color-background-segmented-selected": "color-mix(in oklab, #ffffff 5%, transparent)",
   "--app-color-background-button-tertiary": "color-mix(in oklab, rgba(255, 255, 255, 0.029), oklab(from rgba(255, 255, 255, 0.029) none a b / none) 8%)",
-  "--text-xs": "12px",
   "--color-codex-git-deleted": "#fa423e",
   "--model-picker-expanded-content-width": "280px",
   "--control-font-size-md": "13px",
@@ -1311,13 +1311,13 @@
   "--font-heading-3xl-size": "3rem",
   "--segmented-control-gap": "2px",
   "--button-surface-shadow": "0 2px 8px 0 #0000000a, 0 4px 80px 8px #00000006",
-  "--app-color-border-focus": "#3a83f7",
   "--red-200": "#ff8583",
+  "--app-color-border-focus": "#3a83f7",
   "--brand-magenta-500": "#cf42c5",
   "--color-background-message-reaction": "light-dark(color-mix(in oklab, #161616, oklab(from #161616 none a b / none) 8%),color-mix(in oklab, #393939, oklab(from #393939 none a b / none) 8%))",
   "--color-background-discovery-solid-active": "#8046d9",
   "--safe-area-left": "0px",
-  "--color-ring-info": "#ffffff",
+  "--color-background-info-soft-active": "#cce6ff",
   "--color-text-warning-soft": "light-dark(#923b0f,#fb6a22)",
   "--default-mono-font-family": "ui-monospace, \"SFMono-Regular\", \"SF Mono\", menlo, consolas, \"Liberation Mono\", monospace",
   "--alpha-40": "color-mix(in oklab, #ffffff 40%, transparent)",
@@ -1326,7 +1326,7 @@
   "--color-purple-200": "#be95fa",
   "--color-media-scrim": "#0d0d0d",
   "--container-md": "28rem",
-  "--color-background-info-soft-active": "#cce6ff",
+  "--color-ring-info": "#ffffff",
   "--blue-400": "#0285ff",
   "--shadow-xs": "0 1px 2px 0 #0000000d",
   "--color-background-secondary-solid-hover": "rgba(255, 255, 255, 0.078)",
@@ -1338,10 +1338,10 @@
   "--codex-theme-accent-text": "#2c67c5",
   "--avatar-group-cutout-color": "color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%)",
   "--elevation-300-geo": "0 4px 8px -2px",
-  "--switch-thumb-shadow": "0 1px 2px #0003",
   "--color-background-caution-soft-alpha-hover": "color-mix(in srgb, #ffc300 27%, transparent)",
-  "--color-background-callout-surface": "color-mix(in oklab, rgba(54, 54, 54, 0.96), oklab(from rgba(54, 54, 54, 0.96) none a b / none) 8%)",
+  "--switch-thumb-shadow": "0 1px 2px #0003",
   "--color-ring-discovery-soft": "#ffffff",
+  "--color-background-callout-surface": "color-mix(in oklab, rgba(54, 54, 54, 0.96), oklab(from rgba(54, 54, 54, 0.96) none a b / none) 8%)",
   "--app-color-background-control": "color-mix(in oklab, rgba(45, 45, 45, 0.96), oklab(from rgba(45, 45, 45, 0.96) none a b / none) 8%)",
   "--text-heading-lg": "24px",
   "--font-ui-family": "",
@@ -1369,8 +1369,8 @@
   "--control-icon-size-md": "1.125rem",
   "--motion-fade-in": "motion-fade-in",
   "--menu-surface-margin": "1px",
-  "--text-unread-badge--letter-spacing": "-.15px",
   "--color-background-user-message-compact": "light-dark(#f3f3f3,#414141)",
+  "--text-unread-badge--letter-spacing": "-.15px",
   "--control-gutter-xs": ".5rem",
   "--purple-500": "#8046d9",
   "--color-background-info-ghost-hover": "color-mix(in srgb, #0285ff 13%, transparent)",
@@ -1383,27 +1383,27 @@
   "--yellow-a300": "color-mix(in srgb, #ffc300 74%, transparent)",
   "--color-text-discovery-solid": "#fff",
   "--gray-fixed-600": "#414141",
-  "--black": "#000",
   "--font-weight-bold": "700",
+  "--black": "#000",
   "--padding-row-x": "calc(.25rem * 2)",
   "--brand-green-500": "#1f9884",
   "--blur-2xl": "40px",
   "--pink-50": "#ffe8f3",
-  "--color-file-document": "#0285ff",
   "--yellow-300": "#ffd240",
+  "--color-file-document": "#0285ff",
   "--app-color-border-application-menu-separator": "#5e5e5e",
   "--leading-dense": "calc(7 / 6)",
   "--color-content-gray": "oklab(from light-dark(#5d5d5d,#afafaf) clamp(0, l + clamp(-0.015, 0.00329920 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00222747, 0.015), 1) calc(a * 0.99814377 + (0.00000000 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00000000) * min(1, 0.01 / max(hypot((0.00000000 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00000000), (0.00000000 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00000000)), 0.00000001))) calc(b * 0.99814377 + (0.00000000 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00000000) * min(1, 0.01 / max(hypot((0.00000000 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00000000), (0.00000000 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00000000)), 0.00000001))))",
   "--profile-menu-icon-opacity": ".75",
   "--ease-spring-snappy": "linear(0, .086, .2539, .428, .5786, .698, .7879, .8534, .8998, .9323, .9546, .9697, .98, .9868, .9913, .9943, .9963, .9976, .9985, 1)",
-  "--color-background-discovery-ghost-hover": "color-mix(in srgb, #924ff7 15%, transparent)",
   "--color-background-caution-solid-hover": "#916f00",
+  "--color-background-discovery-ghost-hover": "color-mix(in srgb, #924ff7 15%, transparent)",
   "--text-xs--line-height": "calc(1 / .75)",
   "--red-100": "#ffa4a2",
   "--switch-track-color-checked-disabled": "color-mix(in srgb, #ffffff 50%, transparent)",
   "--color-background-danger-soft-alpha-active": "color-mix(in srgb, #fa423e 30%, transparent)",
-  "--app-color-background-button-secondary-hover": "rgba(255, 255, 255, 0.078)",
   "--toast-icon-margin-end": "4px",
+  "--app-color-background-button-secondary-hover": "rgba(255, 255, 255, 0.078)",
   "--tooltip-shortcut-background-color": "color-mix(in oklab, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 25%, transparent)",
   "--color-text-chat-accent-red": "light-dark(#911e1b,#e02e2a)",
   "--color-border-accent-outline-hover": "#ffffff",
@@ -1426,9 +1426,9 @@
   "--font-heading-xs-size": "1rem",
   "--leading-relaxed": "1.625",
   "--app-color-text-warning": "light-dark(#e25507,#ff8549)",
-  "--brand-lime-500": "#92b21e",
-  "--input-border-color-invalid": "light-dark(#e02e2a,#ba2623)",
   "--leading-snug": "1.375",
+  "--input-border-color-invalid": "light-dark(#e02e2a,#ba2623)",
+  "--brand-lime-500": "#92b21e",
   "--color-text-tip": "light-dark(#3a83f7,#339cff)",
   "--color-button-accent": "#ffffff",
   "--text-form-title": "1rem",
@@ -1442,16 +1442,16 @@
   "--text-5xl--letter-spacing": "-.025em",
   "--app-color-background-button-primary-active": "rgba(255, 255, 255, 0.1)",
   "--composer-radius": "calc(.25rem * 5.5)",
-  "--color-background-success-surface": "light-dark(color-mix(in srgb, #04b84c 8%, transparent),color-mix(in srgb, #04b84c 15%, transparent))",
   "--padding-composer-input": "0 calc(.25rem * 3)",
+  "--color-background-success-surface": "light-dark(color-mix(in srgb, #04b84c 8%, transparent),color-mix(in srgb, #04b84c 15%, transparent))",
   "--app-color-icon-error": "light-dark(#e02e2a,#ff6764)",
   "--color-chart-empty": "light-dark(color-mix(in oklab, #161616, oklab(from #161616 none a b / none) 8%),color-mix(in oklab, #303030, oklab(from #303030 none a b / none) 8%))",
   "--text-xl--line-height": "calc(1.75 / 1.25)",
   "--brand-red-400": "#fa423e",
-  "--color-background-info-solid-active": "#0169cc",
-  "--color-background-disabled": "color-mix(in oklab, #ffffff 5%, transparent)",
-  "--color-codex-git-modified": "light-dark(#923b0f,#ff8549)",
   "--container-3xl": "48rem",
+  "--color-codex-git-modified": "light-dark(#923b0f,#ff8549)",
+  "--color-background-disabled": "color-mix(in oklab, #ffffff 5%, transparent)",
+  "--color-background-info-solid-active": "#0169cc",
   "--gray-300": "color-mix(in oklab, #303030, oklab(from #303030 none a b / none) 8%)",
   "--app-color-background-shell": "color-mix(in oklab, rgb(40, 40, 40), oklab(from rgb(40, 40, 40) none a b / none) 8%)",
   "--color-content-orange": "oklab(from light-dark(#f7513c,#ff8066) clamp(0, l + clamp(-0.015, 0.00329920 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00222747, 0.015), 1) calc(a * 0.99814377) calc(b * 0.99814377))",
@@ -1465,24 +1465,24 @@
   "--tw-mask-top-to-color": "transparent",
   "--color-blue-600": "#004f99",
   "--red-300": "#ff6764",
-  "--color-ring": "#ffffff",
-  "--green-a50": "color-mix(in srgb, #04b84c 15%, transparent)",
-  "--menu-item-background-color": "rgba(255, 255, 255, 0.078)",
   "--input-placeholder-text-color": "color-mix(in oklab, rgba(255, 255, 255, 0.498), oklab(from rgba(255, 255, 255, 0.498) none a b / none) 25%)",
+  "--green-a50": "color-mix(in srgb, #04b84c 15%, transparent)",
+  "--color-ring": "#ffffff",
+  "--menu-item-background-color": "rgba(255, 255, 255, 0.078)",
   "--composer-surface-border-radius": "0px",
   "--color-border-strong": "rgba(255, 255, 255, 0.156)",
   "--text-link-decoration": "none",
-  "--color-media-background": "#000",
+  "--color-red-600": "#ba2623",
   "--alpha-50": "color-mix(in oklab, #ffffff 50%, transparent)",
   "--color-ring-secondary-outline": "#ffffff",
   "--gray-fixed-800": "#212121",
   "--tw-translate-x": "0",
   "--badge-font-weight-lg": "600",
+  "--color-media-background": "#000",
   "--tooltip-border-color": "color-mix(in oklab, light-dark(color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%),#ffffff) 5%, transparent)",
   "--radius-unread-badge": ".25rem",
   "--purple-900": "#2c184a",
   "--popcorn-presentation-thumbnail-background": "light-dark(color-mix(in oklab, rgba(54, 54, 54, 0.96), oklab(from rgba(54, 54, 54, 0.96) none a b / none) 8%),color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%))",
-  "--color-red-600": "#ba2623",
   "--color-black": "#000",
   "--brand-yellow-500": "#e39f20",
   "--container-3xs": "16rem",
@@ -1502,15 +1502,15 @@
   "--color-background-accent-action-hover": "#e0e0e0",
   "--gray-fixed-450": "#767676",
   "--tw-mask-linear": "linear-gradient(#fff, #fff)",
-  "--link-radius": ".375rem",
   "--color-codex-syntax-variable": "light-dark(#643cae,#b897f4)",
+  "--link-radius": ".375rem",
   "--spacing-home-suggestion-chat-inset": "calc(.25rem * 2 + (calc(.25rem * 7) - .25rem * 5) / 2)",
   "--green-a100": "color-mix(in srgb, #04b84c 45%, transparent)",
   "--link-gap": "calc(.25rem * .5)",
   "--tracking-tight": "-.025em",
   "--color-background-composer-surface": "color-mix(in oklab, rgb(54, 54, 54), oklab(from rgb(54, 54, 54) none a b / none) 8%)",
-  "--orange-600": "#b9480d",
   "--color-text-info-soft-alpha": "light-dark(#004f99,#339cff)",
+  "--orange-600": "#b9480d",
   "--yellow-900": "#4d3b00",
   "--shadow-md": "0px 2px 4px -1px #00000014",
   "--color-brand-logo-background": "#fff",
@@ -1526,9 +1526,9 @@
   "--leading-normal": "1.5",
   "--blue-800": "#013566",
   "--codex-corner-shape": "round",
-  "--color-background-composer-primary": "#ffffff",
   "--app-color-background-status-success": "light-dark(color-mix(in oklab, #00a240 7.0%, transparent),color-mix(in oklab, #04b84c 16%, transparent))",
   "--menu-radio-indicator-size": "1.125rem",
+  "--color-background-composer-primary": "#ffffff",
   "--composer-inline-overhang": "calc(.25rem * 6)",
   "--menu-separator-background-color": "rgba(255, 255, 255, 0.084)",
   "--color-ring-secondary-soft": "#ffffff",
@@ -1540,8 +1540,8 @@
   "--purple-50": "#efe5fe",
   "--color-avatar-foreground": "#fff",
   "--color-text-discovery-ghost-hover": "#8046d9",
-  "--color-text-success-ghost": "#00a240",
   "--color-text-warning-ghost-hover": "#e25507",
+  "--color-text-success-ghost": "#00a240",
   "--app-color-icon-warning": "light-dark(#e25507,#ff8549)",
   "--gray-700": "color-mix(in oklab, #afafaf, oklab(from #afafaf none a b / none) 8%)",
   "--color-text-execution-traceback": "#fff",
@@ -1563,12 +1563,12 @@
   "--font-heading-lg-tracking": "0em",
   "--color-text-success-soft": "light-dark(#008635,#04b84c)",
   "--text-document": "14px",
-  "--color-red": "#fa423e",
+  "--opacity-composer-placeholder": ".5",
   "--color-background-caution-outline-hover": "color-mix(in srgb, #ffc300 8%, transparent)",
   "--color-chat-accent-slate": "light-dark(#7c9cc3,#6e8eb5)",
   "--transition-duration-moderate": ".2s",
   "--app-color-background-surface-under": "color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%)",
-  "--opacity-composer-placeholder": ".5",
+  "--color-red": "#fa423e",
   "--tw-scroll-snap-strictness": "proximity",
   "--green-100": "#8cdfad",
   "--color-background-success-solid-hover": "light-dark(#00a240,#008635)",
@@ -1591,16 +1591,16 @@
   "--color-text-accent-hover": "#e0e0e0",
   "--focus-outline-color": "#ffffff",
   "--color-ring-success-solid": "#ffffff",
-  "--shadow-100": "0 1px 2px -1px rgb(0 0 0 / .2)",
   "--color-codex-description": "color-mix(in oklab, rgba(255, 255, 255, 0.498), oklab(from rgba(255, 255, 255, 0.498) none a b / none) 25%)",
+  "--shadow-100": "0 1px 2px -1px rgb(0 0 0 / .2)",
   "--dil-radius-2xs": "2px",
   "--alpha-12": "color-mix(in oklab, #ffffff 12%, transparent)",
   "--app-color-text-button-tertiary": "rgba(255, 255, 255, 0.51)",
   "--drop-shadow-md": "0 3px 3px #0000001f",
-  "--gray-fixed-0": "#fff",
   "--cubic-move": "cubic-bezier(.65, 0, .35, 1)",
-  "--color-surface-elevated": "color-mix(in oklab, rgba(54, 54, 54, 0.96), oklab(from rgba(54, 54, 54, 0.96) none a b / none) 8%)",
+  "--gray-fixed-0": "#fff",
   "--color-text-caution-outline-hover": "#916f00",
+  "--color-surface-elevated": "color-mix(in oklab, rgba(54, 54, 54, 0.96), oklab(from rgba(54, 54, 54, 0.96) none a b / none) 8%)",
   "--input-outline-border-color": "rgba(255, 255, 255, 0.156)",
   "--color-codex-diff-surface": "color-mix(in srgb, color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%) 94%, #ffffff)",
   "--height-page-search": "calc(.25rem * 8)",
@@ -1614,8 +1614,8 @@
   "--container-5xl": "64rem",
   "--color-background-attribution-highlight": "color-mix(in srgb, #ffffff 32%, transparent)",
   "--color-codex-editor-inline-code-background": "color-mix(in oklab, rgba(255, 255, 255, 0.032), oklab(from rgba(255, 255, 255, 0.032) none a b / none) 8%)",
-  "--color-orange-400": "#fb6a22",
   "--diffs-deletion-color-override": "#fa423e",
+  "--color-orange-400": "#fb6a22",
   "--text-control-label": "13px",
   "--padding-composer-empty-attachments": "calc(.25rem * 2) calc(.25rem * 2) calc(.25rem * 1.5)",
   "--color-text-chat-accent-pink": "light-dark(#c31b74,#fbadca)",
@@ -1631,21 +1631,21 @@
   "--color-background-danger-surface": "light-dark(color-mix(in srgb, #fa423e 8%, transparent),color-mix(in srgb, #fa423e 16%, transparent))",
   "--menu-checkbox-indicator-size": "calc(.25rem * 4)",
   "--animate-spin": "spin 2s steps(60, end) infinite",
-  "--chat-background-color": "color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%)",
   "--viewer-panel-header-inset-scale": "1",
-  "--color-background-user-message": "rgb(50 50 50 / 85%)",
+  "--shadow-sm-stronger": "0px 1px 2px -1px #00000021",
+  "--chat-background-color": "color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%)",
   "--brand-blue-300": "#81a6f9",
   "--popcorn-presentation-background": "color-mix(in srgb, color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%) 98%, #000)",
   "--color-background-primary-outline-active": "light-dark(color-mix(in oklab, #ffffff 4%, transparent),color-mix(in oklab, #ffffff 6%, transparent))",
-  "--shadow-sm-stronger": "0px 1px 2px -1px #00000021",
   "--color-ring-danger-solid": "#ff8583",
+  "--color-background-user-message": "rgb(50 50 50 / 85%)",
   "--font-heading-lg-weight": "600",
   "--scrollbar-color": "color-mix(in oklab, #ffffff 30%, transparent)",
   "--color-usage-meter-credit": "light-dark(color-mix(in oklab, #4f4f4f, oklab(from #4f4f4f none a b / none) 8%),color-mix(in oklab, color-mix(in srgb, #ffffff 65%, transparent), oklab(from color-mix(in srgb, #ffffff 65%, transparent) none a b / none) 25%))",
   "--color-file-presentation": "#fa423e",
   "--tw-divide-y-reverse": "0",
-  "--font-small-caps-lg-tracking": ".6px",
   "--color-text": "#ffffff",
+  "--font-small-caps-lg-tracking": ".6px",
   "--color-ring-primary-soft": "#ffffff",
   "--tracking-normal": "0em",
   "--wb-text-tertiary": "color-mix(in oklab, rgba(255, 255, 255, 0.498), oklab(from rgba(255, 255, 255, 0.498) none a b / none) 25%)",
@@ -1654,8 +1654,8 @@
   "--gray-fixed-925": "#161616",
   "--color-text-composer-reference": "#2c67c5",
   "--codex-corner-radius-scale": "1",
-  "--color-background-warning-outline-active": "color-mix(in srgb, #fb6a22 7%, transparent)",
   "--color-codex-syntax-comment": "light-dark(#4f4f4f,#b9b9b9)",
+  "--color-background-warning-outline-active": "color-mix(in srgb, #fb6a22 7%, transparent)",
   "--color-background-warning-solid-hover": "#b9480d",
   "--orange-950": "#281105",
   "--color-text-discovery-surface": "light-dark(#6b3ab4,#be95fa)",
@@ -1664,8 +1664,8 @@
   "--alert-gutter": "calc(.25rem * 4)",
   "--color-ring-danger": "#ff8583",
   "--tw-scale-x": "1",
-  "--color-content-yellow": "oklab(from light-dark(#e39f20,#ffcc38) clamp(0, l + clamp(-0.015, 0.00329920 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00222747, 0.015), 1) calc(a * 0.99814377) calc(b * 0.99814377))",
   "--app-shell-page-window-fill": "light-dark(color-mix(in oklab, color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%) 85%, transparent),color-mix(in oklab, color-mix(in oklab, rgb(40, 40, 40), oklab(from rgb(40, 40, 40) none a b / none) 8%) 80%, transparent))",
+  "--color-content-yellow": "oklab(from light-dark(#e39f20,#ffcc38) clamp(0, l + clamp(-0.015, 0.00329920 + clamp(0, (l - 0.16375795) / 0.82731095, 1) * -0.00222747, 0.015), 1) calc(a * 0.99814377) calc(b * 0.99814377))",
   "--color-surface-recovery": "color-mix(in oklab, #141414, oklab(from #141414 none a b / none) 8%)",
   "--color-background-accent-ghost-active": "color-mix(in srgb, #ffffff 25%, transparent)",
   "--font-serif": "ui-serif, Georgia, Cambria, \"Times New Roman\", Times, serif",
@@ -1683,9 +1683,9 @@
   "--color-text-danger-ghost": "#e02e2a",
   "--alpha-30": "color-mix(in oklab, #ffffff 30%, transparent)",
   "--color-background-segmented-form-track": "light-dark(color-mix(in srgb, color-mix(in oklab, #181818, oklab(from #181818 none a b / none) 8%) 90%, #ffffff),color-mix(in srgb, color-mix(in oklab, rgb(45, 45, 45), oklab(from rgb(45, 45, 45) none a b / none) 8%) 65%, #1f1f1f))",
-  "--toast-svg-margin-start": "-1px",
   "--color-border-secondary-outline": "rgba(255, 255, 255, 0.156)",
   "--shadow-400": "0 8px 16px -4px rgb(0 0 0 / .3)",
+  "--toast-svg-margin-start": "-1px",
   "--container-7xl": "80rem"
  },
  "nodes": [
@@ -2171,6 +2171,93 @@
   },
   {
    "id": 21,
+   "parent": 18,
+   "depth": 16,
+   "tag": "span",
+   "rect": [
+    24,
+    51,
+    20,
+    20
+   ],
+   "style": {
+    "position": "absolute",
+    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderTopColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderRightColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderBottomColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderLeftColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "fontSize": "13px",
+    "fontWeight": "400",
+    "lineHeight": "13px",
+    "textAlign": "center",
+    "whiteSpace": "nowrap",
+    "cursor": "default"
+   },
+   "cls": "absolute end-0 top-0"
+  },
+  {
+   "id": 22,
+   "parent": 21,
+   "depth": 17,
+   "tag": "span",
+   "rect": [
+    24,
+    51,
+    20,
+    20
+   ],
+   "style": {
+    "display": "flex",
+    "alignItems": "center",
+    "justifyContent": "center",
+    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderTopColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderRightColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderBottomColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderLeftColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "fontSize": "13px",
+    "fontWeight": "400",
+    "lineHeight": "13px",
+    "textAlign": "center",
+    "whiteSpace": "nowrap",
+    "cursor": "default"
+   },
+   "cls": "flex h-5 min-w-5 shrink-0 items-center justify-center"
+  },
+  {
+   "id": 23,
+   "parent": 22,
+   "depth": 18,
+   "tag": "span",
+   "rect": [
+    30,
+    57,
+    8,
+    8
+   ],
+   "style": {
+    "backgroundColor": "rgb(255, 255, 255)",
+    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderTopColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderRightColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderBottomColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderLeftColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
+    "borderTopLeftRadius": "9999px",
+    "borderTopRightRadius": "9999px",
+    "borderBottomRightRadius": "9999px",
+    "borderBottomLeftRadius": "9999px",
+    "fontSize": "13px",
+    "fontWeight": "400",
+    "lineHeight": "13px",
+    "textAlign": "center",
+    "whiteSpace": "nowrap",
+    "cursor": "default"
+   },
+   "cls": "block size-2 shrink-0 rounded-full bg-accent"
+  },
+  {
+   "id": 24,
    "parent": 15,
    "depth": 13,
    "tag": "button",
@@ -2202,8 +2289,8 @@
    "cls": "Button-BZrLNX browser:[--button-text-color:var(--color-text-tertiary)] browser:[--button-text-color-hover:var(--color-text-emphasis)] browser:data-selected:[--button-text-color:var(--color-text-emphasis)] browser:data-selected:[--button-text-color-hover:var(--color-text-emphasis)]"
   },
   {
-   "id": 22,
-   "parent": 21,
+   "id": 25,
+   "parent": 24,
    "depth": 14,
    "tag": "span",
    "rect": [
@@ -2233,8 +2320,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 23,
-   "parent": 22,
+   "id": 26,
+   "parent": 25,
    "depth": 15,
    "tag": "svg",
    "rect": [
@@ -2260,8 +2347,8 @@
    "svg": "<svg aria-hidden=\"true\" focusable=\"false\" data-no-autosize=\"true\" width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\"><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M7.01826 3.38781C7.47069 1.69958 9.20694 0.697366 10.8952 1.14953L16.9479 2.7716C18.6362 3.22397 19.6383 4.9593 19.1862 6.64757L17.2106 14.0216C16.8715 15.2866 15.8124 16.1623 14.5935 16.3341C14.3503 17.5978 13.2984 18.601 11.9528 18.7189L5.1081 19.3175C3.48242 19.4595 2.04916 18.2567 1.90693 16.631L1.17549 8.26672C1.03327 6.64107 2.23548 5.20804 3.86103 5.06554L6.63349 4.82238L7.01826 3.38781ZM3.97724 6.39074C3.08335 6.46908 2.42258 7.25658 2.50068 8.1505L3.23213 16.5148C3.31035 17.4088 4.0988 18.0705 4.99287 17.9923L11.8366 17.3937C12.7306 17.3154 13.3914 16.527 13.3132 15.6329L12.8444 10.2706L10.78 10.4523C9.49733 10.5643 8.3659 9.6148 8.25361 8.33214L8.05244 6.03332L3.97724 6.39074ZM10.5505 2.43468C9.57185 2.17269 8.56586 2.75305 8.30342 3.73156L8.04365 4.69836L8.9997 4.61535C9.78022 4.54706 10.5566 4.79156 11.1569 5.29504L13.0124 6.85168C13.6126 7.35543 13.988 8.07788 14.0563 8.85851L14.5915 14.9825C15.2198 14.8273 15.7464 14.3452 15.9255 13.6769L17.9011 6.30382C18.1633 5.32505 17.5829 4.31818 16.6042 4.05578L10.5505 2.43468ZM9.57881 8.21593C9.62702 8.76703 10.1136 9.17528 10.6647 9.12707L12.7272 8.9464C12.6834 8.52775 12.4799 8.14127 12.1569 7.87023L10.3024 6.31457C10.0402 6.09451 9.71672 5.96583 9.37959 5.94054L9.57881 8.21593Z\" fill=\"currentColor\"></path></svg>"
   },
   {
-   "id": 24,
-   "parent": 22,
+   "id": 27,
+   "parent": 25,
    "depth": 15,
    "tag": "span",
    "rect": [
@@ -2288,7 +2375,7 @@
    "cls": "sr-only"
   },
   {
-   "id": 25,
+   "id": 28,
    "parent": 15,
    "depth": 13,
    "tag": "button",
@@ -2316,8 +2403,8 @@
    "cls": "Button-BZrLNX browser:[--button-text-color:var(--color-text-tertiary)] browser:[--button-text-color-hover:var(--color-text-emphasis)] browser:data-selected:[--button-text-color:var(--color-text-emphasis)] browser:data-selected:[--button-text-color-hover:var(--color-text-emphasis)]"
   },
   {
-   "id": 26,
-   "parent": 25,
+   "id": 29,
+   "parent": 28,
    "depth": 14,
    "tag": "span",
    "rect": [
@@ -2343,8 +2430,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 27,
-   "parent": 26,
+   "id": 30,
+   "parent": 29,
    "depth": 15,
    "tag": "svg",
    "rect": [
@@ -2366,8 +2453,8 @@
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 20 20\" fill=\"currentColor\" focusable=\"false\"><path d=\"M13.333 1.83499C13.7003 1.83499 13.998 2.13276 13.998 2.50003V3.08109H14.6084C16.3378 3.08123 17.7402 4.48344 17.7402 6.21292V14.6123C17.7402 16.3418 16.3378 17.744 14.6084 17.7442H5.3916C3.66208 17.7442 2.25985 16.3418 2.25977 14.6123V6.21292C2.25977 4.48335 3.66203 3.08109 5.3916 3.08109H6.00195V2.50003C6.00195 2.13276 6.29972 1.83499 6.66699 1.83499C7.03426 1.83499 7.33203 2.13276 7.33203 2.50003V3.08109H12.668V2.50003C12.668 2.13276 12.9657 1.83499 13.333 1.83499ZM12.83 7.68056C12.6155 7.68056 12.4048 7.78415 12.2764 7.97562L9.13281 12.6621L7.6582 11.0821C7.52707 10.9416 7.34915 10.8705 7.17084 10.8705C6.80365 10.8705 6.50676 11.1676 6.50676 11.5352C6.50676 11.6979 6.56598 11.861 6.68555 11.9893L8.55371 13.9912C8.72788 14.1779 8.96041 14.2688 9.19174 14.2688C9.47017 14.2688 9.74686 14.1371 9.91797 13.8819L13.3809 8.71585C13.4571 8.60207 13.4936 8.47323 13.4936 8.34577C13.4936 7.97738 13.1957 7.68056 12.83 7.68056Z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\"></path></svg>"
   },
   {
-   "id": 28,
-   "parent": 26,
+   "id": 31,
+   "parent": 29,
    "depth": 15,
    "tag": "span",
    "rect": [
@@ -2390,7 +2477,7 @@
    "cls": "sr-only"
   },
   {
-   "id": 29,
+   "id": 32,
    "parent": 15,
    "depth": 13,
    "tag": "button",
@@ -2422,8 +2509,8 @@
    "cls": "Button-BZrLNX browser:[--button-text-color:var(--color-text-tertiary)] browser:[--button-text-color-hover:var(--color-text-emphasis)] browser:data-selected:[--button-text-color:var(--color-text-emphasis)] browser:data-selected:[--button-text-color-hover:var(--color-text-emphasis)]"
   },
   {
-   "id": 30,
-   "parent": 29,
+   "id": 33,
+   "parent": 32,
    "depth": 14,
    "tag": "span",
    "rect": [
@@ -2453,8 +2540,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 31,
-   "parent": 30,
+   "id": 34,
+   "parent": 33,
    "depth": 15,
    "tag": "svg",
    "rect": [
@@ -2481,8 +2568,8 @@
    "svg": "<svg aria-hidden=\"true\" class=\"Icon-X4VkKC\" focusable=\"false\" height=\"20\" viewBox=\"0 0 20 20\" width=\"20\" xmlns=\"http://www.w3.org/2000/svg\"><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M10.5218 1.88086C15.7232 1.88086 18.3088 5.71869 18.3089 9.1875C18.3089 10.6634 17.6938 12.1653 16.6029 13.0332C16.0209 13.4961 15.3282 13.7559 14.5819 13.7559C13.9206 13.7559 13.2365 13.553 12.5521 13.1387C11.879 13.6753 11.0657 14.0422 10.1936 14.0422C9.36737 14.0422 8.56932 13.7115 7.91245 13.0293L7.87339 12.9893L6.60679 11.6572L6.54819 11.5889C6.42529 11.4313 6.36421 11.2419 6.36421 11.0528C6.36421 10.8234 6.45398 10.5944 6.63218 10.4229L6.84409 10.2178L5.85581 9.19824C5.73078 9.06911 5.66856 8.90218 5.66856 8.73543C5.66856 8.36769 5.96581 8.07053 6.33331 8.07053C6.50701 8.07053 6.68051 8.13805 6.81089 8.27246L7.8021 9.2959L9.59507 7.56934L8.60776 6.55078C8.48269 6.4216 8.42042 6.25464 8.42042 6.08787C8.42042 5.72058 8.71725 5.42345 9.0844 5.42345C9.25839 5.42345 9.43225 5.49124 9.56284 5.62598L10.5531 6.64746C10.8197 6.39135 10.9913 6.18925 11.3823 6.18925C11.6131 6.18925 11.8434 6.27986 12.015 6.45996L13.3177 7.83008C13.9543 8.48549 14.2614 9.24704 14.2614 10.0283C14.2614 10.8053 13.9597 11.5254 13.5062 12.1455C13.9094 12.346 14.2694 12.4258 14.5825 12.4258C15.0271 12.4258 15.4289 12.2672 15.7748 11.9922C16.4904 11.4229 16.9789 10.3387 16.9789 9.1875C16.9787 6.36405 14.9025 3.21094 10.5218 3.21094C6.86241 3.21118 3.70023 6.00766 3.45444 9.52734C3.44195 9.7063 3.43579 9.88399 3.43579 10.0602C3.43579 13.7609 6.15845 16.7888 10.2074 16.7891C11.8191 16.7891 13.4116 16.3859 14.5169 15.5303C14.6379 15.4366 14.7811 15.3913 14.9233 15.3913C15.2917 15.3913 15.5894 15.6889 15.5894 16.0556C15.5894 16.2543 15.5007 16.451 15.3314 16.582C13.9179 17.6762 12.0023 18.1191 10.2074 18.1191C5.37591 18.1188 2.1055 14.4487 2.1055 10.0574C2.1055 9.8513 2.11271 9.64358 2.1273 9.43457C2.42566 5.16205 6.22134 1.8811 10.5218 1.88086ZM7.8812 11.0664L8.83921 12.0742L8.87437 12.1104C9.28632 12.5364 9.7391 12.7114 10.193 12.7114C10.2434 12.7114 10.2937 12.7093 10.3441 12.7051C10.8694 12.6611 11.4527 12.3857 11.9955 11.8633C12.4856 11.3915 12.931 10.7341 12.931 10.0287C12.931 9.60548 12.7687 9.17155 12.3607 8.75293L12.3548 8.74707L11.3675 7.71094L7.8812 11.0664Z\" fill=\"currentColor\"></path></svg>"
   },
   {
-   "id": 32,
-   "parent": 30,
+   "id": 35,
+   "parent": 33,
    "depth": 15,
    "tag": "span",
    "rect": [
@@ -2509,7 +2596,7 @@
    "cls": "sr-only"
   },
   {
-   "id": 33,
+   "id": 36,
    "parent": 15,
    "depth": 13,
    "tag": "button",
@@ -2541,8 +2628,8 @@
    "cls": "Button-BZrLNX browser:[--button-text-color:var(--color-text-tertiary)] browser:[--button-text-color-hover:var(--color-text-emphasis)] browser:data-selected:[--button-text-color:var(--color-text-emphasis)] browser:data-selected:[--button-text-color-hover:var(--color-text-emphasis)]"
   },
   {
-   "id": 34,
-   "parent": 33,
+   "id": 37,
+   "parent": 36,
    "depth": 14,
    "tag": "span",
    "rect": [
@@ -2572,8 +2659,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 35,
-   "parent": 34,
+   "id": 38,
+   "parent": 37,
    "depth": 15,
    "tag": "svg",
    "rect": [
@@ -2600,8 +2687,8 @@
    "svg": "<svg aria-hidden=\"true\" class=\"Icon-X4VkKC\" focusable=\"false\" height=\"20\" viewBox=\"0 0 20 20\" width=\"20\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M4.16638 8.50146C4.99378 8.50146 5.66523 9.17215 5.66541 9.99951C5.66541 10.827 4.99389 11.4985 4.16638 11.4985C3.33902 11.4984 2.66833 10.8269 2.66833 9.99951C2.66851 9.17226 3.33913 8.50164 4.16638 8.50146Z\" fill=\"currentColor\"></path> <path d=\"M9.99939 8.50146C10.8268 8.50146 11.4982 9.17215 11.4984 9.99951C11.4984 10.827 10.8269 11.4985 9.99939 11.4985C9.17214 11.4982 8.50134 10.8268 8.50134 9.99951C8.50152 9.17234 9.17225 8.50177 9.99939 8.50146Z\" fill=\"currentColor\"></path> <path d=\"M15.8334 8.50146C16.6606 8.50166 17.3322 9.17228 17.3324 9.99951C17.3324 10.8269 16.6607 11.4983 15.8334 11.4985C15.006 11.4984 14.3353 10.8269 14.3353 9.99951C14.3355 9.17226 15.0061 8.50164 15.8334 8.50146Z\" fill=\"currentColor\"></path></svg>"
   },
   {
-   "id": 36,
-   "parent": 34,
+   "id": 39,
+   "parent": 37,
    "depth": 15,
    "tag": "span",
    "rect": [
@@ -2628,7 +2715,7 @@
    "cls": "sr-only"
   },
   {
-   "id": 37,
+   "id": 40,
    "parent": 15,
    "depth": 13,
    "tag": "div",
@@ -2650,7 +2737,7 @@
    "cls": "w-6 border-t border-default browser:self-center browser:-my-1"
   },
   {
-   "id": 38,
+   "id": 41,
    "parent": 15,
    "depth": 13,
    "tag": "div",
@@ -2671,8 +2758,8 @@
    "cls": "group/nav-list flex flex-col gap-2 browser:gap-nav-row-gap browser:not-empty:pb-px browser:[--nav-item-height:calc(var(--height-token-row)-1px)] shrink-0 items-center browser:items-stretch browser:gap-y-4"
   },
   {
-   "id": 39,
-   "parent": 38,
+   "id": 42,
+   "parent": 41,
    "depth": 14,
    "tag": "button",
    "rect": [
@@ -2703,8 +2790,8 @@
    "cls": "Button-BZrLNX browser:[--button-text-color:var(--color-text-tertiary)] browser:[--button-text-color-hover:var(--color-text-emphasis)] browser:data-selected:[--button-text-color:var(--color-text-emphasis)] browser:data-selected:[--button-text-color-hover:var(--color-text-emphasis)] touch-none"
   },
   {
-   "id": 40,
-   "parent": 39,
+   "id": 43,
+   "parent": 42,
    "depth": 15,
    "tag": "span",
    "rect": [
@@ -2734,8 +2821,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 41,
-   "parent": 40,
+   "id": 44,
+   "parent": 43,
    "depth": 16,
    "tag": "svg",
    "rect": [
@@ -2762,8 +2849,8 @@
    "svg": "<svg aria-hidden=\"true\" class=\"Icon-X4VkKC\" focusable=\"false\" height=\"20\" viewBox=\"0 0 20 20\" width=\"20\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M5.4165 2.46094C6.81931 2.46094 7.95654 3.59817 7.95654 5.00098C7.95654 6.17299 7.16182 7.1563 6.08252 7.44922V12.5518C7.16194 12.8446 7.95654 13.8289 7.95654 15.001C7.95654 16.4038 6.81931 17.541 5.4165 17.541C4.0137 17.541 2.87646 16.4038 2.87646 15.001C2.87646 13.8282 3.67209 12.844 4.75244 12.5518V7.44922C3.67222 7.15691 2.87646 6.17365 2.87646 5.00098C2.87646 3.59817 4.0137 2.46094 5.4165 2.46094ZM5.4165 13.791C4.74824 13.791 4.20654 14.3327 4.20654 15.001C4.20654 15.6692 4.74824 16.2109 5.4165 16.2109C6.08477 16.2109 6.62646 15.6692 6.62646 15.001C6.62646 14.3327 6.08477 13.791 5.4165 13.791ZM5.4165 3.79102C4.74824 3.79102 4.20654 4.33271 4.20654 5.00098C4.20654 5.66924 4.74824 6.21094 5.4165 6.21094C6.08477 6.21094 6.62646 5.66924 6.62646 5.00098C6.62646 4.33271 6.08477 3.79102 5.4165 3.79102Z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\" fill=\"currentColor\"></path> <path d=\"M15.0005 12.4609C16.4031 12.4612 17.5405 13.5983 17.5405 15.001C17.5405 16.4036 16.4031 17.5408 15.0005 17.541C13.5977 17.541 12.4604 16.4038 12.4604 15.001C12.4604 13.5982 13.5977 12.4609 15.0005 12.4609ZM15.0005 13.791C14.3322 13.791 13.7905 14.3327 13.7905 15.001C13.7905 15.6692 14.3322 16.2109 15.0005 16.2109C15.6685 16.2107 16.2104 15.6691 16.2104 15.001C16.2104 14.3329 15.6685 13.7913 15.0005 13.791Z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\" fill=\"currentColor\"></path> <path d=\"M11.1958 2.8623C11.4553 2.60296 11.8765 2.60325 12.1362 2.8623C12.3959 3.122 12.3959 3.54401 12.1362 3.80371L11.603 4.33594H12.6665C14.3221 4.3362 15.6654 5.67836 15.6655 7.33398V10.3145C15.6655 10.6815 15.3674 10.9791 15.0005 10.9795C14.6332 10.9795 14.3354 10.6817 14.3354 10.3145V7.33398C14.3353 6.4129 13.5876 5.66628 12.6665 5.66602H11.606L12.1362 6.19629C12.3959 6.45599 12.3959 6.87702 12.1362 7.13672C11.8765 7.39619 11.4554 7.39634 11.1958 7.13672L9.67627 5.61719C9.33568 5.27612 9.33544 4.72276 9.67627 4.38184L11.1958 2.8623Z\" fill=\"currentColor\"></path></svg>"
   },
   {
-   "id": 42,
-   "parent": 40,
+   "id": 45,
+   "parent": 43,
    "depth": 16,
    "tag": "span",
    "rect": [
@@ -2790,8 +2877,8 @@
    "cls": "sr-only"
   },
   {
-   "id": 43,
-   "parent": 38,
+   "id": 46,
+   "parent": 41,
    "depth": 14,
    "tag": "button",
    "rect": [
@@ -2822,8 +2909,8 @@
    "cls": "Button-BZrLNX browser:[--button-text-color:var(--color-text-tertiary)] browser:[--button-text-color-hover:var(--color-text-emphasis)] browser:data-selected:[--button-text-color:var(--color-text-emphasis)] browser:data-selected:[--button-text-color-hover:var(--color-text-emphasis)] touch-none"
   },
   {
-   "id": 44,
-   "parent": 43,
+   "id": 47,
+   "parent": 46,
    "depth": 15,
    "tag": "span",
    "rect": [
@@ -2853,8 +2940,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 45,
-   "parent": 44,
+   "id": 48,
+   "parent": 47,
    "depth": 16,
    "tag": "svg",
    "rect": [
@@ -2881,8 +2968,8 @@
    "svg": "<svg aria-hidden=\"true\" class=\"Icon-X4VkKC\" focusable=\"false\" height=\"20\" viewBox=\"0 0 20 20\" width=\"20\" xmlns=\"http://www.w3.org/2000/svg\"><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M5.83398 12.6748C6.65784 12.675 7.3252 13.3431 7.3252 14.167V16.667C7.32502 17.4907 6.65773 18.158 5.83398 18.1582H3.33398C2.51008 18.1582 1.84197 17.4909 1.8418 16.667V14.167C1.8418 13.343 2.50998 12.6748 3.33398 12.6748H5.83398ZM3.15918 16.667C3.15936 16.7633 3.23763 16.8418 3.33398 16.8418H5.83398C5.93019 16.8416 6.00861 16.7632 6.00879 16.667V14.167C6.00879 14.0706 5.9303 13.9924 5.83398 13.9922H3.33398C3.23752 13.9922 3.15918 14.0705 3.15918 14.167V16.667Z\" fill=\"currentColor\"></path> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M10.6582 9.3418H15.833C17.1173 9.3418 18.1582 10.3827 18.1582 11.667V15.833C18.1582 17.1173 17.1173 18.1582 15.833 18.1582H11.667C10.3827 18.1582 9.3418 17.1173 9.3418 15.833V10.6582H4.16699C2.88275 10.6582 1.8418 9.61725 1.8418 8.33301V4.16699C1.8418 2.88275 2.88275 1.8418 4.16699 1.8418H8.33301C9.61725 1.8418 10.6582 2.88275 10.6582 4.16699V9.3418ZM10.6582 10.6582V15.833C10.6582 16.3897 11.1103 16.8418 11.667 16.8418H15.833C16.3897 16.8418 16.8418 16.3897 16.8418 15.833V11.667C16.8418 11.1103 16.3897 10.6582 15.833 10.6582H10.6582ZM9.3418 9.3418V4.16699C9.3418 3.61029 8.88971 3.1582 8.33301 3.1582H4.16699C3.61029 3.1582 3.1582 3.61029 3.1582 4.16699V8.33301C3.1582 8.88971 3.61029 9.3418 4.16699 9.3418H9.3418Z\" fill=\"currentColor\"></path> <path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16.666 1.8418C17.4899 1.8418 18.158 2.50915 18.1582 3.33301V5.83301C18.1582 6.65702 17.49 7.3252 16.666 7.3252H14.166C13.3422 7.32502 12.6748 6.65691 12.6748 5.83301V3.33301C12.675 2.50926 13.3423 1.84197 14.166 1.8418H16.666ZM14.166 3.1582C14.0698 3.15838 13.9914 3.2368 13.9912 3.33301V5.83301C13.9912 5.92937 14.0697 6.00764 14.166 6.00781H16.666C16.7625 6.00781 16.8408 5.92947 16.8408 5.83301V3.33301C16.8406 3.23669 16.7624 3.1582 16.666 3.1582H14.166Z\" fill=\"currentColor\"></path></svg>"
   },
   {
-   "id": 46,
-   "parent": 44,
+   "id": 49,
+   "parent": 47,
    "depth": 16,
    "tag": "span",
    "rect": [
@@ -2909,7 +2996,7 @@
    "cls": "sr-only"
   },
   {
-   "id": 47,
+   "id": 50,
    "parent": 14,
    "depth": 12,
    "tag": "div",
@@ -2927,8 +3014,8 @@
    "cls": "relative shrink-0 w-9"
   },
   {
-   "id": 48,
-   "parent": 47,
+   "id": 51,
+   "parent": 50,
    "depth": 13,
    "tag": "div",
    "rect": [
@@ -2948,8 +3035,8 @@
    "cls": "flex items-center flex-col gap-2"
   },
   {
-   "id": 49,
-   "parent": 48,
+   "id": 52,
+   "parent": 51,
    "depth": 14,
    "tag": "div",
    "rect": [
@@ -2966,8 +3053,8 @@
    "cls": "flex w-full"
   },
   {
-   "id": 50,
-   "parent": 49,
+   "id": 53,
+   "parent": 52,
    "depth": 15,
    "tag": "div",
    "rect": [
@@ -2991,8 +3078,8 @@
    "cls": "flex min-w-0 flex-1 items-center gap-0 sidebar-item justify-center"
   },
   {
-   "id": 51,
-   "parent": 50,
+   "id": 54,
+   "parent": 53,
    "depth": 16,
    "tag": "div",
    "rect": [
@@ -3010,8 +3097,8 @@
    "cls": "flex min-w-0 flex-1 justify-center"
   },
   {
-   "id": 52,
-   "parent": 51,
+   "id": 55,
+   "parent": 54,
    "depth": 17,
    "tag": "button",
    "rect": [
@@ -3043,8 +3130,8 @@
    "cls": "Button-BZrLNX outline-hidden cursor-interaction has-[[data-ambient-usage-label]]:h-auto has-[[data-ambient-usage-label]]:min-h-8"
   },
   {
-   "id": 53,
-   "parent": 52,
+   "id": 56,
+   "parent": 55,
    "depth": 18,
    "tag": "span",
    "rect": [
@@ -3074,36 +3161,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 54,
-   "parent": 53,
-   "depth": 19,
-   "tag": "span",
-   "rect": [
-    25.5,
-    877.5,
-    1,
-    1
-   ],
-   "style": {
-    "position": "absolute",
-    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
-    "borderTopColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
-    "borderRightColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
-    "borderBottomColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
-    "borderLeftColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
-    "fontSize": "13px",
-    "fontWeight": "400",
-    "lineHeight": "13px",
-    "textAlign": "center",
-    "whiteSpace": "nowrap",
-    "overflow": "hidden",
-    "cursor": "default"
-   },
-   "cls": "sr-only"
-  },
-  {
-   "id": 55,
-   "parent": 53,
+   "id": 57,
+   "parent": 56,
    "depth": 19,
    "tag": "span",
    "rect": [
@@ -3130,10 +3189,10 @@
    "cls": "relative isolate inline-flex shrink-0"
   },
   {
-   "id": 56,
-   "parent": 55,
+   "id": 58,
+   "parent": 57,
    "depth": 20,
-   "tag": "span",
+   "tag": "img",
    "rect": [
     14,
     866,
@@ -3141,7 +3200,6 @@
     24
    ],
    "style": {
-    "backgroundColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.398431)",
     "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
     "borderTopColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
     "borderRightColor": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)",
@@ -3156,12 +3214,14 @@
     "lineHeight": "13px",
     "textAlign": "center",
     "whiteSpace": "nowrap",
+    "overflow": "clip",
     "cursor": "default"
    },
-   "cls": "shrink-0 rounded-full bg-text-tertiary/80 browser:size-6 size-6"
+   "cls": "max-w-none shrink-0 object-cover rounded-full size-6",
+   "src": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUF"
   },
   {
-   "id": 57,
+   "id": 59,
    "parent": 13,
    "depth": 11,
    "tag": "div",
@@ -3182,8 +3242,8 @@
    "cls": "relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sidebar-navigation bg-(--app-shell-sidebar-docked-background) rounded-s-[var(--app-shell-window-radius,var(--radius-xl-base))] not-windows:rounded-none not-windows:[clip-path:inset(0_calc(-1*var(--radius-xl-base))_0_0_round_var(--radius-xl-base))] not-windows:rtl:[clip-path:inset(0_0_0_calc(-1*var(--radius-xl-base))_round_var(--radius-xl-base))]"
   },
   {
-   "id": 58,
-   "parent": 57,
+   "id": 60,
+   "parent": 59,
    "depth": 12,
    "tag": "div",
    "rect": [
@@ -3202,8 +3262,8 @@
    "cls": "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden sidebar-navigation browser:rounded-s-[var(--app-shell-window-radius,0px)] browser:bg-surface"
   },
   {
-   "id": 59,
-   "parent": 58,
+   "id": 61,
+   "parent": 60,
    "depth": 13,
    "tag": "div",
    "rect": [
@@ -3221,8 +3281,8 @@
    "cls": "flex min-h-0 min-w-0 flex-1 flex-col"
   },
   {
-   "id": 60,
-   "parent": 60,
+   "id": 62,
+   "parent": 62,
    "depth": 15,
    "tag": "nav",
    "rect": [
@@ -3241,8 +3301,8 @@
    "cls": "Navigation-bibgtK"
   },
   {
-   "id": 61,
-   "parent": 60,
+   "id": 63,
+   "parent": 62,
    "depth": 16,
    "tag": "div",
    "rect": [
@@ -3260,8 +3320,8 @@
    "cls": "flex min-h-0 flex-1 flex-col select-none"
   },
   {
-   "id": 62,
-   "parent": 61,
+   "id": 64,
+   "parent": 63,
    "depth": 17,
    "tag": "div",
    "rect": [
@@ -3284,8 +3344,8 @@
    "cls": "header-LjJHnp relative z-10 -mb-(--sidebar-scroll-header-spacing) flex shrink-0 flex-col gap-(--sidebar-navigation-header-gap) px-row-x pb-(--sidebar-scroll-header-spacing) browser:pb-0 browser:pt-2"
   },
   {
-   "id": 63,
-   "parent": 62,
+   "id": 65,
+   "parent": 64,
    "depth": 18,
    "tag": "div",
    "rect": [
@@ -3303,8 +3363,8 @@
    "cls": "@container/navigation-header ms-2 flex h-[var(--sidebar-navigation-header-height,calc(var(--spacing)*8))] items-center browser:ms-2.5 browser:h-9"
   },
   {
-   "id": 64,
-   "parent": 63,
+   "id": 66,
+   "parent": 65,
    "depth": 19,
    "tag": "h1",
    "rect": [
@@ -3319,7 +3379,7 @@
     "borderRightColor": "oklab(0.999994 0.0000455678 0.0000200868)",
     "borderBottomColor": "oklab(0.999994 0.0000455678 0.0000200868)",
     "borderLeftColor": "oklab(0.999994 0.0000455678 0.0000200868)",
-    "fontFamily": "\"OpenAI Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+    "fontFamily": "\"OpenAI Sans\", -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
     "fontSize": "18px",
     "fontWeight": "600",
     "whiteSpace": "nowrap",
@@ -3328,8 +3388,8 @@
    "cls": "min-w-0 flex-1 truncate font-openai-sans text-heading-sm leading-6 font-semibold text-emphasis [font-synthesis-weight:auto] browser:text-[17px]"
   },
   {
-   "id": 65,
-   "parent": 63,
+   "id": 67,
+   "parent": 65,
    "depth": 19,
    "tag": "div",
    "rect": [
@@ -3348,8 +3408,8 @@
    "cls": "flex shrink-0 items-center gap-toolbar-action [--side-tooltip:bottom]"
   },
   {
-   "id": 66,
-   "parent": 65,
+   "id": 68,
+   "parent": 67,
    "depth": 20,
    "tag": "button",
    "rect": [
@@ -3381,8 +3441,8 @@
    "cls": "Button-BZrLNX before:transition-transform [--button-ring-offset:0px] browser:[--button-text-color:var(--color-text-tertiary)] browser:[--button-text-color-hover:var(--color-text-tertiary)] browser:data-selected:[--button-text-color:var(--color-text)] browser:data-selected:[--button-text-color-hover:var(--color-text)] [--display-icon-compact:contents] [--display-icon-leading:none] outline-hidden cursor-interaction"
   },
   {
-   "id": 67,
-   "parent": 66,
+   "id": 69,
+   "parent": 68,
    "depth": 21,
    "tag": "span",
    "rect": [
@@ -3412,8 +3472,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 68,
-   "parent": 68,
+   "id": 70,
+   "parent": 70,
    "depth": 23,
    "tag": "svg",
    "rect": [
@@ -3440,8 +3500,8 @@
    "svg": "<svg aria-hidden=\"true\" class=\"Icon-X4VkKC\" focusable=\"false\" height=\"16\" viewBox=\"0 0 16 16\" width=\"16\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M10 11.4746C10.2899 11.4746 10.5254 11.7101 10.5254 12C10.5254 12.2899 10.2899 12.5254 10 12.5254H6C5.71005 12.5254 5.47461 12.2899 5.47461 12C5.47461 11.7101 5.71005 11.4746 6 11.4746H10Z\" fill=\"currentColor\"></path> <path d=\"M12 7.47461C12.2899 7.47461 12.5254 7.71005 12.5254 8C12.5254 8.28995 12.2899 8.52539 12 8.52539H4C3.71005 8.52539 3.47461 8.28995 3.47461 8C3.47461 7.71005 3.71005 7.47461 4 7.47461H12Z\" fill=\"currentColor\"></path> <path d=\"M14 3.47461C14.2899 3.47461 14.5254 3.71005 14.5254 4C14.5254 4.28995 14.2899 4.52539 14 4.52539H2C1.71005 4.52539 1.47461 4.28995 1.47461 4C1.47461 3.71005 1.71005 3.47461 2 3.47461H14Z\" fill=\"currentColor\"></path></svg>"
   },
   {
-   "id": 69,
-   "parent": 65,
+   "id": 71,
+   "parent": 67,
    "depth": 20,
    "tag": "button",
    "rect": [
@@ -3473,8 +3533,8 @@
    "cls": "Button-BZrLNX before:transition-transform [--button-ring-offset:0px] browser:[--button-text-color:var(--color-text-tertiary)] browser:[--button-text-color-hover:var(--color-text-tertiary)] browser:data-selected:[--button-text-color:var(--color-text)] browser:data-selected:[--button-text-color-hover:var(--color-text)] [--display-icon-compact:contents] [--display-icon-leading:none]"
   },
   {
-   "id": 70,
-   "parent": 69,
+   "id": 72,
+   "parent": 71,
    "depth": 21,
    "tag": "span",
    "rect": [
@@ -3504,8 +3564,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 71,
-   "parent": 71,
+   "id": 73,
+   "parent": 73,
    "depth": 23,
    "tag": "svg",
    "rect": [
@@ -3532,8 +3592,8 @@
    "svg": "<svg aria-hidden=\"true\" class=\"Icon-X4VkKC\" focusable=\"false\" height=\"16\" viewBox=\"0 0 16 16\" width=\"16\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M7.32849 1.91016C10.2877 1.91016 12.6867 4.30938 12.6869 7.26855C12.6869 8.57363 12.2192 9.7688 11.4437 10.6982L14.0433 13.2979C14.2481 13.5028 14.2481 13.8351 14.0433 14.04C13.8384 14.245 13.5062 14.2449 13.3011 14.04L10.6957 11.4346C9.77536 12.1793 8.60462 12.627 7.32849 12.627C4.36931 12.6268 1.97009 10.2278 1.97009 7.26855C1.97027 4.30949 4.36942 1.91033 7.32849 1.91016ZM7.32849 2.96094C4.94932 2.96111 3.02105 4.88939 3.02087 7.26855C3.02087 9.64787 4.94921 11.577 7.32849 11.5771C9.70792 11.5771 11.6371 9.64798 11.6371 7.26855C11.6369 4.88928 9.70781 2.96094 7.32849 2.96094Z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\" fill=\"currentColor\"></path></svg>"
   },
   {
-   "id": 72,
-   "parent": 62,
+   "id": 74,
+   "parent": 64,
    "depth": 18,
    "tag": "div",
    "rect": [
@@ -3552,8 +3612,8 @@
    "cls": "group/nav-list flex flex-col gap-nav-row-gap browser:not-empty:pb-px browser:[--nav-item-height:calc(var(--height-token-row)-1px)] mb-2"
   },
   {
-   "id": 73,
-   "parent": 72,
+   "id": 75,
+   "parent": 74,
    "depth": 19,
    "tag": "button",
    "rect": [
@@ -3588,8 +3648,8 @@
    "cls": "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px] text-default group-data-[appearance=grouped]/nav-list:rounded-none group-data-[appearance=grouped]/nav-list:after:pointer-events-none group-data-[appearance=grouped]/nav-list:after:absolute group-data-[appearance=grouped]/nav-list:after:inset-x-0 group-data-[appearance=grouped]/nav-list:after:bottom-0 group-data-[appearance=grouped]/nav-list:after:ms-[calc(var(--padding-row-cell-x,var(--padding-row-x))+var(--icon-leading-size)+var(--spacing-nav-row-content))] group-data-[appearance=grouped]/nav-list:after:border-b-hairline group-data-[appearance=grouped]/nav-list:after:border-default group-data-[appearance=grouped]/nav-list:last:after:hidden sidebar-item relative shrink-0 items-center overflow-hidden text-start text-sm disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 cursor-interaction h-[var(--nav-item-height,var(--height-token-row))] flex w-full gap-2 px-[var(--padding-row-cell-x,var(--padding-row-x))] py-row-y hover:bg-secondary-ghost-hover data-[state=open]:bg-secondary-ghost-hover"
   },
   {
-   "id": 74,
-   "parent": 73,
+   "id": 76,
+   "parent": 75,
    "depth": 20,
    "tag": "div",
    "rect": [
@@ -3614,8 +3674,8 @@
    "cls": "flex min-w-0 items-center gap-nav-row-content text-base group-data-[appearance=grouped]/nav-list:font-normal group-data-[appearance=grouped]/nav-list:leading-5 group-data-[appearance=grouped]/nav-list:tracking-[-0.14px] flex-1"
   },
   {
-   "id": 75,
-   "parent": 74,
+   "id": 77,
+   "parent": 76,
    "depth": 21,
    "tag": "span",
    "rect": [
@@ -3640,8 +3700,8 @@
    "cls": "flex icon-leading-slot min-w-[var(--icon-leading-size)] shrink-0 items-center justify-center"
   },
   {
-   "id": 76,
-   "parent": 76,
+   "id": 78,
+   "parent": 78,
    "depth": 23,
    "tag": "svg",
    "rect": [
@@ -3664,8 +3724,8 @@
    "svg": "<svg aria-hidden=\"true\" height=\"16\" viewBox=\"0 0 16 16\" width=\"16\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M8.00049 2.14111C8.29021 2.14138 8.52588 2.37672 8.52588 2.6665V7.4751H13.3335C13.6233 7.47527 13.8579 7.71065 13.8579 8.00049C13.8576 8.29011 13.6231 8.5257 13.3335 8.52588H8.52588V13.3335C8.5257 13.6231 8.29011 13.8576 8.00049 13.8579C7.71065 13.8579 7.47527 13.6233 7.4751 13.3335V8.52588H2.6665C2.37672 8.52588 2.14138 8.29021 2.14111 8.00049C2.14111 7.71054 2.37655 7.4751 2.6665 7.4751H7.4751V2.6665C7.4751 2.37655 7.71054 2.14111 8.00049 2.14111Z\" fill=\"currentColor\"></path></svg>"
   },
   {
-   "id": 77,
-   "parent": 74,
+   "id": 79,
+   "parent": 76,
    "depth": 21,
    "tag": "span",
    "rect": [
@@ -3689,8 +3749,8 @@
    "cls": "text-fade-truncate"
   },
   {
-   "id": 78,
-   "parent": 61,
+   "id": 80,
+   "parent": 63,
    "depth": 17,
    "tag": "div",
    "rect": [
@@ -3710,8 +3770,8 @@
    "cls": "min-h-0 flex-1 overflow-y-auto pt-(--sidebar-navigation-header-gap) mb-(--sidebar-footer-height) flex flex-col gap-2"
   },
   {
-   "id": 79,
-   "parent": 78,
+   "id": 81,
+   "parent": 80,
    "depth": 18,
    "tag": "div",
    "rect": [
@@ -3733,8 +3793,8 @@
    "cls": "flex flex-col gap-4 px-row-x pb-row-x"
   },
   {
-   "id": 80,
-   "parent": 79,
+   "id": 82,
+   "parent": 81,
    "depth": 19,
    "tag": "div",
    "rect": [
@@ -3759,7 +3819,7 @@
    "cls": "px-2 py-1 text-sm text-tertiary"
   },
   {
-   "id": 81,
+   "id": 83,
    "parent": 9,
    "depth": 7,
    "tag": "div",
@@ -3777,8 +3837,8 @@
    "cls": "pointer-events-none absolute inset-x-0 top-0 bottom-0 [[data-app-shell-page-surface=true]_&]:-top-(--app-shell-titlebar-height)"
   },
   {
-   "id": 82,
-   "parent": 81,
+   "id": 84,
+   "parent": 83,
    "depth": 8,
    "tag": "div",
    "rect": [
@@ -3797,8 +3857,8 @@
    "cls": "group/panel-resizer absolute flex touch-none select-none focus:outline-none pointer-events-none z-20 right-0 bottom-0 w-4 translate-x-2 top-0"
   },
   {
-   "id": 83,
-   "parent": 82,
+   "id": 85,
+   "parent": 84,
    "depth": 9,
    "tag": "div",
    "rect": [
@@ -3817,8 +3877,8 @@
    "cls": "absolute inset-0 flex no-drag cursor-col-resize active:cursor-col-resize after:pointer-events-auto after:absolute after:inset-0 after:left-1/2"
   },
   {
-   "id": 84,
-   "parent": 84,
+   "id": 86,
+   "parent": 86,
    "depth": 8,
    "tag": "header",
    "rect": [
@@ -3839,8 +3899,8 @@
    "cls": "[anchor-scope:--titlebar-end-controls] pointer-events-none z-30 flex h-[var(--app-shell-titlebar-height,var(--height-toolbar))] min-w-0 items-center overflow-x-clip draggable absolute inset-x-0 top-[calc(var(--app-shell-page-banner-height,0px)+var(--app-shell-titlebar-top-inset,0px))] bg-[var(--codex-titlebar-tint,transparent)]"
   },
   {
-   "id": 85,
-   "parent": 84,
+   "id": 87,
+   "parent": 86,
    "depth": 9,
    "tag": "div",
    "rect": [
@@ -3858,8 +3918,8 @@
    "cls": "pointer-events-none relative grid [-webkit-app-region:initial] grid-cols-[max-content_minmax(0,auto)] min-w-0 h-full shrink-0"
   },
   {
-   "id": 86,
-   "parent": 85,
+   "id": 88,
+   "parent": 87,
    "depth": 10,
    "tag": "div",
    "rect": [
@@ -3875,8 +3935,8 @@
    "cls": "col-start-1 row-start-1"
   },
   {
-   "id": 87,
-   "parent": 85,
+   "id": 89,
+   "parent": 87,
    "depth": 10,
    "tag": "div",
    "rect": [
@@ -3894,8 +3954,8 @@
    "cls": "col-span-full row-start-1 h-full min-w-max ps-[max(var(--spacing-token-safe-header-left),0.5rem)] pe-[calc(var(--padding-row-x)-var(--spacing)*0.5)] browser:min-[768px]:[[data-app-shell-sidebar-open=false]_&]:ps-[calc(var(--app-shell-navigation-rail-width)+var(--spacing)*2)]"
   },
   {
-   "id": 88,
-   "parent": 87,
+   "id": 90,
+   "parent": 89,
    "depth": 11,
    "tag": "div",
    "rect": [
@@ -3914,8 +3974,8 @@
    "cls": "inline-flex h-full items-center gap-toolbar-action pointer-events-none w-full"
   },
   {
-   "id": 89,
-   "parent": 88,
+   "id": 91,
+   "parent": 90,
    "depth": 12,
    "tag": "div",
    "rect": [
@@ -3933,8 +3993,8 @@
    "cls": "pointer-events-auto flex shrink-0 items-center no-drag"
   },
   {
-   "id": 90,
-   "parent": 89,
+   "id": 92,
+   "parent": 91,
    "depth": 13,
    "tag": "div",
    "rect": [
@@ -3949,8 +4009,8 @@
    }
   },
   {
-   "id": 91,
-   "parent": 90,
+   "id": 93,
+   "parent": 92,
    "depth": 14,
    "tag": "div",
    "rect": [
@@ -3969,8 +4029,8 @@
    "cls": "flex items-center gap-toolbar-action"
   },
   {
-   "id": 92,
-   "parent": 91,
+   "id": 94,
+   "parent": 93,
    "depth": 15,
    "tag": "div",
    "rect": [
@@ -3998,8 +4058,8 @@
    "cls": "capsule-uG_Zor group-lJOwIE border-0 text-default shrink-0 flex items-center [--viewer-control-height:calc(var(--spacing-token-button-composer)+var(--spacing))]"
   },
   {
-   "id": 93,
-   "parent": 92,
+   "id": 95,
+   "parent": 94,
    "depth": 16,
    "tag": "button",
    "rect": [
@@ -4031,8 +4091,8 @@
    "cls": "Button-BZrLNX before:transition-transform [--button-ring-offset:0px] browser:[--button-text-color:var(--color-text-tertiary)] browser:[--button-text-color-hover:var(--color-text-tertiary)] browser:data-selected:[--button-text-color:var(--color-text)] browser:data-selected:[--button-text-color-hover:var(--color-text)] [--display-icon-compact:contents] [--display-icon-leading:none] group/sidebar-trigger"
   },
   {
-   "id": 94,
-   "parent": 93,
+   "id": 96,
+   "parent": 95,
    "depth": 17,
    "tag": "span",
    "rect": [
@@ -4062,8 +4122,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 95,
-   "parent": 95,
+   "id": 97,
+   "parent": 97,
    "depth": 19,
    "tag": "svg",
    "rect": [
@@ -4090,8 +4150,8 @@
    "svg": "<svg data-no-autosize=\"true\" aria-hidden=\"true\" class=\"Icon-X4VkKC\" focusable=\"false\" height=\"16\" viewBox=\"0 0 16 16\" width=\"16\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M11.5 2.30762C13.1707 2.30762 14.5254 3.66235 14.5254 5.33301V10.666C14.5254 12.3367 13.1707 13.6914 11.5 13.6914H4.5C2.82934 13.6914 1.47461 12.3367 1.47461 10.666V5.33301C1.47461 3.66235 2.82934 2.30762 4.5 2.30762H11.5ZM6.52539 12.6416H11.5C12.5908 12.6416 13.4746 11.7568 13.4746 10.666V5.33301C13.4746 4.24225 12.5908 3.3584 11.5 3.3584H6.52539V12.6416ZM4.5 3.3584C3.40924 3.3584 2.52539 4.24225 2.52539 5.33301V10.666C2.52539 11.7568 3.40924 12.6416 4.5 12.6416H5.47461V3.3584H4.5Z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\" fill=\"currentColor\"></path></svg>"
   },
   {
-   "id": 96,
-   "parent": 88,
+   "id": 98,
+   "parent": 90,
    "depth": 12,
    "tag": "div",
    "rect": [
@@ -4109,8 +4169,8 @@
    "cls": "pointer-events-auto flex shrink-0 items-center no-drag ms-auto"
   },
   {
-   "id": 97,
-   "parent": 96,
+   "id": 99,
+   "parent": 98,
    "depth": 13,
    "tag": "div",
    "rect": [
@@ -4138,8 +4198,8 @@
    "cls": "capsule-uG_Zor group-lJOwIE border-0 text-default shrink-0 flex items-center gap-toolbar-action [--viewer-control-height:calc(var(--spacing-token-button-composer)+var(--spacing))]"
   },
   {
-   "id": 98,
-   "parent": 97,
+   "id": 100,
+   "parent": 99,
    "depth": 14,
    "tag": "button",
    "rect": [
@@ -4172,8 +4232,8 @@
    "cls": "Button-BZrLNX before:transition-transform [--button-ring-offset:0px] browser:[--button-text-color:var(--color-text-tertiary)] browser:[--button-text-color-hover:var(--color-text-tertiary)] browser:data-selected:[--button-text-color:var(--color-text)] browser:data-selected:[--button-text-color-hover:var(--color-text)] [--display-icon-compact:contents] [--display-icon-leading:none]"
   },
   {
-   "id": 99,
-   "parent": 98,
+   "id": 101,
+   "parent": 100,
    "depth": 15,
    "tag": "span",
    "rect": [
@@ -4203,8 +4263,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 100,
-   "parent": 99,
+   "id": 102,
+   "parent": 101,
    "depth": 16,
    "tag": "svg",
    "rect": [
@@ -4231,8 +4291,8 @@
    "svg": "<svg aria-hidden=\"true\" class=\"Icon-X4VkKC\" focusable=\"false\" height=\"16\" viewBox=\"0 0 16 16\" width=\"16\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M9.87117 11.6289C10.0762 11.8339 10.0762 12.166 9.87117 12.3711C9.66614 12.5761 9.334 12.5761 9.12898 12.3711L5.36433 8.60641C5.0296 8.27129 5.0296 7.72863 5.36433 7.39351L9.12898 3.62887C9.334 3.42384 9.66614 3.42384 9.87117 3.62887C10.0762 3.83389 10.0762 4.16603 9.87117 4.37105L6.24226 7.99996L9.87117 11.6289Z\" fill=\"currentColor\"></path></svg>"
   },
   {
-   "id": 101,
-   "parent": 97,
+   "id": 103,
+   "parent": 99,
    "depth": 14,
    "tag": "button",
    "rect": [
@@ -4265,8 +4325,8 @@
    "cls": "Button-BZrLNX before:transition-transform [--button-ring-offset:0px] browser:[--button-text-color:var(--color-text-tertiary)] browser:[--button-text-color-hover:var(--color-text-tertiary)] browser:data-selected:[--button-text-color:var(--color-text)] browser:data-selected:[--button-text-color-hover:var(--color-text)] [--display-icon-compact:contents] [--display-icon-leading:none]"
   },
   {
-   "id": 102,
-   "parent": 101,
+   "id": 104,
+   "parent": 103,
    "depth": 15,
    "tag": "span",
    "rect": [
@@ -4296,8 +4356,8 @@
    "cls": "ButtonInner-Ku4XvS"
   },
   {
-   "id": 103,
-   "parent": 102,
+   "id": 105,
+   "parent": 104,
    "depth": 16,
    "tag": "svg",
    "rect": [
@@ -4324,8 +4384,8 @@
    "svg": "<svg aria-hidden=\"true\" class=\"Icon-X4VkKC\" focusable=\"false\" height=\"16\" viewBox=\"0 0 16 16\" width=\"16\" xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M5.96236 11.6289C5.75734 11.8339 5.75734 12.166 5.96236 12.3711C6.16739 12.5761 6.49953 12.5761 6.70455 12.3711L10.4692 8.60641C10.8039 8.27129 10.8039 7.72863 10.4692 7.39351L6.70455 3.62887C6.49952 3.42384 6.16739 3.42384 5.96236 3.62887C5.75734 3.83389 5.75734 4.16603 5.96236 4.37105L9.59127 7.99996L5.96236 11.6289Z\" fill=\"currentColor\"></path></svg>"
   },
   {
-   "id": 104,
-   "parent": 84,
+   "id": 106,
+   "parent": 86,
    "depth": 9,
    "tag": "div",
    "rect": [
@@ -4349,8 +4409,8 @@
    "cls": "pointer-events-none top-[var(--app-shell-page-header-offset,0px)] flex h-[var(--app-shell-header-height,var(--height-toolbar))] min-w-0 flex-1 isolate self-start items-center gap-toolbar-action overflow-x-clip [contain:layout_style] [-webkit-app-region:initial] ps-2 relative pe-2 rounded-se-xl-base"
   },
   {
-   "id": 105,
-   "parent": 84,
+   "id": 107,
+   "parent": 86,
    "depth": 9,
    "tag": "div",
    "rect": [
@@ -4367,8 +4427,8 @@
    "cls": "pointer-events-none absolute inset-0 [-webkit-app-region:initial]"
   },
   {
-   "id": 106,
-   "parent": 106,
+   "id": 108,
+   "parent": 108,
    "depth": 11,
    "tag": "div",
    "rect": [
@@ -4386,8 +4446,8 @@
    "cls": "absolute inset-y-0 flex min-w-0 left-0"
   },
   {
-   "id": 107,
-   "parent": 106,
+   "id": 109,
+   "parent": 108,
    "depth": 12,
    "tag": "div",
    "rect": [
@@ -4406,8 +4466,8 @@
    "cls": "pointer-events-none absolute z-10 w-px bg-border inset-y-0 start-0"
   },
   {
-   "id": 108,
-   "parent": 106,
+   "id": 110,
+   "parent": 108,
    "depth": 12,
    "tag": "div",
    "rect": [
@@ -4423,8 +4483,8 @@
    "cls": "min-w-0 flex-1"
   },
   {
-   "id": 109,
-   "parent": 84,
+   "id": 111,
+   "parent": 86,
    "depth": 9,
    "tag": "div",
    "rect": [
@@ -4441,8 +4501,8 @@
    "cls": "pointer-events-none absolute inset-y-0 w-2 no-drag"
   },
   {
-   "id": 110,
-   "parent": 110,
+   "id": 112,
+   "parent": 112,
    "depth": 9,
    "tag": "main",
    "rect": [
@@ -4465,8 +4525,8 @@
    "cls": "[--thread-floating-content-top-inset:calc(var(--spacing)*2)] [--thread-floating-content-bottom-inset:calc(var(--spacing)*2)] relative isolate flex min-h-0 min-w-0 flex-1 flex-col outline-none border-l-hairline border-l-(--app-shell-sidebar-divider) [--app-shell-main-content-border-width:var(--border-width-hairline)] electron:bg-clip-padding electron:forced-colors:outline electron:forced-colors:outline-solid electron:forced-colors:outline-[CanvasText] windows:overflow-visible windows:forced-colors:-outline-offset-1 bg-surface mt-(--app-shell-titlebar-height) in-[[data-app-shell-trailing-sidebar-visible=true]]:rounded-ee-xl-base"
   },
   {
-   "id": 111,
-   "parent": 110,
+   "id": 113,
+   "parent": 112,
    "depth": 10,
    "tag": "div",
    "rect": [
@@ -4485,8 +4545,8 @@
    "cls": "relative isolate flex min-h-0 flex-1 overflow-hidden"
   },
   {
-   "id": 112,
-   "parent": 111,
+   "id": 114,
+   "parent": 113,
    "depth": 11,
    "tag": "div",
    "rect": [
@@ -4505,8 +4565,8 @@
    "cls": "relative flex min-h-0 min-w-0 flex-1 flex-col"
   },
   {
-   "id": 113,
-   "parent": 112,
+   "id": 115,
+   "parent": 114,
    "depth": 12,
    "tag": "div",
    "rect": [
@@ -4525,8 +4585,8 @@
    "cls": "relative mt-(--app-shell-main-content-frame-top-offset) flex min-h-0 min-w-full flex-1 flex-col @container/app-shell-main-content [--thread-docked-panel-header-overlap:calc((var(--thread-floating-content-top-inset)-var(--spacing)*2)*var(--thread-docked-header-overlap-factor,0))] [--thread-content-top-inset:calc(var(--spacing)*8)] [--app-shell-main-content-frame-top-offset:var(--height-toolbar)] [--app-shell-main-content-top-offset:calc(var(--app-shell-root-banner-height,0px)+var(--app-shell-application-menu-height)+var(--app-shell-titlebar-height)+var(--app-shell-main-content-frame-top-offset)+var(--app-shell-main-toolbar-height))]"
   },
   {
-   "id": 114,
-   "parent": 113,
+   "id": 116,
+   "parent": 115,
    "depth": 13,
    "tag": "div",
    "rect": [
@@ -4544,8 +4604,8 @@
    "cls": "relative flex min-h-0 flex-1 [--thread-content-responsive-max-width:var(--thread-content-expanded-max-width,inherit)] @max-thread-expanded/app-shell-main-content:[--thread-content-responsive-max-width:var(--thread-content-compact-max-width,inherit)]"
   },
   {
-   "id": 115,
-   "parent": 114,
+   "id": 117,
+   "parent": 116,
    "depth": 14,
    "tag": "div",
    "rect": [
@@ -4569,8 +4629,8 @@
    "cls": "pointer-events-none absolute inset-x-0 top-0 z-20 h-[var(--app-shell-content-fade-height,calc(var(--spacing)*4))] bg-[image:var(--app-shell-content-fade,linear-gradient(to_bottom,currentColor,transparent))] text-surface transition-opacity duration-basic opacity-(--app-shell-content-fade-opacity,1) rounded-se-xl-base rounded-ss-none"
   },
   {
-   "id": 116,
-   "parent": 114,
+   "id": 118,
+   "parent": 116,
    "depth": 14,
    "tag": "div",
    "rect": [
@@ -4588,8 +4648,8 @@
    "cls": "flex h-full min-h-0 min-w-0 flex-1 flex-col outline-none"
   },
   {
-   "id": 117,
-   "parent": 117,
+   "id": 119,
+   "parent": 119,
    "depth": 18,
    "tag": "div",
    "rect": [
@@ -4605,8 +4665,8 @@
    "cls": "h-full min-h-0"
   },
   {
-   "id": 118,
-   "parent": 118,
+   "id": 120,
+   "parent": 120,
    "depth": 21,
    "tag": "div",
    "rect": [
@@ -4623,8 +4683,8 @@
    "cls": "@container h-full min-h-0 overflow-y-auto"
   },
   {
-   "id": 119,
-   "parent": 118,
+   "id": 121,
+   "parent": 120,
    "depth": 22,
    "tag": "div",
    "rect": [
@@ -4648,8 +4708,8 @@
    "cls": "w-full items-center px-3 flex flex-col justify-center py-6 min-h-full pb-11 select-none"
   },
   {
-   "id": 120,
-   "parent": 119,
+   "id": 122,
+   "parent": 121,
    "depth": 23,
    "tag": "div",
    "rect": [
@@ -4671,14 +4731,14 @@
    "cls": "flex w-full max-w-xl flex-col items-center text-center justify-center gap-3 max-w-[46.125rem]! gap-11"
   },
   {
-   "id": 121,
-   "parent": 120,
+   "id": 123,
+   "parent": 122,
    "depth": 24,
    "tag": "div",
    "rect": [
-    697.76,
+    691.48,
     207,
-    384.98,
+    397.52,
     108
    ],
    "style": {
@@ -4693,14 +4753,14 @@
    "cls": "flex flex-col items-center gap-2"
   },
   {
-   "id": 122,
-   "parent": 121,
+   "id": 124,
+   "parent": 123,
    "depth": 25,
    "tag": "div",
    "rect": [
-    697.76,
+    691.48,
     207,
-    384.98,
+    397.52,
     108
    ],
    "style": {
@@ -4712,14 +4772,14 @@
    "cls": "leading-6 font-medium text-default text-lg"
   },
   {
-   "id": 123,
-   "parent": 122,
+   "id": 125,
+   "parent": 124,
    "depth": 26,
    "tag": "div",
    "rect": [
-    697.76,
+    691.48,
     207,
-    384.98,
+    397.52,
     108
    ],
    "style": {
@@ -4735,8 +4795,8 @@
    "cls": "flex flex-col items-center gap-3"
   },
   {
-   "id": 124,
-   "parent": 123,
+   "id": 126,
+   "parent": 125,
    "depth": 27,
    "tag": "svg",
    "rect": [
@@ -4760,14 +4820,14 @@
    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"48\" viewBox=\"0 0 48 48\" fill=\"currentColor\" focusable=\"false\" aria-hidden=\"true\" class=\"text-tertiary\"><mask id=\"scheduled-landing-calendar-cutout\" maskUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"48\" height=\"48\"><rect width=\"48\" height=\"48\" fill=\"white\"></rect><rect x=\"8.61035\" y=\"16.5\" width=\"30.81\" height=\"9\" fill=\"black\"></rect></mask><path d=\"M32.002 4.42383C32.8711 4.42462 33.5781 5.13064 33.5781 6V7.4209H34.9814C39.1646 7.4214 42.5547 10.8138 42.5547 14.9971V34.998C42.5534 39.1802 39.1638 42.5708 34.9814 42.5713H13.0205C8.83776 42.5713 5.44565 39.1805 5.44434 34.998V14.9971C5.44434 10.8135 8.83695 7.4209 13.0205 7.4209H14.4238V6C14.4238 5.13015 15.1302 4.42383 16 4.42383C16.8698 4.42383 17.5762 5.13015 17.5762 6V7.4209H30.4258V6C30.4258 5.13015 31.1321 4.42383 32.002 4.42383ZM8.59668 22.5645V34.998C8.598 37.4408 10.5775 39.4219 13.0205 39.4219H34.9814C37.4241 39.4214 39.404 37.4405 39.4053 34.998V22.5645H8.59668ZM13.0205 10.5732C10.5767 10.5732 8.59668 12.5532 8.59668 14.9971V19.4121H39.4053V14.9971C39.4053 12.5535 37.4249 10.5737 34.9814 10.5732H33.5781V12.9932C33.5781 13.8625 32.8711 14.5685 32.002 14.5693C31.1321 14.5693 30.4258 13.863 30.4258 12.9932V10.5732H17.5762V12.9932C17.5762 13.863 16.8698 14.5693 16 14.5693C15.1302 14.5693 14.4238 13.863 14.4238 12.9932V10.5732H13.0205Z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\" mask=\"url(#scheduled-landing-calendar-cutout)\"></path><path d=\"M30.8115 19.1958C31.5439 19.7112 31.7198 20.7228 31.2044 21.4552L23.5018 32.401C23.2185 32.8035 22.7678 33.0556 22.2766 33.0863C21.7854 33.1169 21.3068 32.9228 20.9757 32.5586L16.9217 28.0992C16.3193 27.4365 16.3681 26.4109 17.0308 25.8085C17.6935 25.2061 18.7191 25.2549 19.3215 25.9176L22.0142 28.8795L28.5521 19.5887C29.0675 18.8563 30.0791 18.6804 30.8115 19.1958Z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\"></path></svg>"
   },
   {
-   "id": 125,
-   "parent": 123,
+   "id": 127,
+   "parent": 125,
    "depth": 27,
    "tag": "div",
    "rect": [
-    697.76,
+    691.48,
     267,
-    384.98,
+    397.52,
     48
    ],
    "style": {
@@ -4783,14 +4843,14 @@
    "cls": "flex flex-col items-center gap-0.5"
   },
   {
-   "id": 126,
-   "parent": 125,
+   "id": 128,
+   "parent": 127,
    "depth": 28,
    "tag": "h1",
    "rect": [
-    826.2,
+    826.63,
     267,
-    128.09,
+    127.22,
     26
    ],
    "style": {
@@ -4803,14 +4863,14 @@
    "cls": "text-[18px] leading-[26px] font-normal text-default"
   },
   {
-   "id": 127,
-   "parent": 125,
+   "id": 129,
+   "parent": 127,
    "depth": 28,
    "tag": "p",
    "rect": [
-    697.76,
+    691.48,
     295,
-    384.98,
+    397.52,
     20
    ],
    "style": {
@@ -4827,8 +4887,8 @@
    "cls": "text-[14px] leading-5 font-normal text-tertiary"
   },
   {
-   "id": 128,
-   "parent": 120,
+   "id": 130,
+   "parent": 122,
    "depth": 24,
    "tag": "div",
    "rect": [
@@ -4849,8 +4909,8 @@
    "cls": "flex w-full flex-wrap items-center justify-center gap-2"
   },
   {
-   "id": 129,
-   "parent": 128,
+   "id": 131,
+   "parent": 130,
    "depth": 25,
    "tag": "ul",
    "rect": [
@@ -4869,8 +4929,8 @@
    "cls": "grid w-full auto-rows-fr grid-cols-1 gap-5 @min-[39rem]:grid-cols-2"
   },
   {
-   "id": 130,
-   "parent": 129,
+   "id": 132,
+   "parent": 131,
    "depth": 26,
    "tag": "li",
    "rect": [
@@ -4887,8 +4947,8 @@
    }
   },
   {
-   "id": 131,
-   "parent": 130,
+   "id": 133,
+   "parent": 132,
    "depth": 27,
    "tag": "button",
    "rect": [
@@ -4924,8 +4984,8 @@
    "cls": "no-drag cursor-interaction items-center select-none disabled:cursor-default aria-disabled:cursor-default focus:outline-hidden disabled:opacity-40 aria-disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 whitespace-normal flex h-full min-h-27 w-full gap-3 rounded-[24px] border border-dashed border-default p-4 text-start not-disabled:hover:bg-secondary-ghost-hover"
   },
   {
-   "id": 132,
-   "parent": 131,
+   "id": 134,
+   "parent": 133,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -4949,14 +5009,14 @@
    "cls": "flex size-6 shrink-0 items-center justify-center text-tertiary"
   },
   {
-   "id": 133,
-   "parent": 132,
+   "id": 135,
+   "parent": 134,
    "depth": 29,
    "tag": "span",
    "rect": [
-    532.78,
+    536.25,
     406,
-    34.94,
+    28,
     28
    ],
    "style": {
@@ -4968,8 +5028,8 @@
    "cls": "text-xl leading-none text-default"
   },
   {
-   "id": 134,
-   "parent": 131,
+   "id": 136,
+   "parent": 133,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -4989,8 +5049,8 @@
    "cls": "flex min-w-0 flex-1 flex-col gap-0.5"
   },
   {
-   "id": 135,
-   "parent": 134,
+   "id": 137,
+   "parent": 136,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5009,8 +5069,8 @@
    "cls": "text-[16px] leading-[26px] font-normal text-default"
   },
   {
-   "id": 136,
-   "parent": 134,
+   "id": 138,
+   "parent": 136,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5033,8 +5093,8 @@
    "cls": "text-[14px] leading-5 font-normal text-tertiary"
   },
   {
-   "id": 137,
-   "parent": 129,
+   "id": 139,
+   "parent": 131,
    "depth": 26,
    "tag": "li",
    "rect": [
@@ -5051,8 +5111,8 @@
    }
   },
   {
-   "id": 138,
-   "parent": 137,
+   "id": 140,
+   "parent": 139,
    "depth": 27,
    "tag": "button",
    "rect": [
@@ -5088,8 +5148,8 @@
    "cls": "no-drag cursor-interaction items-center select-none disabled:cursor-default aria-disabled:cursor-default focus:outline-hidden disabled:opacity-40 aria-disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 whitespace-normal flex h-full min-h-27 w-full gap-3 rounded-[24px] border border-dashed border-default p-4 text-start not-disabled:hover:bg-secondary-ghost-hover"
   },
   {
-   "id": 139,
-   "parent": 138,
+   "id": 141,
+   "parent": 140,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -5113,14 +5173,14 @@
    "cls": "flex size-6 shrink-0 items-center justify-center text-tertiary"
   },
   {
-   "id": 140,
-   "parent": 139,
+   "id": 142,
+   "parent": 141,
    "depth": 29,
    "tag": "span",
    "rect": [
-    911.78,
+    915.25,
     406,
-    34.94,
+    28,
     28
    ],
    "style": {
@@ -5132,8 +5192,8 @@
    "cls": "text-xl leading-none text-default"
   },
   {
-   "id": 141,
-   "parent": 138,
+   "id": 143,
+   "parent": 140,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -5153,8 +5213,8 @@
    "cls": "flex min-w-0 flex-1 flex-col gap-0.5"
   },
   {
-   "id": 142,
-   "parent": 141,
+   "id": 144,
+   "parent": 143,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5173,8 +5233,8 @@
    "cls": "text-[16px] leading-[26px] font-normal text-default"
   },
   {
-   "id": 143,
-   "parent": 141,
+   "id": 145,
+   "parent": 143,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5197,8 +5257,8 @@
    "cls": "text-[14px] leading-5 font-normal text-tertiary"
   },
   {
-   "id": 144,
-   "parent": 129,
+   "id": 146,
+   "parent": 131,
    "depth": 26,
    "tag": "li",
    "rect": [
@@ -5215,8 +5275,8 @@
    }
   },
   {
-   "id": 145,
-   "parent": 144,
+   "id": 147,
+   "parent": 146,
    "depth": 27,
    "tag": "button",
    "rect": [
@@ -5252,8 +5312,8 @@
    "cls": "no-drag cursor-interaction items-center select-none disabled:cursor-default aria-disabled:cursor-default focus:outline-hidden disabled:opacity-40 aria-disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 whitespace-normal flex h-full min-h-27 w-full gap-3 rounded-[24px] border border-dashed border-default p-4 text-start not-disabled:hover:bg-secondary-ghost-hover"
   },
   {
-   "id": 146,
-   "parent": 145,
+   "id": 148,
+   "parent": 147,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -5277,14 +5337,14 @@
    "cls": "flex size-6 shrink-0 items-center justify-center text-tertiary"
   },
   {
-   "id": 147,
-   "parent": 146,
+   "id": 149,
+   "parent": 148,
    "depth": 29,
    "tag": "span",
    "rect": [
-    532.78,
+    536.25,
     548,
-    34.94,
+    28,
     28
    ],
    "style": {
@@ -5296,8 +5356,8 @@
    "cls": "text-xl leading-none text-default"
   },
   {
-   "id": 148,
-   "parent": 145,
+   "id": 150,
+   "parent": 147,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -5317,8 +5377,8 @@
    "cls": "flex min-w-0 flex-1 flex-col gap-0.5"
   },
   {
-   "id": 149,
-   "parent": 148,
+   "id": 151,
+   "parent": 150,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5337,8 +5397,8 @@
    "cls": "text-[16px] leading-[26px] font-normal text-default"
   },
   {
-   "id": 150,
-   "parent": 148,
+   "id": 152,
+   "parent": 150,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5361,8 +5421,8 @@
    "cls": "text-[14px] leading-5 font-normal text-tertiary"
   },
   {
-   "id": 151,
-   "parent": 129,
+   "id": 153,
+   "parent": 131,
    "depth": 26,
    "tag": "li",
    "rect": [
@@ -5379,8 +5439,8 @@
    }
   },
   {
-   "id": 152,
-   "parent": 151,
+   "id": 154,
+   "parent": 153,
    "depth": 27,
    "tag": "button",
    "rect": [
@@ -5416,8 +5476,8 @@
    "cls": "no-drag cursor-interaction items-center select-none disabled:cursor-default aria-disabled:cursor-default focus:outline-hidden disabled:opacity-40 aria-disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 whitespace-normal flex h-full min-h-27 w-full gap-3 rounded-[24px] border border-dashed border-default p-4 text-start not-disabled:hover:bg-secondary-ghost-hover"
   },
   {
-   "id": 153,
-   "parent": 152,
+   "id": 155,
+   "parent": 154,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -5441,14 +5501,14 @@
    "cls": "flex size-6 shrink-0 items-center justify-center text-tertiary"
   },
   {
-   "id": 154,
-   "parent": 153,
+   "id": 156,
+   "parent": 155,
    "depth": 29,
    "tag": "span",
    "rect": [
-    911.78,
+    915.25,
     548,
-    34.94,
+    28,
     28
    ],
    "style": {
@@ -5460,8 +5520,8 @@
    "cls": "text-xl leading-none text-default"
   },
   {
-   "id": 155,
-   "parent": 152,
+   "id": 157,
+   "parent": 154,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -5481,8 +5541,8 @@
    "cls": "flex min-w-0 flex-1 flex-col gap-0.5"
   },
   {
-   "id": 156,
-   "parent": 155,
+   "id": 158,
+   "parent": 157,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5501,8 +5561,8 @@
    "cls": "text-[16px] leading-[26px] font-normal text-default"
   },
   {
-   "id": 157,
-   "parent": 155,
+   "id": 159,
+   "parent": 157,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5525,8 +5585,8 @@
    "cls": "text-[14px] leading-5 font-normal text-tertiary"
   },
   {
-   "id": 158,
-   "parent": 129,
+   "id": 160,
+   "parent": 131,
    "depth": 26,
    "tag": "li",
    "rect": [
@@ -5543,8 +5603,8 @@
    }
   },
   {
-   "id": 159,
-   "parent": 158,
+   "id": 161,
+   "parent": 160,
    "depth": 27,
    "tag": "button",
    "rect": [
@@ -5580,8 +5640,8 @@
    "cls": "no-drag cursor-interaction items-center select-none disabled:cursor-default aria-disabled:cursor-default focus:outline-hidden disabled:opacity-40 aria-disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 whitespace-normal flex h-full min-h-27 w-full gap-3 rounded-[24px] border border-dashed border-default p-4 text-start not-disabled:hover:bg-secondary-ghost-hover"
   },
   {
-   "id": 160,
-   "parent": 159,
+   "id": 162,
+   "parent": 161,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -5605,14 +5665,14 @@
    "cls": "flex size-6 shrink-0 items-center justify-center text-tertiary"
   },
   {
-   "id": 161,
-   "parent": 160,
+   "id": 163,
+   "parent": 162,
    "depth": 29,
    "tag": "span",
    "rect": [
-    532.78,
+    536.25,
     690,
-    34.94,
+    28,
     28
    ],
    "style": {
@@ -5624,8 +5684,8 @@
    "cls": "text-xl leading-none text-default"
   },
   {
-   "id": 162,
-   "parent": 159,
+   "id": 164,
+   "parent": 161,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -5645,8 +5705,8 @@
    "cls": "flex min-w-0 flex-1 flex-col gap-0.5"
   },
   {
-   "id": 163,
-   "parent": 162,
+   "id": 165,
+   "parent": 164,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5665,8 +5725,8 @@
    "cls": "text-[16px] leading-[26px] font-normal text-default"
   },
   {
-   "id": 164,
-   "parent": 162,
+   "id": 166,
+   "parent": 164,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5689,8 +5749,8 @@
    "cls": "text-[14px] leading-5 font-normal text-tertiary"
   },
   {
-   "id": 165,
-   "parent": 129,
+   "id": 167,
+   "parent": 131,
    "depth": 26,
    "tag": "li",
    "rect": [
@@ -5707,8 +5767,8 @@
    }
   },
   {
-   "id": 166,
-   "parent": 165,
+   "id": 168,
+   "parent": 167,
    "depth": 27,
    "tag": "button",
    "rect": [
@@ -5744,8 +5804,8 @@
    "cls": "no-drag cursor-interaction items-center select-none disabled:cursor-default aria-disabled:cursor-default focus:outline-hidden disabled:opacity-40 aria-disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 whitespace-normal flex h-full min-h-27 w-full gap-3 rounded-[24px] border border-dashed border-default p-4 text-start not-disabled:hover:bg-secondary-ghost-hover"
   },
   {
-   "id": 167,
-   "parent": 166,
+   "id": 169,
+   "parent": 168,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -5769,14 +5829,14 @@
    "cls": "flex size-6 shrink-0 items-center justify-center text-tertiary"
   },
   {
-   "id": 168,
-   "parent": 167,
+   "id": 170,
+   "parent": 169,
    "depth": 29,
    "tag": "span",
    "rect": [
-    911.78,
+    915.25,
     690,
-    34.94,
+    28,
     28
    ],
    "style": {
@@ -5788,8 +5848,8 @@
    "cls": "text-xl leading-none text-default"
   },
   {
-   "id": 169,
-   "parent": 166,
+   "id": 171,
+   "parent": 168,
    "depth": 28,
    "tag": "span",
    "rect": [
@@ -5809,8 +5869,8 @@
    "cls": "flex min-w-0 flex-1 flex-col gap-0.5"
   },
   {
-   "id": 170,
-   "parent": 169,
+   "id": 172,
+   "parent": 171,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5829,8 +5889,8 @@
    "cls": "text-[16px] leading-[26px] font-normal text-default"
   },
   {
-   "id": 171,
-   "parent": 169,
+   "id": 173,
+   "parent": 171,
    "depth": 29,
    "tag": "span",
    "rect": [
@@ -5853,8 +5913,8 @@
    "cls": "text-[14px] leading-5 font-normal text-tertiary"
   },
   {
-   "id": 172,
-   "parent": 84,
+   "id": 174,
+   "parent": 86,
    "depth": 8,
    "tag": "div",
    "rect": [
@@ -5872,7 +5932,7 @@
    }
   },
   {
-   "id": 173,
+   "id": 175,
    "parent": 2,
    "depth": 2,
    "tag": "div",
@@ -5891,7 +5951,7 @@
    "cls": "pointer-events-none fixed inset-0 z-60 zoom-adjusted-viewport h-[calc(100dvh/var(--codex-window-zoom))] contain-layout [&>*]:pointer-events-auto"
   },
   {
-   "id": 174,
+   "id": 176,
    "parent": 0,
    "depth": 1,
    "tag": "div",
@@ -5909,8 +5969,8 @@
    "cls": "pointer-events-none fixed inset-0 overflow-visible"
   },
   {
-   "id": 175,
-   "parent": 174,
+   "id": 177,
+   "parent": 176,
    "depth": 2,
    "tag": "div",
    "rect": [
@@ -5927,7 +5987,7 @@
    "cls": "pointer-events-none fixed inset-0 [contain:paint]"
   },
   {
-   "id": 176,
+   "id": 178,
    "parent": 0,
    "depth": 1,
    "tag": "div",
@@ -5952,11 +6012,11 @@
    "text": "Skip to content",
    "rect": [
     104,
-    15,
-    92.62,
-    15.5
+    14.5,
+    98.59,
+    16.5
    ],
-   "font": "430 14px/18px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "430 14px/18px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.297161 0.0000135154 0.00000594556)"
   },
   {
@@ -5965,98 +6025,86 @@
    "rect": [
     25.5,
     67.5,
-    34.68,
+    35.77,
     15
    ],
-   "font": "400 13px/13px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 13px/13px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 24,
+   "node": 27,
    "text": "Space",
    "rect": [
     25.5,
     111.5,
-    36.87,
+    37.72,
     15
    ],
-   "font": "400 13px/13px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 13px/13px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 28,
+   "node": 31,
    "text": "Scheduled",
    "rect": [
     25.5,
     155.5,
-    61.45,
+    64.23,
     15
    ],
-   "font": "400 13px/13px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 13px/13px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "rgb(255, 255, 255)"
   },
   {
-   "node": 32,
+   "node": 35,
    "text": "Plugins",
    "rect": [
     25.5,
     199.5,
-    42.64,
+    44.13,
     15
    ],
-   "font": "400 13px/13px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 13px/13px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 36,
+   "node": 39,
    "text": "Explore",
    "rect": [
     25.5,
     243.5,
-    44.08,
+    45.13,
     15
    ],
-   "font": "400 13px/13px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 13px/13px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 42,
+   "node": 45,
    "text": "Code Review",
    "rect": [
     25.5,
     296.5,
-    77.32,
+    78.58,
     15
    ],
-   "font": "400 13px/13px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 13px/13px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 46,
+   "node": 49,
    "text": "Sites",
    "rect": [
     25.5,
     340.5,
-    28.91,
+    29.98,
     15
    ],
-   "font": "400 13px/13px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 13px/13px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 54,
-   "text": "Loading profile",
-   "rect": [
-    25.5,
-    876.5,
-    85.29,
-    15
-   ],
-   "font": "400 13px/13px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-   "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
-  },
-  {
-   "node": 64,
+   "node": 66,
    "text": "Scheduled",
    "rect": [
     68,
@@ -6064,356 +6112,357 @@
     88.45,
     21.5
    ],
-   "font": "600 18px/24px \"OpenAI Sans\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "600 18px/24px \"OpenAI Sans\", -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868)"
   },
   {
-   "node": 77,
+   "node": 79,
    "text": "New task",
    "rect": [
     92,
-    99,
-    57.58,
-    15.5
+    98.5,
+    60.1,
+    16.5
    ],
-   "font": "430 14px/21px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "430 14px/21px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455677 0.0000200868 / 0.8)"
   },
   {
-   "node": 80,
+   "node": 82,
    "text": "No scheduled tasks",
    "rect": [
     68,
     135.5,
-    113.45,
+    119.77,
     15
    ],
-   "font": "430 13px/18.5714px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "430 13px/18.5714px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 126,
+   "node": 128,
    "text": "Schedule a task",
    "rect": [
-    826.2,
-    269.5,
-    128.09,
-    20.5
+    826.63,
+    269,
+    127.22,
+    21.5
    ],
-   "font": "400 18px/26px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 18px/26px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "rgb(255, 255, 255)"
   },
   {
-   "node": 127,
+   "node": 129,
    "text": "ChatGPT can take care of ongoing tasks so you don’t have to.",
    "rect": [
-    697.76,
-    297,
-    384.98,
-    15.5
+    691.48,
+    296.5,
+    397.52,
+    16.5
    ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
-  },
-  {
-   "node": 133,
-   "text": "📚",
-   "rect": [
-    532.78,
-    404,
-    34.94,
-    31.5
-   ],
-   "font": "430 28px/28px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-   "color": "rgb(255, 255, 255)"
   },
   {
    "node": 135,
+   "text": "📚",
+   "rect": [
+    536.25,
+    403.5,
+    28,
+    33
+   ],
+   "font": "430 28px/28px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+   "color": "rgb(255, 255, 255)"
+  },
+  {
+   "node": 137,
    "text": "AP Lang practice",
    "rect": [
     574.25,
-    390,
-    121.56,
-    18
+    389.5,
+    123.6,
+    19
    ],
-   "font": "400 16px/26px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 16px/26px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "rgb(255, 255, 255)"
   },
   {
-   "node": 136,
+   "node": 138,
    "text": "Give me short AP Lang rhetoric and argument practice three times a week",
    "rect": [
     574.25,
-    416,
-    284.57,
-    15.5
+    415.5,
+    228.95,
+    16.5
    ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 136,
+   "node": 138,
    "text": "Give me short AP Lang rhetoric and argument practice three times a week",
    "rect": [
     574.25,
-    436,
-    170.41,
-    15.5
+    435.5,
+    243.6,
+    16.5
    ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
-  },
-  {
-   "node": 140,
-   "text": "🔧",
-   "rect": [
-    911.78,
-    404,
-    34.94,
-    31.5
-   ],
-   "font": "430 28px/28px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-   "color": "rgb(255, 255, 255)"
   },
   {
    "node": 142,
+   "text": "🔧",
+   "rect": [
+    915.25,
+    403.5,
+    28,
+    33
+   ],
+   "font": "430 28px/28px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+   "color": "rgb(255, 255, 255)"
+  },
+  {
+   "node": 144,
    "text": "TrueNAS homelab upkeep",
    "rect": [
     953.25,
-    390,
-    187.96,
-    18
+    389.5,
+    188.59,
+    19
    ],
-   "font": "400 16px/26px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 16px/26px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "rgb(255, 255, 255)"
   },
   {
-   "node": 143,
+   "node": 145,
    "text": "Refresh my TrueNAS SCALE maintenance checklist once a month",
    "rect": [
     953.25,
-    416,
-    266.12,
-    15.5
+    415.5,
+    267.44,
+    16.5
    ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 143,
+   "node": 145,
    "text": "Refresh my TrueNAS SCALE maintenance checklist once a month",
    "rect": [
     953.25,
-    436,
-    142.41,
-    15.5
+    435.5,
+    149.3,
+    16.5
    ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
-  },
-  {
-   "node": 147,
-   "text": "📰",
-   "rect": [
-    532.78,
-    546,
-    34.94,
-    31.5
-   ],
-   "font": "430 28px/28px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-   "color": "rgb(255, 255, 255)"
   },
   {
    "node": 149,
+   "text": "📰",
+   "rect": [
+    536.25,
+    545.5,
+    28,
+    33
+   ],
+   "font": "430 28px/28px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+   "color": "rgb(255, 255, 255)"
+  },
+  {
+   "node": 151,
    "text": "Tempus AI developments",
    "rect": [
     574.25,
-    522,
-    178.77,
-    18
+    521.5,
+    182.31,
+    19
    ],
-   "font": "400 16px/26px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 16px/26px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "rgb(255, 255, 255)"
   },
   {
-   "node": 150,
+   "node": 152,
    "text": "Let me know when Tempus AI has a development that could materially change its outlook",
    "rect": [
     574.25,
-    548,
-    223.88,
-    15.5
+    547.5,
+    229.41,
+    16.5
    ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 150,
+   "node": 152,
    "text": "Let me know when Tempus AI has a development that could materially change its outlook",
    "rect": [
     574.25,
-    568,
-    276.27,
-    15.5
+    567.5,
+    270.43,
+    16.5
    ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 150,
+   "node": 152,
    "text": "Let me know when Tempus AI has a development that could materially change its outlook",
    "rect": [
     574.25,
-    588,
-    45.15,
-    15.5
+    587.5,
+    67.23,
+    16.5
    ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
-  },
-  {
-   "node": 154,
-   "text": "🥗",
-   "rect": [
-    911.78,
-    546,
-    34.94,
-    31.5
-   ],
-   "font": "430 28px/28px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-   "color": "rgb(255, 255, 255)"
   },
   {
    "node": 156,
-   "text": "Weekly meal plan",
-   "rect": [
-    953.25,
-    532,
-    125.98,
-    18
-   ],
-   "font": "400 16px/26px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-   "color": "rgb(255, 255, 255)"
-  },
-  {
-   "node": 157,
-   "text": "Plan meals for the week and make a grocery list.",
-   "rect": [
-    953.25,
-    558,
-    277.03,
-    15.5
-   ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-   "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
-  },
-  {
-   "node": 157,
-   "text": "Plan meals for the week and make a grocery list.",
-   "rect": [
-    953.25,
-    578,
-    21,
-    15.5
-   ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-   "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
-  },
-  {
-   "node": 161,
    "text": "💰",
    "rect": [
-    532.78,
-    688,
-    34.94,
-    31.5
+    915.25,
+    545.5,
+    28,
+    33
    ],
-   "font": "430 28px/28px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "430 28px/28px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "rgb(255, 255, 255)"
+  },
+  {
+   "node": 158,
+   "text": "Weekly finances update",
+   "rect": [
+    953.25,
+    531.5,
+    172.84,
+    19
+   ],
+   "font": "400 16px/26px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+   "color": "rgb(255, 255, 255)"
+  },
+  {
+   "node": 159,
+   "text": "Review my recent spending, and anything that needs attention.",
+   "rect": [
+    953.25,
+    557.5,
+    268.39,
+    16.5
+   ],
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+   "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
+  },
+  {
+   "node": 159,
+   "text": "Review my recent spending, and anything that needs attention.",
+   "rect": [
+    953.25,
+    577.5,
+    134.05,
+    16.5
+   ],
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+   "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
    "node": 163,
-   "text": "Weekly finances update",
-   "rect": [
-    574.25,
-    674,
-    169.59,
-    18
-   ],
-   "font": "400 16px/26px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-   "color": "rgb(255, 255, 255)"
-  },
-  {
-   "node": 164,
-   "text": "Review my recent spending, and anything that needs attention.",
-   "rect": [
-    574.25,
-    700,
-    287.17,
-    15.5
-   ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-   "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
-  },
-  {
-   "node": 164,
-   "text": "Review my recent spending, and anything that needs attention.",
-   "rect": [
-    574.25,
-    720,
-    99.64,
-    15.5
-   ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
-   "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
-  },
-  {
-   "node": 168,
    "text": "✉️",
    "rect": [
-    911.78,
-    688,
-    34.94,
-    31.5
+    536.25,
+    687.5,
+    28,
+    33
    ],
-   "font": "430 28px/28px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "430 28px/28px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "rgb(255, 255, 255)"
+  },
+  {
+   "node": 165,
+   "text": "Email monitor",
+   "rect": [
+    574.25,
+    673.5,
+    98.63,
+    19
+   ],
+   "font": "400 16px/26px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+   "color": "rgb(255, 255, 255)"
+  },
+  {
+   "node": 166,
+   "text": "Scan my emails and let me know anything that needs my attention.",
+   "rect": [
+    574.25,
+    699.5,
+    268.7,
+    16.5
+   ],
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+   "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
+  },
+  {
+   "node": 166,
+   "text": "Scan my emails and let me know anything that needs my attention.",
+   "rect": [
+    574.25,
+    719.5,
+    157.05,
+    16.5
+   ],
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+   "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
    "node": 170,
-   "text": "Email monitor",
+   "text": "🛩",
    "rect": [
-    953.25,
-    674,
-    97.8,
-    18
+    915.25,
+    687.5,
+    28,
+    33
    ],
-   "font": "400 16px/26px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "430 28px/28px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "rgb(255, 255, 255)"
   },
   {
-   "node": 171,
-   "text": "Scan my emails and let me know anything that needs my attention.",
+   "node": 172,
+   "text": "Find flights for a trip",
    "rect": [
     953.25,
-    700,
-    288.7,
-    15.5
+    673.5,
+    145.51,
+    19
    ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 16px/26px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
+   "color": "rgb(255, 255, 255)"
+  },
+  {
+   "node": 173,
+   "text": "Find the best deal on flights for an upcoming trip.",
+   "rect": [
+    953.25,
+    699.5,
+    288.07,
+    16.5
+   ],
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   },
   {
-   "node": 171,
-   "text": "Scan my emails and let me know anything that needs my attention.",
+   "node": 173,
+   "text": "Find the best deal on flights for an upcoming trip.",
    "rect": [
     953.25,
-    720,
-    122.19,
-    15.5
+    719.5,
+    25.7,
+    16.5
    ],
-   "font": "400 14px/20px -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif",
+   "font": "400 14px/20px -apple-system, \"system-ui\", \"Segoe UI\", sans-serif",
    "color": "oklab(0.999994 0.0000455678 0.0000200868 / 0.498039)"
   }
- ]
+ ],
+ "appVersion": "26.1120.50957"
 }
