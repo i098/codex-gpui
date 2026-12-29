@@ -221,3 +221,34 @@ fn task_links_keep_same_id_cloud_and_local_editors_separate() -> Result<()> {
     })?;
     Ok(())
 }
+
+#[test]
+fn team_join_link_opens_join_request_not_account_settings() -> Result<()> {
+    let mut fx = Fx::new()?;
+    fx.cx.update(|cx| {
+        let state = cx.global_mut::<ui::screens::settings::teams::State>();
+        state.join_error = Some("stale".into());
+        state.joined_team_id = Some("old-team".into());
+    });
+    open(
+        &mut fx,
+        "https://chatgpt.com/codex/deeplink?target=team-join&team_id=team-42",
+    )?;
+    fx.wait("teams join form", |fx| {
+        fx.route() == app::Route::Settings
+            && fx.visible_id("teams-join-field")
+            && fx.visible_id("teams-join-submit")
+    })?;
+    let (join_team_id, join_error, joined_team_id) = fx.cx.update(|cx| {
+        let state = cx.global::<ui::screens::settings::teams::State>();
+        (
+            state.join_team_id.clone(),
+            state.join_error.clone(),
+            state.joined_team_id.clone(),
+        )
+    });
+    assert_eq!(join_team_id.as_deref(), Some("team-42"));
+    assert_eq!(join_error, None);
+    assert_eq!(joined_team_id, None);
+    Ok(())
+}

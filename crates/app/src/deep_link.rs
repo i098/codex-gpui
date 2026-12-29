@@ -53,6 +53,7 @@ pub enum Link {
     LibraryShare(ui::screens::space::library::ShareTarget),
     CloudEnvironmentCreate,
     Onboarding,
+    TeamJoin(String),
 }
 
 /// Parses the original native URL grammar without accepting excluded products.
@@ -212,23 +213,20 @@ fn https_link(url: &Url) -> Option<Link> {
             Some(Link::Settings(Some("Configuration")))
         }
         ["codex", "deeplink"]
-            if url.query_pairs().filter(|(key, _)| key == "target").count() == 1
+            if url.fragment().is_none()
+                && url.query_pairs().count() == 2
+                && url.query_pairs().filter(|(key, _)| key == "target").count() == 1
                 && url
                     .query_pairs()
                     .any(|(key, value)| key == "target" && value == "team-join")
-                && url.query_pairs().count() == 2
-                && url
-                    .query_pairs()
-                    .find(|(key, _)| key == "team_id")
-                    .is_some_and(|(_, value)| !value.trim().is_empty())
-                && url
-                    .query_pairs()
-                    .filter(|(key, _)| key == "team_id")
-                    .count()
-                    == 1
-                && url.fragment().is_none() =>
+                && url.query_pairs().filter(|(key, _)| key == "team_id").count() == 1 =>
         {
-            Some(Link::Settings(Some("Account")))
+            let team_id = url
+                .query_pairs()
+                .find(|(key, _)| key == "team_id")
+                .map(|(_, value)| value.trim().to_owned())
+                .filter(|value| !value.is_empty())?;
+            Some(Link::TeamJoin(team_id))
         }
         _ => None,
     }
@@ -600,6 +598,11 @@ impl Root {
                     window,
                     cx,
                 );
+                return;
+            }
+            Link::TeamJoin(team_id) => {
+                ui::screens::settings::teams::request_join(team_id.clone(), cx);
+                self.open_settings_section("Teams", window, cx);
                 return;
             }
             Link::Launch => {}
@@ -978,7 +981,7 @@ mod tests {
         );
         assert_eq!(
             parse("https://chatgpt.com/codex/deeplink?target=team-join&team_id=team-1"),
-            Some(Link::Settings(Some("Account")))
+            Some(Link::TeamJoin("team-1".into()))
         );
         assert!(parse("https://chatgpt.com/codex/deeplink?target=team-join&team_id=").is_none());
         assert!(parse("https://chatgpt.com/codex/deeplink?target=apply-config&extra=1").is_none());
@@ -986,6 +989,46 @@ mod tests {
             parse("https://chatgpt.com/codex/deeplink?target=team-join&team_id=team-1&extra=1")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn team_join_deeplink_parses_only_valid_target_and_team_id() {
+        let targets = ["team-join", "apply-config", "other", ""];
+        let team_ids = ["team-1", "%20team-1%20", "", "%20%20", "a%2Fb", "a+b"];
+        let extras = ["", "&extra=1", "&target=team-join", "&team_id=team-2"];
+        let fragments = ["", "#frag"];
+        for target_first in [true, false] {
+            for target in targets {
+                for team_id in team_ids {
+                    for extra in extras {
+                        for fragment in fragments {
+                            let query = if target_first {
+                                format!("target={target}&team_id={team_id}{extra}")
+                            } else {
+                                format!("team_id={team_id}&target={target}{extra}")
+                            };
+                            let url =
+                                format!("https://chatgpt.com/codex/deeplink?{query}{fragment}");
+                            let trimmed = match team_id {
+                                "team-1" | "%20team-1%20" => Some("team-1"),
+                                "a%2Fb" => Some("a/b"),
+                                "a+b" => Some("a b"),
+                                _ => None,
+                            };
+                            let expected = if target == "team-join"
+                                && extra.is_empty()
+                                && fragment.is_empty()
+                            {
+                                trimmed.map(|id| Link::TeamJoin(id.into()))
+                            } else {
+                                None
+                            };
+                            assert_eq!(parse(&url), expected, "{url}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -1047,7 +1090,8 @@ mod tests {
                     | Link::Space
                     | Link::LibraryShare(_)
                     | Link::CloudEnvironmentCreate
-                    | Link::Onboarding,
+                    | Link::Onboarding
+                    | Link::TeamJoin(_),
                 ) => assert!(!expected.is_null(), "{value}"),
                 Some(
                     Link::Settings(_)
