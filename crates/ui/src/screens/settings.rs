@@ -2028,6 +2028,7 @@ impl Render for SettingsPane {
         let groups = groups.into_iter().map(|(title, rows)| {
             let last = rows.len() - 1;
             div()
+                .debug_selector(|| format!("settings-group-{title}"))
                 .flex()
                 .flex_col()
                 .child(
@@ -2085,6 +2086,7 @@ impl Render for SettingsPane {
                             .child(
                                 column(div()).px(px(20.)).child(
                                     div()
+                                        .debug_selector(|| "settings-heading".into())
                                         .min_h(px(60.))
                                         .py(px(12.))
                                         .flex()
@@ -2721,6 +2723,23 @@ mod tests {
         assert_eq!(f32::from(search.size.height), ref_search[3], "search h");
         assert_eq!(f32::from(general.origin.y), ref_general[1], "general y");
         assert_eq!(f32::from(general.size.height), ref_general[3], "general h");
+        let section = rect_of(&|n| n["tag"] == "section");
+        for selector in [
+            "settings-heading",
+            "settings-group-Permissions",
+            "settings-group-General",
+        ] {
+            let bounds = app
+                .debug_bounds(window.into(), selector)
+                .unwrap()
+                .expect(selector);
+            assert_eq!(
+                f32::from(bounds.left()) * 2.,
+                (section[0] * 2.).round(),
+                "{selector} left"
+            );
+            assert_eq!(f32::from(bounds.size.width), section[2], "{selector} width");
+        }
         for (label, expected) in [("Profile", ref_profile), ("Account", ref_account)] {
             let bounds = app
                 .debug_bounds(window.into(), &format!("settings-nav-{label}"))
