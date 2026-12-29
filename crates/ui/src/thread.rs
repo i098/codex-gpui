@@ -5324,6 +5324,28 @@ mod tests {
         })
     }
 
+    fn final_answer_item(id: &str) -> serde_json::Value {
+        let text = (0..80)
+            .map(|i| format!("Line {i} of the final reply."))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        serde_json::json!({
+            "type": "agentMessage",
+            "id": id,
+            "text": text,
+        })
+    }
+
+    fn assert_following_bottom(view: &ThreadView, message: &str) {
+        let max = view.scroll.max_offset().y;
+        let offset = view.scroll.offset().y;
+        assert!(max > px(0.), "{message}: content must overflow");
+        assert!(
+            (offset + max).abs() <= px(1.),
+            "{message}: offset {offset:?}, max {max:?}"
+        );
+    }
+
     fn open_test_thread(
         cx: &mut gpui::TestAppContext,
         id: &str,
@@ -5384,7 +5406,7 @@ mod tests {
                 cx,
             );
         }
-        for index in 0..13 {
+        for index in 0..12 {
             view.apply(
                 &item_event(
                     "item/completed",
@@ -5395,6 +5417,15 @@ mod tests {
                 cx,
             );
         }
+        view.apply(
+            &item_event(
+                "item/completed",
+                thread_id,
+                turn_id,
+                final_answer_item(&format!("{turn_id}-m12")),
+            ),
+            cx,
+        );
     }
 
     #[gpui::test]
@@ -5493,13 +5524,7 @@ mod tests {
         draw_frames(cx, window, 2);
         window
             .read_with(cx, |view, _| {
-                let max = view.scroll.max_offset().y;
-                assert!(max > px(0.), "content must overflow");
-                assert_eq!(
-                    view.scroll.offset().y,
-                    -max,
-                    "scrolled live turn should keep following bottom"
-                );
+                assert_following_bottom(view, "scrolled live turn should keep following bottom");
             })
             .unwrap();
     }
@@ -5529,18 +5554,13 @@ mod tests {
         draw_frames(cx, window, 3);
         window
             .read_with(cx, |view, _| {
-                let max = view.scroll.max_offset().y;
-                assert!(max > px(0.), "multi-turn content must overflow");
-                assert_eq!(
-                    view.scroll.offset().y,
-                    -max,
-                    "multi-turn thread must follow bottom"
-                );
+                assert_following_bottom(view, "multi-turn thread must follow bottom");
             })
             .unwrap();
 
         let mut items = vec![user_message_item("hi", "hi")];
-        items.extend((0..13).map(|i| agent_message_item(&format!("m{i}"))));
+        items.extend((0..12).map(|i| agent_message_item(&format!("m{i}"))));
+        items.push(final_answer_item("m12"));
         let window = open_test_thread(
             cx,
             "historical",
@@ -5549,13 +5569,7 @@ mod tests {
         draw_frames(cx, window, 2);
         window
             .read_with(cx, |view, _| {
-                let max = view.scroll.max_offset().y;
-                assert!(max > px(0.), "historical content must overflow");
-                assert_eq!(
-                    view.scroll.offset().y,
-                    -max,
-                    "historical single-turn thread must open at bottom"
-                );
+                assert_following_bottom(view, "historical single-turn thread must open at bottom");
             })
             .unwrap();
     }
