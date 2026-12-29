@@ -57,6 +57,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check that every job reads the runner list and the shared Rust setup
         run: python3 tools/test_ci_workflows.py
+      - name: Check skia-safe version, Dependabot config, and cve-watch behavior
+        run: |
+          python3 tools/shapes/check_skia_version.py
+          python3 -m unittest tools/test_skia_version.py tools/test_cve_watch.py
       - uses: ./.github/actions/setup-rust
         with:
           apt-packages: xvfb
