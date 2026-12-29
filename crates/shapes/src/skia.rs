@@ -1356,12 +1356,7 @@ fn raster(
                             // AAA's run blitter) of the coverage the translucent white probe shows,
                             // the nearest to the opaque one.
                             let rle = (alpha < 255).then(translucent).flatten();
-                            [
-                                rle.unwrap_or(m),
-                                MASK,
-                                0,
-                                MASK,
-                            ]
+                            [rle.unwrap_or(m), MASK, 0, MASK]
                         });
                         if cache.len() >= CACHE_MAX {
                             cache.clear();

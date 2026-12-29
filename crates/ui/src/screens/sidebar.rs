@@ -5182,9 +5182,7 @@ fn menu_row(
                                         fill: Some(t.text_alpha_10),
                                         ..Default::default()
                                     }))
-                                    .child(
-                                        div().relative().child(text(keys, 12., 12., 430., fg)),
-                                    ),
+                                    .child(div().relative().child(text(keys, 12., 12., 430., fg))),
                             ),
                     ),
                 )
@@ -5407,7 +5405,10 @@ mod tests {
                 .collect();
             let (selected, rest) = badges.split_first().expect("shortcut badges");
             assert_eq!(*selected, 20);
-            assert!(!rest.is_empty() && rest.iter().all(|&a| a == 15), "{badges:?}");
+            assert!(
+                !rest.is_empty() && rest.iter().all(|&a| a == 15),
+                "{badges:?}"
+            );
         });
     }
 
