@@ -129,6 +129,35 @@ fn default_workspace_full_view_controls_new_chat_startup_layout() -> Result<()> 
     Ok(())
 }
 
+#[test]
+fn default_workspace_full_view_applies_on_live_toggle_for_new_chats() -> Result<()> {
+    for (enabled, expected) in [(true, WorkspaceLayout::Full), (false, WorkspaceLayout::Split)] {
+        let mut fx = Fx::captured_with_host_settings(
+            "dark",
+            (1280., 832.),
+            script(Some("sessions/greeting.jsonl"), |_| {})?,
+            settings_with_full_view(Some(json!(!enabled)))?,
+        )?;
+        let set_default = |fx: &mut Fx, value: bool| {
+            fx.cx.update(|cx| {
+                cx.global_mut::<app::host_settings::Settings>()
+                    .write("default-workspace-full-view", json!(value))
+            })
+        };
+        set_default(&mut fx, enabled)?;
+        fx.type_text(GREETING_PROMPT)?;
+        fx.keys("enter")?;
+        fx.wait_thread(GREETING)?;
+        fx.action(Box::new(ui::OpenChangesPanel))?;
+        ensure!(fx.read(|root, _| root.workspace_layout() == expected));
+        set_default(&mut fx, !enabled)?;
+        ensure!(fx.read(|root, _| root.workspace_layout() == expected));
+        fx.keys("cmd-shift-f")?;
+        ensure!(fx.read(|root, _| root.workspace_layout() == expected.toggle_full()));
+    }
+    Ok(())
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn layout_controls_accept_tab_enter_and_mouse_clicks() -> Result<()> {
