@@ -3866,14 +3866,10 @@ impl Root {
     }
 
     fn turn_started(&mut self, id: &str, started_at: Option<i64>, cx: &mut Context<Self>) {
-        let Some(i) = self.threads.iter().position(|t| t.id == id) else {
-            return;
-        };
-        let thread = &mut self.threads[i];
-        thread.recency_at = thread.recency_at.max(started_at);
-        sort_recents(&mut self.threads);
-        self.sidebar
-            .update(cx, |s, cx| s.set_threads(&self.threads, cx));
+        if start_turn(&mut self.threads, id, started_at) {
+            self.sidebar
+                .update(cx, |s, cx| s.set_threads(&self.threads, cx));
+        }
     }
 
     /// Opens the Recents row `delta` rows from the open thread; from any other route,
@@ -9165,7 +9161,7 @@ impl Root {
                 if this.signed_out() {
                     return;
                 }
-                let mut list = match list {
+                let list = match list {
                     Ok(list) => list,
                     Err(error) => {
                         eprintln!("codex-gpui: cannot read sidebar chats: {error:#}");
@@ -9180,20 +9176,8 @@ impl Root {
                     this.set_next_cursor(list.next_cursor, cx);
                     this.threads_loaded = true;
                 }
-                let fresh: HashSet<&str> = list.data.iter().map(|t| t.id.as_str()).collect();
-                let rest: Vec<Thread> = this
-                    .threads
-                    .iter()
-                    .filter(|t| !fresh.contains(t.id.as_str()))
-                    .cloned()
-                    .collect();
-                for thread in &mut list.data {
-                    let known = this.threads.iter().find(|t| t.id == thread.id);
-                    thread.recency_at = thread.recency_at.max(known.and_then(|t| t.recency_at));
-                }
-                list.data.extend(rest);
-                sort_recents(&mut list.data);
-                this.set_threads(&list.data, cx)
+                let threads = merge_recents(&this.threads, list.data);
+                this.set_threads(&threads, cx)
             })
         });
         log_err(task, cx);
@@ -9673,6 +9657,28 @@ struct Generation {
 
 fn sort_recents(threads: &mut [Thread]) {
     threads.sort_by_key(|thread| std::cmp::Reverse(thread.recency_at));
+}
+
+fn start_turn(threads: &mut [Thread], id: &str, started_at: Option<i64>) -> bool {
+    let Some(thread) = threads.iter_mut().find(|thread| thread.id == id) else {
+        return false;
+    };
+    thread.recency_at = thread.recency_at.max(started_at);
+    sort_recents(threads);
+    true
+}
+
+fn merge_recents(known: &[Thread], mut listed: Vec<Thread>) -> Vec<Thread> {
+    let mut unlisted = Vec::new();
+    for old in known {
+        match listed.iter_mut().find(|thread| thread.id == old.id) {
+            Some(thread) => thread.recency_at = thread.recency_at.max(old.recency_at),
+            None => unlisted.push(old.clone()),
+        }
+    }
+    listed.extend(unlisted);
+    sort_recents(&mut listed);
+    listed
 }
 
 /// A server request that waits for the user's answer or a turn interruption.
@@ -10674,5 +10680,76 @@ mod commit_repository_tests {
                 .unwrap()
                 .has_remote
         );
+    }
+}
+
+#[cfg(test)]
+mod recents_order_tests {
+    use super::*;
+
+    const EVENTS: usize = 5;
+
+    fn recorded_chats() -> Vec<Thread> {
+        include_str!("../../../fixtures/sessions/archived-chats.jsonl")
+            .lines()
+            .find_map(|line| {
+                let line: Value = serde_json::from_str(line).unwrap();
+                let list = line["msg"]["result"]["data"].clone();
+                serde_json::from_value::<Vec<Thread>>(list)
+                    .ok()
+                    .filter(|chats| chats.len() == 3)
+            })
+            .expect("a recorded list of three chats")
+    }
+
+    fn list_reply(chats: &[Thread], newest_starts: [i64; 3], length: usize) -> Vec<Thread> {
+        let mut reply = chats.to_vec();
+        for (chat, start) in reply.iter_mut().zip(newest_starts) {
+            chat.recency_at = Some(start);
+        }
+        reply.sort_by_key(|chat| -chat.recency_at.unwrap());
+        reply.truncate(length);
+        reply
+    }
+
+    fn check_every_order(
+        chats: &[Thread],
+        shown: &[Thread],
+        server: &[[i64; 3]],
+        events_left: usize,
+    ) -> usize {
+        let newest = *server.last().unwrap();
+        let ids = |threads: &[Thread]| threads.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(shown), ids(&list_reply(chats, newest, 3)), "{server:?}");
+        if events_left == 0 {
+            return 1;
+        }
+        let mut orders = 0;
+        let now = newest.iter().max().unwrap() + 1;
+        for (index, chat) in chats.iter().enumerate() {
+            let mut started = newest;
+            started[index] = now;
+            let mut threads = shown.to_vec();
+            assert!(start_turn(&mut threads, &chat.id, Some(now)));
+            let server = [server, &[started]].concat();
+            orders += check_every_order(chats, &threads, &server, events_left - 1);
+        }
+        for read_after in server {
+            for length in 1..=3 {
+                let reply = list_reply(chats, *read_after, length);
+                let threads = merge_recents(shown, reply);
+                orders += check_every_order(chats, &threads, server, events_left - 1);
+            }
+        }
+        orders
+    }
+
+    #[test]
+    fn recents_follow_the_newest_turn_start_in_every_order_of_starts_and_list_replies() {
+        let chats = recorded_chats();
+        let recorded = [0, 1, 2].map(|chat| chats[chat].recency_at.unwrap());
+        let shown = merge_recents(&[], chats.clone());
+        let orders = check_every_order(&chats, &shown, &[recorded], EVENTS);
+        println!("{orders} orders of {EVENTS} events");
     }
 }
