@@ -840,7 +840,8 @@ impl ScheduledSidebar {
         if !selected.remove(key) {
             selected.insert(key.to_owned());
         }
-        self.owner_filter = (!owners.iter().all(|(id, _)| selected.contains(id))).then_some(selected);
+        self.owner_filter =
+            (!owners.iter().all(|(id, _)| selected.contains(id))).then_some(selected);
         self.close_filter(window, cx);
         cx.stop_propagation();
     }
@@ -955,23 +956,21 @@ impl ScheduledSidebar {
             .on_key_down(cx.listener(Self::filter_key))
             .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close_filter(window, cx)))
             .child(crate::composer::popover(t, 220., |menu| {
-                menu.child(div().px(px(8.)).py(px(6.)).child(text(
-                    "Status",
-                    12.,
-                    16.,
-                    400.,
-                    tertiary,
-                )))
+                menu.child(
+                    div()
+                        .px(px(8.))
+                        .py(px(6.))
+                        .child(text("Status", 12., 16., 400., tertiary)),
+                )
                 .children(items)
                 .when(has_owners, |menu| {
                     menu.child(div().my(px(4.)).h(px(1.)).bg(border))
-                        .child(div().px(px(8.)).py(px(6.)).child(text(
-                            "Owner",
-                            12.,
-                            16.,
-                            400.,
-                            tertiary,
-                        )))
+                        .child(
+                            div()
+                                .px(px(8.))
+                                .py(px(6.))
+                                .child(text("Owner", 12., 16., 400., tertiary)),
+                        )
                         .children(owner_items)
                 })
             }));
@@ -2242,11 +2241,10 @@ mod tests {
         assert_eq!(all, ["p1", "t1", "t2", "t3"]);
 
         let personal_only = std::collections::HashSet::from(["personal".to_owned()]);
-        let personal: Vec<_> =
-            super::visible(&tasks, Some(&personal_only), [true; 3], "", None)
-                .into_iter()
-                .map(|t| t.id.as_str())
-                .collect();
+        let personal: Vec<_> = super::visible(&tasks, Some(&personal_only), [true; 3], "", None)
+            .into_iter()
+            .map(|t| t.id.as_str())
+            .collect();
         assert_eq!(personal, ["p1"]);
 
         let team_only = std::collections::HashSet::from([
@@ -2285,11 +2283,10 @@ mod tests {
         assert_eq!(paused_hidden_in_personal, ["p1"]);
 
         let core_only = std::collections::HashSet::from(["team-core".to_owned()]);
-        let searched: Vec<_> =
-            super::visible(&tasks, Some(&core_only), [true; 3], "triage", None)
-                .into_iter()
-                .map(|t| t.id.as_str())
-                .collect();
+        let searched: Vec<_> = super::visible(&tasks, Some(&core_only), [true; 3], "triage", None)
+            .into_iter()
+            .map(|t| t.id.as_str())
+            .collect();
         assert_eq!(searched, ["t1"]);
     }
 
