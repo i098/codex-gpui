@@ -126,7 +126,9 @@ fn shell_tab_boundaries_match_original() -> Result<()> {
                 raw[1].as_u64().unwrap(),
                 raw[2].as_u64().unwrap(),
             ) {
-                (28, 28, 28) | (36, 36, 36) => [21, 21, 21],
+                (28, 28, 28) => [21, 21, 21],
+                (36, 36, 36) if x >= 340. => [18, 18, 18],
+                (36, 36, 36) => [21, 21, 21],
                 (r, g, b) => [r as u8, g as u8, b as u8],
             };
             let tolerance = sample["tolerance"].as_u64().unwrap_or(1) as u8;

@@ -29,7 +29,14 @@ fn add_menu_replay() -> Result<()> {
         serde_json::from_str(include_str!("../../../refs/interactions/s018.json"))?;
     let proof = Path::new(env!("CARGO_TARGET_TMPDIR")).join("s018");
     fs::create_dir_all(&proof)?;
-    let mut fx = Fx::new()?;
+    let mut lines = common::script(None, |_| {})?;
+    lines.retain(|l| {
+        !matches!(
+            l["msg"]["method"].as_str(),
+            Some("plugin/list" | "plugin/installed")
+        )
+    });
+    let mut fx = Fx::scripted(lines)?;
     let controls: Value = serde_json::from_str(include_str!(
         "../../../refs/home/dark@1280x832.controls.json"
     ))?;

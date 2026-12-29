@@ -75,12 +75,34 @@ fn sidebar_resize_and_toggle_match_original() -> Result<()> {
         match step["type"].as_str().context("step type")? {
             "drag" => fx.drag(point(&step["from"]), point(&step["to"]), 10)?,
             "click" => {
-                let bbox = &step["target"]["bbox"];
-                let (x, y) = point(bbox);
-                fx.click((
-                    x + bbox["w"].as_f64().unwrap() as f32 / 2.,
-                    y + bbox["h"].as_f64().unwrap() as f32 / 2.,
-                ))?;
+                let aria = step["target"]["selector"]
+                    .as_str()
+                    .and_then(|s| s.strip_prefix("button[aria-label=\""))
+                    .and_then(|s| s.strip_suffix("\"]"));
+                if matches!(aria, Some("Show sidebar" | "Hide sidebar")) {
+                    let controls: Value = serde_json::from_str(include_str!(
+                        "../../../refs/home/dark@1280x832.controls.json"
+                    ))?;
+                    let rect = controls
+                        .as_array()
+                        .context("home controls")?
+                        .iter()
+                        .find(|c| c["label"] == "Hide sidebar")
+                        .context("Hide sidebar control")?["rect"]
+                        .as_array()
+                        .context("Hide sidebar rect")?;
+                    fx.click((
+                        rect[0].as_f64().unwrap() as f32 + rect[2].as_f64().unwrap() as f32 / 2.,
+                        rect[1].as_f64().unwrap() as f32 + rect[3].as_f64().unwrap() as f32 / 2.,
+                    ))?;
+                } else {
+                    let bbox = &step["target"]["bbox"];
+                    let (x, y) = point(bbox);
+                    fx.click((
+                        x + bbox["w"].as_f64().unwrap() as f32 / 2.,
+                        y + bbox["h"].as_f64().unwrap() as f32 / 2.,
+                    ))?;
+                }
             }
             "hover" => {
                 fx.hover((640., 22.))?;

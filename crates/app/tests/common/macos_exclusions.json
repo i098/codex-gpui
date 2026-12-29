@@ -108,13 +108,6 @@
     },
     {
       "kind": "other_test",
-      "id": "f3c::primary_success_updates_the_model_and_remembers_the_announcement",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded primary model update write differs from the original"
-    },
-    {
-      "kind": "other_test",
       "id": "s030::divider_drag_resizes_the_panel",
       "issue": "#1805",
       "owner": "macos-hosted-ci",
@@ -220,20 +213,6 @@
     },
     {
       "kind": "other_test",
-      "id": "s025::command_query_edits_match_the_original",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded queried edit pixel is 59 instead of 63"
-    },
-    {
-      "kind": "other_test",
-      "id": "f3c::changing_models_preserves_an_explicit_approval_choice",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded model approval adapter hangs waiting for the model dialog"
-    },
-    {
-      "kind": "other_test",
       "id": "git_commit::native_branch_controls_preserve_drafts_and_protect_changes",
       "issue": "#1805",
       "owner": "macos-hosted-ci",
@@ -329,13 +308,6 @@
       "issue": "#1644",
       "owner": "replay-adapters",
       "reason": "recorded add menu section count differs"
-    },
-    {
-      "kind": "other_test",
-      "id": "s018::add_tooltip_replay",
-      "issue": "#1644",
-      "owner": "replay-adapters",
-      "reason": "recorded add tooltip anchor differs"
     },
     {
       "kind": "other_test",

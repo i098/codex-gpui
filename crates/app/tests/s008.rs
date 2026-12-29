@@ -37,6 +37,23 @@ fn fenced_code_copy_and_urls_match_original() -> Result<()> {
                 }
             }
         }
+        if let Some(data) = line
+            .pointer_mut("/msg/result/data")
+            .and_then(Value::as_array_mut)
+        {
+            for entry in data {
+                if let Some(items) = entry["items"].as_array_mut() {
+                    for item in items {
+                        if item["id"] == rec["fixture"]["itemId"] {
+                            item["text"] = rec["fixture"]["source"].clone();
+                        }
+                    }
+                }
+                if entry["item"]["id"] == rec["fixture"]["itemId"] {
+                    entry["item"]["text"] = rec["fixture"]["source"].clone();
+                }
+            }
+        }
     }
     let viewport = &rec["viewport"];
     let mut fx = Fx::captured(

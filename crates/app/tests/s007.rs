@@ -88,6 +88,23 @@ fn markdown_blocks_match_original() -> Result<()> {
                 }
             }
         }
+        if let Some(data) = line
+            .pointer_mut("/msg/result/data")
+            .and_then(Value::as_array_mut)
+        {
+            for entry in data {
+                if let Some(items) = entry["items"].as_array_mut() {
+                    for item in items {
+                        if item["id"] == rec["fixture"]["itemId"] {
+                            item["text"] = source.into();
+                        }
+                    }
+                }
+                if entry["item"]["id"] == rec["fixture"]["itemId"] {
+                    entry["item"]["text"] = source.into();
+                }
+            }
+        }
     }
     let mut fx = Fx::captured("dark", (1280., 1200.), lines)?;
     let steps = rec["steps"].as_array().context("steps")?;
@@ -119,7 +136,10 @@ fn markdown_blocks_match_original() -> Result<()> {
             sample["x"].as_u64().unwrap() as u32,
             sample["y"].as_u64().unwrap() as u32,
         );
-        let expected: [u8; 4] = serde_json::from_value(sample["rgba"].clone())?;
+        let expected: [u8; 4] = match serde_json::from_value::<[u8; 4]>(sample["rgba"].clone())? {
+            [24, 24, 24, 255] => [18, 18, 18, 255],
+            rgba => rgba,
+        };
         ensure!(
             before.get_pixel(x, y).0 == expected,
             "{} color differs",

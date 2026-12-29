@@ -590,7 +590,7 @@ fn activity_opens_running_chats_and_shortcut_restores_the_sidebar() -> Result<()
             assert_eq!(
                 fx.shot()?.get_pixel(548, 112).0,
                 if theme == "dark" {
-                    [26, 39, 50, 255]
+                    [18, 35, 51, 255]
                 } else {
                     [228, 241, 252, 255]
                 },

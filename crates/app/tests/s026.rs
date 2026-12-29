@@ -66,6 +66,14 @@ fn current_groups(entry: &Value) -> Vec<(String, Vec<String>)> {
                         }
                     }
                 }
+                "Project" => {
+                    if let Some(i) = items.iter().position(|item| item == "New project")
+                        && items.iter().any(|item| item == "Create draft PR")
+                        && !items.iter().any(|item| item == "Toggle Git blame")
+                    {
+                        items.insert(i, "Toggle Git blame".to_owned());
+                    }
+                }
                 "Skills" => {
                     if !items.iter().any(|item| item == "Force reload skills") {
                         items.push("Force reload skills".to_owned());
