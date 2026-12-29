@@ -45,9 +45,7 @@ fn subtract_thread(
     window: &mut Window,
     cx: &mut App,
 ) -> gpui::Entity<crate::screens::thread::view::ThreadView> {
-    let thread = subtract_thread_beside_panel(window, cx, true, CAPTURE_CLOCK);
-    thread.update(cx, |view, _| view.patches = ("diff", PATCHES));
-    thread
+    subtract_thread_beside_panel(window, cx, true, CAPTURE_CLOCK)
 }
 
 pub fn build_menu(window: &mut Window, cx: &mut App) -> AnyView {
