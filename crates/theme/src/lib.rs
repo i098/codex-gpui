@@ -178,8 +178,8 @@ mod tests {
         let light = Theme::light();
         // body color rgb(26, 28, 31)
         assert_eq!(bytes(light.text), [26, 28, 31, 255]);
-        // `_PageSurfaceLayout` color(srgb 0.964706 0.964706 0.964706 / 0.85)
-        assert_eq!(bytes(light.page_surface_layout), [246, 246, 246, 217]);
+        // `_PageSurfaceLayout` oklab(0.97314 0.0000443161 0.0000194907 / 0.8)
+        assert_eq!(bytes(light.page_surface_layout), [246, 246, 246, 204]);
         assert_eq!(bytes(light.text_default_nav), [26, 28, 31, 204]);
         // muted labels rgba(26, 28, 31, 0.494)
         assert_eq!(bytes(light.text_tertiary), [26, 28, 31, 126]);

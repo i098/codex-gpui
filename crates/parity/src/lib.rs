@@ -626,6 +626,42 @@ fn frozen_home_capture_restores_live_scroll_masks() -> Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn main_panel_edge_matches_home_reference() -> Result<()> {
+    std::panic::set_hook(Box::new(|info| {
+        eprintln!("{info}");
+        std::process::exit(101);
+    }));
+
+    for theme in ["dark", "light"] {
+        let case = Case {
+            screen: "home",
+            theme,
+            build: ui::screens::home::build,
+        };
+        let port = render(&case, Arc::new(theme::Assets), 1280, 832)?;
+        let reference = image::open(format!(
+            "{}/../../refs/home/{theme}@1280x832.png",
+            env!("CARGO_MANIFEST_DIR")
+        ))?
+        .into_rgba8();
+        for (region, [left, top, right, bottom]) in [
+            ("top left corner", [680, 0, 704, 24]),
+            ("bottom left corner", [680, 1640, 704, 1664]),
+            ("right edge", [2558, 0, 2560, 1664]),
+            ("Show tabs icon", [2496, 30, 2528, 62]),
+        ] {
+            let different = (top..bottom)
+                .flat_map(|y| (left..right).map(move |x| (x, y)))
+                .filter(|&(x, y)| port.get_pixel(x, y) != reference.get_pixel(x, y))
+                .count();
+            assert_eq!(different, 0, "{theme} {region}");
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

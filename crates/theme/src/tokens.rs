@@ -311,7 +311,7 @@ impl Theme {
             appearance: Appearance::Light,
             background_surface_under: rgba(0xf6f6f6ff).into(),
             surface: rgba(0xffffffff).into(),
-            page_surface_layout: rgba(0xf6f6f6d9).into(),
+            page_surface_layout: rgba(0xf6f6f6cc).into(),
             // oklab(0.999994 0.0000455678 0.0000200868 / 0.65): the float pipeline's ties
             // round up in red and blue; green is two f32 steps under 1 (1 - 2^-23), so it rounds
             // down at coverage 30, 50, 110, 130 and 250, but up at 230 (90% and 110% zoom arcs).

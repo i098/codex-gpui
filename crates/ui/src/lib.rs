@@ -2505,10 +2505,8 @@ impl Shell {
                         })
                         // Chromium squashes it into the titlebar's overlap layer, at whole
                         // device px (layer 44 at (380, 0) at 2x, layer 97 at (0, 0) at 110%).
-                        // The side-panel toggle is the sidebar glyph `rotate-180`; the glyph is
-                        // symmetric about its horizontal axis, so a mirror draws the same.
                         .child(
-                            icon::icon("sidebar", 16., t.text_tertiary)
+                            icon::icon("sidebar-hidden", 16., t.text)
                                 .flip_x()
                                 .own_layer(Some(Point::default())),
                         ),
@@ -2604,12 +2602,6 @@ impl Render for Shell {
             fill: Some(t.surface),
             ..Default::default()
         };
-        // The surface's 0.5 px ring (`--color-border`) shows over the main panel's fill.
-        let ring = shapes::Decoration {
-            radius: left_corners,
-            border: Some((MAIN_HAIRLINE, t.border)),
-            ..Default::default()
-        };
         let main_fill = shapes::Decoration {
             fill: Some(t.surface),
             ..Default::default()
@@ -2628,6 +2620,12 @@ impl Render for Shell {
         let main_left = RAIL_WIDTH + (self.sidebar_width - RAIL_WIDTH) * docked;
         let scale = window.scale_factor();
         let hairline_width = px((f32::from(MAIN_HAIRLINE) * scale).floor().max(1.) / scale);
+        let edge = composer::shadow(t.border, 0., 0., hairline_width.into(), true);
+        let ring = shapes::Decoration {
+            radius: left_corners,
+            shadows: vec![edge],
+            ..Default::default()
+        };
         let main_layer = self.main_composited && self.main_layer;
         let under = body_color(&t, window);
         #[cfg(target_os = "macos")]
@@ -2663,7 +2661,9 @@ impl Render for Shell {
                         shapes::paint(&main_fill, None, main, window, cx)
                     });
                 }
-                shapes::paint(&ring, None, surface_box, window, cx);
+                window.with_skia_layer(255, |window| {
+                    shapes::paint(&ring, None, surface_box, window, cx)
+                });
             },
         )
         .absolute()
@@ -2879,6 +2879,32 @@ mod tests {
         let light = Theme::light();
         let background = window_color(&light, light.background_surface_under);
         assert_eq!(background, gpui::rgb(0xfafafa).into());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn show_tabs_icon_matches_home_reference() {
+        for (theme, bar) in [
+            (Theme::light(), [26, 28, 31]),
+            (Theme::dark(), [255, 255, 255]),
+        ] {
+            let mut app = gpui::HeadlessAppContext::with_platform(
+                textsys::text_system(),
+                std::sync::Arc::new(theme::Assets),
+                gpui_platform::current_headless_renderer,
+            );
+            app.update(|cx| cx.set_global(theme));
+            let window = app
+                .open_window(size(px(1280.), px(832.)), |_, cx| {
+                    let sidebar = cx.new(|_| EmptySidebar).into();
+                    let main = cx.new(|_| EmptyMain).into();
+                    cx.new(|_| Shell::new(sidebar, main))
+                })
+                .unwrap();
+            app.run_until_parked();
+            let image = app.capture_screenshot(window.into()).unwrap();
+            assert_eq!(image.get_pixel(2518, 46).0[..3], bar, "Show tabs inner bar");
+        }
     }
 
     #[gpui::test]
