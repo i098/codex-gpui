@@ -14,6 +14,7 @@ fn options_popover(t: &Theme, width: f32, content: impl FnOnce(Div) -> Div) -> D
         fill: Some(t.menu_background),
         shadows: vec![
             crate::composer::shadow(t.border, 0., 0., 0.5, false),
+            crate::composer::shadow(t.border, 0., 0., 0.5, false),
             crate::composer::shadow(gpui::rgba(0x0000001a).into(), 4., 8., -2., false),
         ],
         ..Default::default()
