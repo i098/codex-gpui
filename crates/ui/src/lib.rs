@@ -771,17 +771,17 @@ pub fn rounded_clip(
     RoundedClip {
         radius,
         corner,
-        path_outset: None,
+        path_end_radius: None,
         child: child.into_any_element(),
     }
 }
 
-fn sidebar_clip_path(child: impl IntoElement) -> RoundedClip {
+fn sidebar_clip_path(on_page_layer: bool, child: impl IntoElement) -> RoundedClip {
     let radius = px(12.);
     RoundedClip {
         radius,
         corner: shapes::Corner::Round,
-        path_outset: Some(radius),
+        path_end_radius: Some(if on_page_layer { radius } else { px(0.) }),
         child: child.into_any_element(),
     }
 }
@@ -789,7 +789,7 @@ fn sidebar_clip_path(child: impl IntoElement) -> RoundedClip {
 pub struct RoundedClip {
     radius: Pixels,
     corner: shapes::Corner,
-    path_outset: Option<Pixels>,
+    path_end_radius: Option<Pixels>,
     child: AnyElement,
 }
 
@@ -840,10 +840,15 @@ impl gpui::Element for RoundedClip {
         let child = &mut self.child;
         let radius = Corners::all(self.radius);
         let paint = |window: &mut Window| child.paint(window, cx);
-        match self.path_outset {
-            Some(outset) => {
+        match self.path_end_radius {
+            Some(end) => {
                 let mut clip = bounds;
-                clip.size.width += outset;
+                clip.size.width += self.radius;
+                let radius = Corners {
+                    top_right: end,
+                    bottom_right: end,
+                    ..radius
+                };
                 shapes::with_unsnapped_clip(clip, radius, window, paint)
             }
             None => shapes::with_rounded_clip(radius, self.corner, bounds, true, window, paint),
@@ -2286,6 +2291,7 @@ impl Shell {
             .layer()
             .when(self.page_sidebar, |d| d.window_space_recording())
             .child(sidebar_clip_path(
+                self.page_sidebar,
                 div()
                     .size_full()
                     .flex()
