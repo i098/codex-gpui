@@ -2823,6 +2823,7 @@ impl Render for Shell {
                                 .w(px(1. / scale))
                                 .child(shapes::decoration(shapes::Decoration {
                                     fill: Some(t.border),
+                                    fill_layer: self.page_sidebar,
                                     ..Default::default()
                                 })),
                         ),

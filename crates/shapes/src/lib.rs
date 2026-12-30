@@ -174,6 +174,7 @@ pub struct Decoration {
     pub radius: Corners<Pixels>,
     pub corner: Corner,
     pub fill: Option<Hsla>,
+    pub fill_layer: bool,
     /// Uniform border: width, color.
     pub border: Option<(Pixels, Hsla)>,
     /// `border-style: dashed` (round corners; Blink's curved dashed side).
