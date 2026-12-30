@@ -28,6 +28,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - Sync annotation multi-select, site annotation API, and blocked-site settings to standalone browser windows when opened and when Settings or account state change.
 - Onboarding and the sidebar now read saved projects when the local Codex app-server does not support `project/list`.
 - Match the Home rail colors, utility bar corners and Search dialog corners to Codex 26.1120 (#1641).
+- Match the main panel's rounded corners, right edge and Show tabs icon to Codex 26.1120 (#1665).
 - The Scheduled empty page on macOS uses Skia for its calendar icon. Its edges now match the original more closely.
 - The Home project button shows the Codex 26.1120 folder icon, and Search shortcut badges and the Home utility bar corners blend like the original (#1641).
 - Align the composer effort menu's right edge with its trigger, hide the effort slider focus ring after a mouse click, and match the Settings sidebar search box height, clear fill, and border (#1638, #1665).
