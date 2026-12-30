@@ -1597,7 +1597,7 @@ fn background_terminal_tab() -> Result<String> {
         "Changing side tabs cleared the selected unread thread or Home attention"
     );
     fx.click(RAIL_HOME)?;
-    fx.click(fx.at("home", "Add a subtract")?)?;
+    fx.click_id(&format!("thread-title-{SUBTRACT}"))?;
     fx.wait_thread(SUBTRACT)?;
     ensure!(
         fx.read(|r, cx| r.sidebar().read(cx).unread.is_empty()) && !fx.shell(|s| s.attention),

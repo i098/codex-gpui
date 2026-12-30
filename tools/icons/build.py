@@ -48,7 +48,7 @@ SSH = ["-o", "ControlMaster=auto", "-o", f"ControlPath={WORK}/cm-%r@%h", "-o",
 MARGIN = 0.2  # distance of the fitted value from a rounding boundary, in 8-bit units
 # Glyphs (any asset name) that crates/shapes rasterizes at runtime to the ref's exact pixels at
 # every ref use, in the screens' own layers (full parity run with no fitted images): no image.
-RUNTIME = {"bell-unread", "calendar-check-filled", "chevron-down-small", "composer-model",
+RUNTIME = {"bell-unread-dark", "calendar-check-filled", "chevron-down-small", "composer-model",
            "diff-file-python", "diff-jump-to-file", "diff-more", "diff-open-in", "diff-show-files",
            "mobile-notifications", "sidebar-cmd-spinner", "thread-chevron-right", "thread-copy",
            "thread-fork", "thread-lang-python", "thread-project", "thread-rate", "thread-read-aloud"}

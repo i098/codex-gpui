@@ -101,6 +101,8 @@ pub struct Theme {
     pub text_error: Hsla,
     /// `var(--app-color-text-success)`
     pub text_success: Hsla,
+    /// `var(--color-chart-green)` `Needs approval` badge.
+    pub chart_green: Hsla,
     /// `var(--app-color-text-warning)`
     pub text_warning: Hsla,
     /// `var(--app-color-accent-yellow)`
@@ -135,8 +137,10 @@ pub struct Theme {
     pub control_thumb: Hsla,
     /// `var(--codex-base-accent)`
     pub accent: Hsla,
-    /// `var(--color-background-info-solid)` Unread dot.
+    /// `var(--color-background-info-solid)` Explore dot.
     pub info_solid: Hsla,
+    /// `var(--color-accent)` Unread dot.
+    pub unread_dot: Hsla,
     /// `var(--color-ring)`
     pub focus_ring: Hsla,
     /// `var(--app-color-border-focus)`
@@ -268,6 +272,7 @@ impl Theme {
             text_link: rgba(0x339cffff).into(),
             text_error: rgba(0xff6764ff).into(),
             text_success: rgba(0x40c977ff).into(),
+            chart_green: rgba(0x04b84cff).into(),
             text_warning: rgba(0xff8549ff).into(),
             accent_yellow: rgba(0xffd240ff).into(),
             icon_primary: rgba(0xffffffe7).into(),
@@ -286,6 +291,7 @@ impl Theme {
             control_thumb: rgba(0xffffffff).into(),
             accent: rgba(0x3a83f7ff).into(),
             info_solid: rgba(0x3a83f7ff).into(),
+            unread_dot: rgba(0xffffffff).into(),
             focus_ring: rgba(0x3a83f7ff).into(),
             border_focus: rgba(0x3a83f7ff).into(),
             background_accent: rgba(0x133463ff).into(),
@@ -365,6 +371,7 @@ impl Theme {
             text_link: rgba(0x0169ccff).into(),
             text_error: rgba(0xe02e2aff).into(),
             text_success: rgba(0x00a240ff).into(),
+            chart_green: rgba(0x04b84cff).into(),
             text_warning: rgba(0xe25507ff).into(),
             accent_yellow: rgba(0xffc300ff).into(),
             icon_primary: rgba(0x1a1c1fff).into(),
@@ -383,6 +390,7 @@ impl Theme {
             control_thumb: rgba(0xffffffff).into(),
             accent: rgba(0x3a83f7ff).into(),
             info_solid: rgba(0x3a83f7ff).into(),
+            unread_dot: rgba(0x000000ff).into(),
             focus_ring: rgba(0x3a83f7ff).into(),
             border_focus: rgba(0x3a83f7ff).into(),
             background_accent: rgba(0xe8f3feff).into(),

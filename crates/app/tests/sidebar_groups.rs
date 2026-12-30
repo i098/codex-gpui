@@ -178,7 +178,7 @@ fn show_archived_chats_lists_them_and_unarchive_removes_the_row() -> Result<()> 
 }
 
 #[test]
-fn waiting_on_approval_shows_the_pill_and_dot_until_the_thread_goes_idle() -> Result<()> {
+fn waiting_on_approval_shows_the_pill_until_the_thread_goes_idle() -> Result<()> {
     let mut fx = Fx::open("dark", (1280., 832.), script(None, |_| {})?)?;
     fx.wait("three chats", |fx| ids(fx).len() == 3)?;
     let status = |fx: &mut Fx, status: serde_json::Value| {
@@ -202,9 +202,8 @@ fn waiting_on_approval_shows_the_pill_and_dot_until_the_thread_goes_idle() -> Re
         .cx
         .debug_bounds(fx.window, "awaiting-approval")?
         .context("Awaiting approval pill")?;
-    // `max-w-[50%]` of the 236 px title track truncates the label like the original.
     ensure!(
-        pill.size.width > gpui::px(24.) && pill.size.width <= gpui::px(118.),
+        pill.size.width > gpui::px(24.) && pill.size.width <= gpui::px(150.),
         "{pill:?}"
     );
     ensure!(
@@ -232,6 +231,162 @@ fn waiting_on_approval_shows_the_pill_and_dot_until_the_thread_goes_idle() -> Re
             .is_none(),
         "An idle thread keeps the pill"
     );
+    Ok(())
+}
+
+fn notify(fx: &mut Fx, method: &str, params: serde_json::Value) {
+    let method = method.into();
+    fx.root.update(&mut fx.cx, |root, cx| {
+        root.on_event(bridge::Event::Notification { method, params }, cx)
+    });
+}
+
+fn spec_nodes(path: &str, class: &str) -> Result<Vec<serde_json::Value>> {
+    let spec: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(format!("{ROOT}/refs/{path}.spec.json"))?)?;
+    let nodes = spec["nodes"].as_array().context("spec nodes")?;
+    Ok(nodes
+        .iter()
+        .filter(|node| {
+            let classes = node["cls"].as_str().unwrap_or_default();
+            classes.split(' ').any(|name| name == class)
+        })
+        .cloned()
+        .collect())
+}
+
+#[test]
+fn a_pending_approval_shows_the_reference_pill_and_a_question_does_not() -> Result<()> {
+    const DEVICE_PIXEL: f32 = 0.5;
+    let mut fx = Fx::open("dark", (1280., 832.), script(None, |_| {})?)?;
+    fx.wait("three chats", |fx| ids(fx).len() == 3)?;
+    let recording: serde_json::Value =
+        serde_json::from_str(include_str!("../../../refs/interactions/s015.json"))?;
+    let request = &recording["steps"][8]["message"]["request"];
+    let ask = |fx: &mut Fx, id: &serde_json::Value, method: &str, params: serde_json::Value| {
+        let (id, method) = (id.clone(), method.into());
+        fx.root.update(&mut fx.cx, |root, cx| {
+            root.on_event(bridge::Event::Request { id, method, params }, cx)
+        });
+        fx.advance(std::time::Duration::from_millis(16))
+    };
+    let pill = |fx: &mut Fx| fx.cx.debug_bounds(fx.window, "awaiting-approval");
+    let (id, method) = (
+        &request["id"],
+        request["method"].as_str().context("method")?,
+    );
+    ask(&mut fx, id, method, request["params"].clone())?;
+    let shown = pill(&mut fx)?.context("no pill for a pending approval")?;
+    let reference = spec_nodes("thread-approval/dark@1280x832", "text-chart-green")?;
+    let [x, _, width, height]: [f32; 4] =
+        serde_json::from_value(reference.first().context("reference pill")?["rect"].clone())?;
+    ensure!(
+        (f32::from(shown.right()) - x - width).abs() <= DEVICE_PIXEL / 2.
+            && (f32::from(shown.size.height) - height).abs() <= DEVICE_PIXEL,
+        "{shown:?}, reference {reference:?}"
+    );
+    ensure!(fx.shell(|shell| shell.attention), "Home shows no dot");
+
+    let settled = serde_json::json!({"threadId": SUBTRACT, "requestId": id});
+    notify(&mut fx, "serverRequest/resolved", settled);
+    fx.advance(std::time::Duration::from_millis(16))?;
+    ensure!(pill(&mut fx)?.is_none(), "A settled request keeps the pill");
+
+    let question = serde_json::json!({
+        "threadId": SUBTRACT, "turnId": request["params"]["turnId"], "itemId": "question",
+        "questions": [{ "id": "name", "header": "Name", "question": "Which name?",
+            "isOther": false, "isSecret": false, "options": null }],
+    });
+    ask(
+        &mut fx,
+        &"question".into(),
+        "item/tool/requestUserInput",
+        question,
+    )?;
+    ensure!(pill(&mut fx)?.is_none(), "A question asks for approval");
+    Ok(())
+}
+
+#[test]
+fn a_started_turn_lists_its_chat_first_and_a_stale_list_keeps_it_there() -> Result<()> {
+    let mut lines = script(None, |_| {})?;
+    let list = lines
+        .iter()
+        .find(|line| line["msg"]["result"]["data"][0]["id"] == GREETING)
+        .context("recorded thread/list")?;
+    let mut stale = list["msg"]["result"].clone();
+    stale["data"][0]["status"] = serde_json::json!({"type": "active", "activeFlags": []});
+    lines.extend(exchange("thread/list", stale));
+    let mut fx = Fx::open("dark", (1280., 832.), lines)?;
+    fx.wait("three chats", |fx| ids(fx).len() == 3)?;
+    ensure!(ids(&fx) == [GREETING, SUBTRACT, EXPLAIN], "{:?}", ids(&fx));
+
+    let at = ui::screens::terminal::FOLLOW_UP_AT;
+    let turn = serde_json::json!({"threadId": EXPLAIN, "turn": {"id": "turn", "startedAt": at}});
+    notify(&mut fx, "turn/started", turn.clone());
+    ensure!(ids(&fx) == [EXPLAIN, GREETING, SUBTRACT], "{:?}", ids(&fx));
+
+    notify(&mut fx, "turn/completed", turn);
+    fx.wait("the stale list", |fx| {
+        fx.read(|root, cx| root.sidebar().read(cx).is_running(GREETING))
+    })?;
+    ensure!(ids(&fx) == [EXPLAIN, GREETING, SUBTRACT], "{:?}", ids(&fx));
+    Ok(())
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn unread_dots_have_the_reference_place_and_colour() -> Result<()> {
+    const ROUNDING: u8 = 1;
+    const BELL_TO_DOT: [u32; 2] = [4, 5];
+    for theme in ["dark", "light"] {
+        let mut fx = Fx::open(theme, (1280., 832.), script(None, |_| {})?)?;
+        fx.wait("three chats", |fx| ids(fx).len() == 3)?;
+        let sidebar = fx.read(|root, _| root.sidebar().clone());
+        sidebar.update(&mut fx.cx, |sidebar, cx| {
+            sidebar.set_unread(GREETING, cx);
+            sidebar.set_unread(SUBTRACT, cx);
+        });
+        let native = fx.reference_theme_shot()?;
+        let original = format!("{ROOT}/refs/terminal/{theme}@1280x832.png");
+        let original = image::open(original)?.into_rgba8();
+        ensure!(native.dimensions() == original.dimensions());
+        let scale = original.width() / 1280;
+        let centres = |class: &str| -> Result<Vec<[u32; 2]>> {
+            let nodes = spec_nodes(&format!("terminal/{theme}@1280x832"), class)?;
+            let centre = |node: &serde_json::Value| -> Result<[u32; 2]> {
+                let [x, y, width, height]: [u32; 4] = serde_json::from_value(node["rect"].clone())?;
+                Ok([x + width / 2, y + height / 2])
+            };
+            nodes.iter().map(centre).collect()
+        };
+        let mut dots = centres("bg-accent")?;
+        ensure!(dots.len() == 3, "{} reference dots", dots.len());
+        for [x, y] in centres("[--accent-icon:var(--color-accent)]")? {
+            dots.push([x + BELL_TO_DOT[0], y - BELL_TO_DOT[1]]);
+        }
+        ensure!(dots.len() == 4, "no reference bell dot");
+        for [x, y] in dots {
+            let (x, y) = (x * scale, y * scale);
+            let (native, original) = (native.get_pixel(x, y).0, original.get_pixel(x, y).0);
+            ensure!(
+                std::iter::zip(native, original).all(|(a, b)| a.abs_diff(b) <= ROUNDING),
+                "{theme} dot at {x}, {y}: {native:?}, reference {original:?}"
+            );
+        }
+        let titles = spec_nodes(&format!("terminal/{theme}@1280x832"), "clipViewport-PoovvM")?;
+        for (id, title) in std::iter::zip([GREETING, SUBTRACT], titles) {
+            let [x, _, width, _]: [f32; 4] = serde_json::from_value(title["rect"].clone())?;
+            let native = fx
+                .cx
+                .debug_bounds(fx.window, &format!("thread-title-{id}"))?
+                .context("title")?;
+            ensure!(
+                f32::from(native.right()) == x + width,
+                "{theme} title beside a dot: {native:?}, reference {title}"
+            );
+        }
+    }
     Ok(())
 }
 

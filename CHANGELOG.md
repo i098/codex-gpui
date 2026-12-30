@@ -28,6 +28,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - Draw keyboard focus rings as a 2 px outer outline on transparent composer pills instead of filling behind them, and stop the model picker overflow wrapper from clipping the ring.
 - Keep Summary clicks off the thread buttons below, show the project and branch in Git chats, and align Changes paths, tabs and dark thread colors with Codex 26.1120 (#1639, #1640).
 - Sync annotation multi-select, site annotation API, and blocked-site settings to standalone browser windows when opened and when Settings or account state change.
+- Recents: a chat with a pending approval request shows the green `Needs approval` badge at once, a chat moves to the top when its turn starts, unread dots, the one on the bell included, are white in dark and black in light, and the open chat's title has the full text colour, as in 26.1120.
 - Onboarding and the sidebar now read saved projects when the local Codex app-server does not support `project/list`.
 - Match the Home rail colors, utility bar corners and Search dialog corners to Codex 26.1120 (#1641).
 - Match the main panel's rounded corners, right edge and Show tabs icon to Codex 26.1120 (#1665).

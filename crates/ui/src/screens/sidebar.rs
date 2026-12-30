@@ -363,9 +363,11 @@ pub struct HomeSidebar {
     /// Threads with an active turn (`thread/status/changed`), by the clock reading when their
     /// spinner started.
     running: HashMap<String, Instant>,
-    /// Threads whose active status carries `waitingOnApproval`: their rows show the green
-    /// `Needs approval` pill and the blue dot in place of the spinner.
+    /// Threads whose active status carries `waitingOnApproval`, and those with a pending
+    /// approval request here: either shows the green `Needs approval` pill in place of the
+    /// spinner or the unread dot.
     awaiting_approval: HashSet<String>,
+    pending_approvals: HashSet<String>,
     /// Recents rows shown: grows by [`PAGE`] while the list's end is in view.
     limit: usize,
     /// The owner holds a `thread/list` cursor: the end sentinel stays and asks for the page.
@@ -529,6 +531,7 @@ impl HomeSidebar {
             grouped_rows: HashSet::new(),
             unread: Vec::new(),
             awaiting_approval: HashSet::new(),
+            pending_approvals: HashSet::new(),
             running: threads
                 .iter()
                 .filter(|t| t.status == ThreadStatus::Active)
@@ -906,7 +909,7 @@ impl HomeSidebar {
                                     .group_hover(group.clone(), |s| s.invisible())
                                     .child(shapes::decoration(shapes::Decoration {
                                         radius: Corners::all(Theme::RADIUS_FULL),
-                                        fill: Some(theme.info_solid),
+                                        fill: Some(theme.unread_dot),
                                         ..Default::default()
                                     })),
                             )
@@ -1208,8 +1211,15 @@ impl HomeSidebar {
         }
     }
 
+    pub fn set_pending_approvals(&mut self, ids: HashSet<String>, cx: &mut Context<Self>) {
+        if self.pending_approvals != ids {
+            self.pending_approvals = ids;
+            cx.notify();
+        }
+    }
+
     pub fn is_awaiting_approval(&self, id: &str) -> bool {
-        self.awaiting_approval.contains(id)
+        self.awaiting_approval.contains(id) || self.pending_approvals.contains(id)
     }
 
     pub fn any_running(&self) -> bool {
@@ -1476,9 +1486,8 @@ impl HomeSidebar {
         );
         let focused = row_focus.read(cx).handle.contains_focused(window, cx);
         let now = cx.background_executor().now();
-        let awaiting = self.awaiting_approval.contains(id);
-        let end = if awaiting {
-            Some(RowEnd::Dot)
+        let end = if self.is_awaiting_approval(id) {
+            Some(RowEnd::Approval)
         } else {
             self.running
                 .get(id)
@@ -1505,7 +1514,7 @@ impl HomeSidebar {
             id,
             (label, indent),
             self.selected.as_deref() == Some(id),
-            (end, awaiting),
+            end,
             cx,
             (
                 focused,
@@ -1928,9 +1937,10 @@ fn load_error<A: Action + Default>(
 }
 
 /// What a Recents row ends in: the `Working` spinner at `animate-spin` angle (degrees) while a
-/// turn runs, else the unread dot. A thread awaiting approval ends in the dot.
+/// turn runs, else the unread dot. `Needs approval` goes before both.
 #[derive(Clone, Copy)]
 enum RowEnd {
+    Approval,
     Spinner(f32),
     Dot,
 }
@@ -1938,20 +1948,25 @@ enum RowEnd {
 /// One Recents row: 30 px, `primary-ghost-hover` fill when hovered or selected. The label is
 /// clipped at the row's end with the marquee's 16 px right fade (`_overflowingViewport`).
 /// Hover or focus within the row shows `Pin chat` and `Archive chat`.
-/// A running row ends in the 16 px `Working` spinner, an unread one in a blue dot
-/// ([`RowEnd`]); either takes 28 px off the label and hides on hover. A row awaiting approval
-/// shows the green `Needs approval` pill (`localTaskRow` chip) after its title.
+/// A running row ends in the 16 px `Working` spinner, an unread one in a dot; either takes
+/// 25 px off the label. A row awaiting approval ends in the green `Needs approval` pill, 8 px
+/// after its title. Each [`RowEnd`] hides on hover.
 fn thread_row(
     id: &str,
     (label, indent): (SharedString, f32),
     selected: bool,
-    (end, awaiting): (Option<RowEnd>, bool),
+    end: Option<RowEnd>,
     cx: &App,
     (focused, hovered, pinned, activity, in_section): (bool, bool, bool, bool, bool),
     handles: [&gpui::Entity<focus::ControlFocus>; 3],
 ) -> Stateful<Div> {
     let t = cx.theme();
-    let clip = if end.is_some() { 28. } else { 0. };
+    let awaiting = matches!(end, Some(RowEnd::Approval));
+    let inset = match end {
+        Some(RowEnd::Approval) => 8.,
+        Some(_) => 36.,
+        None => 11.,
+    };
     let group = SharedString::from(format!("thread-row-{id}"));
     let fill = div()
         .absolute()
@@ -2018,7 +2033,7 @@ fn thread_row(
                     } else if focused || hovered {
                         56.
                     } else {
-                        11. + clip
+                        inset
                     }))
                     .group_hover(group.clone(), |s| {
                         s.right(px(if activity { 85. } else { 56. }))
@@ -2041,7 +2056,13 @@ fn thread_row(
                             .overflow_hidden()
                             .when(activity, |d| d.saved_layer())
                             .when(!activity, |d| d.layer())
-                            .child(text(label, 14., 20., 430., t.text_default_nav))
+                            .child(text(
+                                label,
+                                14.,
+                                20.,
+                                430.,
+                                if selected { t.text } else { t.text_default_nav },
+                            ))
                             .child(shapes::x_fade(px(8.), px(16.))),
                     )
                     .when(awaiting, |d| {
@@ -2088,10 +2109,11 @@ fn thread_row(
                         .group_hover(group.clone(), |s| s.invisible())
                         .child(shapes::decoration(shapes::Decoration {
                             radius: Corners::all(Theme::RADIUS_FULL),
-                            fill: Some(t.info_solid),
+                            fill: Some(t.unread_dot),
                             ..Default::default()
                         })),
                 ),
+                RowEnd::Approval => d,
             })
             .child(
                 div()
@@ -2153,44 +2175,35 @@ fn thread_row(
     )
 }
 
-/// The `localTaskRow` chip box (`flex min-w-[24px] max-w-[50%] justify-end overflow-hidden`)
-/// holding the `approval` tone chip: `rounded-full py-0.5 pe-2.5 ps-2 text-sm max-w-[150px]`,
-/// `bg-chart-green/20 text-chart-green`, its label truncated.
+/// The `approval` tone chip: `rounded-full py-0.5 pe-2.5 ps-2 text-sm max-w-[150px]`,
+/// `bg-chart-green/20 text-chart-green`, its label truncated, in a `ms-2 shrink-0` box.
 fn awaiting_approval_pill(t: &Theme) -> Div {
     div()
         .debug_selector(|| "awaiting-approval".into())
+        .relative()
         .flex()
         .flex_none()
-        .justify_end()
-        .min_w(px(24.))
-        .max_w(gpui::relative(0.5))
+        .items_center()
+        .max_w(px(150.))
+        .ml(px(8.))
         .overflow_hidden()
+        .py(px(2.))
+        .pl(px(8.))
+        .pr(px(10.))
         .child(
             div()
-                .relative()
-                .flex()
-                .items_center()
+                .absolute()
+                .inset_0()
+                .child(shapes::decoration(shapes::Decoration {
+                    radius: Corners::all(Theme::RADIUS_FULL),
+                    fill: Some(t.chart_green.opacity(0.2)),
+                    ..Default::default()
+                })),
+        )
+        .child(
+            text("Needs approval", 13., 18.571_428, 430., t.chart_green)
                 .min_w_0()
-                .max_w(px(150.))
-                .overflow_hidden()
-                .py(px(2.))
-                .pl(px(8.))
-                .pr(px(10.))
-                .child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .child(shapes::decoration(shapes::Decoration {
-                            radius: Corners::all(Theme::RADIUS_FULL),
-                            fill: Some(t.text_success.opacity(0.2)),
-                            ..Default::default()
-                        })),
-                )
-                .child(
-                    text("Needs approval", 13., 18.571_428, 430., t.text_success)
-                        .min_w_0()
-                        .truncate(),
-                ),
+                .truncate(),
         )
 }
 
@@ -5216,14 +5229,14 @@ fn menu_row(
             |d| {
                 d.child(div().size(px(16.)).flex_none().map(|slot| {
                     if item.unread {
-                        // `size-5` box with a `scale-50` `icon-xs` dot: 8 px `info-solid`, centred.
+                        // `h-5 min-w-5` box with a `size-2` `bg-accent` dot, centred.
                         slot.flex()
                             .items_center()
                             .justify_center()
                             .child(div().size(px(8.)).child(shapes::decoration(
                                 shapes::Decoration {
                                     radius: Corners::all(Theme::RADIUS_FULL),
-                                    fill: Some(t.info_solid.opacity(row_opacity)),
+                                    fill: Some(t.unread_dot.opacity(row_opacity)),
                                     ..Default::default()
                                 },
                             )))

@@ -1066,7 +1066,14 @@ impl Root {
         cx.observe(&sidebar, |this, sidebar, cx| {
             let unread = sidebar.read(cx).unread.len();
             if this.host_id() == "local" {
-                windows::set_badge(unread + this.approvals.len());
+                let sidebar = sidebar.read(cx);
+                let waiting: HashSet<&str> = this
+                    .approvals
+                    .iter()
+                    .map(PendingApproval::thread)
+                    .filter(|id| !sidebar.unread.iter().any(|unread| unread == id))
+                    .collect();
+                windows::set_badge(unread + waiting.len());
             }
             let attention = unread > 0;
             if this.shell.read(cx).attention != attention {
@@ -3845,9 +3852,24 @@ impl Root {
         if self.signed_out() {
             return;
         }
-        self.threads.retain(|t| t.id != thread.id);
-        self.threads.insert(0, thread.clone());
+        let mut added = thread.clone();
+        if let Some(i) = self.threads.iter().position(|t| t.id == thread.id) {
+            let old = self.threads.remove(i);
+            added.recency_at = added.recency_at.max(old.recency_at);
+            if ui::screens::sidebar::title(thread).is_empty() {
+                added.name = old.name;
+                added.preview = old.preview;
+            }
+        }
+        self.threads.insert(0, added);
         self.sidebar.update(cx, |s, cx| s.add_thread(thread, cx));
+    }
+
+    fn turn_started(&mut self, id: &str, started_at: Option<i64>, cx: &mut Context<Self>) {
+        if start_turn(&mut self.threads, id, started_at) {
+            self.sidebar
+                .update(cx, |s, cx| s.set_threads(&self.threads, cx));
+        }
     }
 
     /// Opens the Recents row `delta` rows from the open thread; from any other route,
@@ -5167,6 +5189,7 @@ impl Root {
                         this.new_chat_section = None;
                         this.sidebar.update(cx, |s, cx| {
                             s.clear_sections(cx);
+                            s.set_pending_approvals(HashSet::new(), cx);
                         });
                         this.show_approval(cx);
                         this.set_threads(&[], cx);
@@ -8447,6 +8470,14 @@ impl Root {
 
     /// Puts each conversation's oldest approval request on its composer, or no card.
     fn show_approval(&self, cx: &mut Context<Self>) {
+        let waiting = self
+            .approvals
+            .iter()
+            .filter(|p| p.is_approval())
+            .map(|p| p.thread().to_owned())
+            .collect();
+        self.sidebar
+            .update(cx, |s, cx| s.set_pending_approvals(waiting, cx));
         let sides = self.side_chats.iter().map(|chat| Some(chat.key));
         for side in std::iter::once(None).chain(sides).collect::<Vec<_>>() {
             let Some((view, composer)) = self.conversation(side) else {
@@ -8490,6 +8521,20 @@ impl Root {
                 composer.update(cx, |c, cx| c.set_approval(card, cx));
             }
         }
+    }
+
+    fn mark_unread(&self, id: &str, cx: &mut Context<Self>) {
+        let viewing = self.state.route == Route::Thread(id.to_owned())
+            && self
+                .context_window
+                .update(cx, |_, window, _| window.is_window_active())
+                .unwrap_or(false);
+        self.sidebar.update(cx, |s, cx| {
+            s.set_unread(id, cx);
+            if viewing {
+                s.set_read(id, cx);
+            }
+        });
     }
 
     /// Every server message: streamed into the open thread and the sign-in view, plus
@@ -8700,6 +8745,7 @@ impl Root {
                 "turn/started" => {
                     if let Some(id) = params["threadId"].as_str() {
                         self.last_agent_messages.remove(id);
+                        self.turn_started(id, params["turn"]["startedAt"].as_i64(), cx);
                     }
                 }
                 "item/completed"
@@ -8772,17 +8818,7 @@ impl Root {
                     if let Some(id) = params["threadId"].as_str()
                         && side_thread.is_none()
                     {
-                        let viewing = self.state.route == Route::Thread(id.to_owned())
-                            && self
-                                .context_window
-                                .update(cx, |_, window, _| window.is_window_active())
-                                .unwrap_or(false);
-                        self.sidebar.update(cx, |s, cx| {
-                            s.set_unread(id, cx);
-                            if viewing {
-                                s.set_read(id, cx);
-                            }
-                        });
+                        self.mark_unread(id, cx);
                         self.complete_automation_run(&params, cx);
                     }
                     // Standalone elicitations and nonblocking questions wait for explicit resolution.
@@ -8840,6 +8876,9 @@ impl Root {
                 }
                 if self.approval_card(&pending, cx).is_some() {
                     self.approval_notification(&pending, cx);
+                    if self.owner(pending.thread(), cx).flatten().is_none() {
+                        self.mark_unread(pending.thread(), cx);
+                    }
                     self.approvals.push(pending);
                     self.show_approval(cx);
                 } else {
@@ -9122,7 +9161,7 @@ impl Root {
                 if this.signed_out() {
                     return;
                 }
-                let mut list = match list {
+                let list = match list {
                     Ok(list) => list,
                     Err(error) => {
                         eprintln!("codex-gpui: cannot read sidebar chats: {error:#}");
@@ -9137,15 +9176,8 @@ impl Root {
                     this.set_next_cursor(list.next_cursor, cx);
                     this.threads_loaded = true;
                 }
-                let fresh: HashSet<&str> = list.data.iter().map(|t| t.id.as_str()).collect();
-                let rest: Vec<Thread> = this
-                    .threads
-                    .iter()
-                    .filter(|t| !fresh.contains(t.id.as_str()))
-                    .cloned()
-                    .collect();
-                list.data.extend(rest);
-                this.set_threads(&list.data, cx)
+                let threads = merge_recents(&this.threads, list.data);
+                this.set_threads(&threads, cx)
             })
         });
         log_err(task, cx);
@@ -9623,6 +9655,32 @@ struct Generation {
     done: async_channel::Sender<Result<Option<String>, String>>,
 }
 
+fn sort_recents(threads: &mut [Thread]) {
+    threads.sort_by_key(|thread| std::cmp::Reverse(thread.recency_at));
+}
+
+fn start_turn(threads: &mut [Thread], id: &str, started_at: Option<i64>) -> bool {
+    let Some(thread) = threads.iter_mut().find(|thread| thread.id == id) else {
+        return false;
+    };
+    thread.recency_at = thread.recency_at.max(started_at);
+    sort_recents(threads);
+    true
+}
+
+fn merge_recents(known: &[Thread], mut listed: Vec<Thread>) -> Vec<Thread> {
+    let mut unlisted = Vec::new();
+    for old in known {
+        match listed.iter_mut().find(|thread| thread.id == old.id) {
+            Some(thread) => thread.recency_at = thread.recency_at.max(old.recency_at),
+            None => unlisted.push(old.clone()),
+        }
+    }
+    listed.extend(unlisted);
+    sort_recents(&mut listed);
+    listed
+}
+
 /// A server request that waits for the user's answer or a turn interruption.
 #[derive(Clone)]
 struct PendingApproval {
@@ -9636,6 +9694,19 @@ struct PendingApproval {
 impl PendingApproval {
     fn thread(&self) -> &str {
         self.params["threadId"].as_str().unwrap_or_default()
+    }
+
+    fn is_approval(&self) -> bool {
+        match self.method.as_str() {
+            "item/commandExecution/requestApproval"
+            | "item/fileChange/requestApproval"
+            | "item/permissions/requestApproval" => true,
+            "mcpServer/elicitation/request" => {
+                self.params["mode"] == "url"
+                    || self.params["_meta"]["codex_approval_kind"].is_string()
+            }
+            _ => false,
+        }
     }
 }
 
@@ -10609,5 +10680,76 @@ mod commit_repository_tests {
                 .unwrap()
                 .has_remote
         );
+    }
+}
+
+#[cfg(test)]
+mod recents_order_tests {
+    use super::*;
+
+    const EVENTS: usize = 5;
+
+    fn recorded_chats() -> Vec<Thread> {
+        include_str!("../../../fixtures/sessions/archived-chats.jsonl")
+            .lines()
+            .find_map(|line| {
+                let line: Value = serde_json::from_str(line).unwrap();
+                let list = line["msg"]["result"]["data"].clone();
+                serde_json::from_value::<Vec<Thread>>(list)
+                    .ok()
+                    .filter(|chats| chats.len() == 3)
+            })
+            .expect("a recorded list of three chats")
+    }
+
+    fn list_reply(chats: &[Thread], newest_starts: [i64; 3], length: usize) -> Vec<Thread> {
+        let mut reply = chats.to_vec();
+        for (chat, start) in reply.iter_mut().zip(newest_starts) {
+            chat.recency_at = Some(start);
+        }
+        reply.sort_by_key(|chat| -chat.recency_at.unwrap());
+        reply.truncate(length);
+        reply
+    }
+
+    fn check_every_order(
+        chats: &[Thread],
+        shown: &[Thread],
+        server: &[[i64; 3]],
+        events_left: usize,
+    ) -> usize {
+        let newest = *server.last().unwrap();
+        let ids = |threads: &[Thread]| threads.iter().map(|t| t.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(shown), ids(&list_reply(chats, newest, 3)), "{server:?}");
+        if events_left == 0 {
+            return 1;
+        }
+        let mut orders = 0;
+        let now = newest.iter().max().unwrap() + 1;
+        for (index, chat) in chats.iter().enumerate() {
+            let mut started = newest;
+            started[index] = now;
+            let mut threads = shown.to_vec();
+            assert!(start_turn(&mut threads, &chat.id, Some(now)));
+            let server = [server, &[started]].concat();
+            orders += check_every_order(chats, &threads, &server, events_left - 1);
+        }
+        for read_after in server {
+            for length in 1..=3 {
+                let reply = list_reply(chats, *read_after, length);
+                let threads = merge_recents(shown, reply);
+                orders += check_every_order(chats, &threads, server, events_left - 1);
+            }
+        }
+        orders
+    }
+
+    #[test]
+    fn recents_follow_the_newest_turn_start_in_every_order_of_starts_and_list_replies() {
+        let chats = recorded_chats();
+        let recorded = [0, 1, 2].map(|chat| chats[chat].recency_at.unwrap());
+        let shown = merge_recents(&[], chats.clone());
+        let orders = check_every_order(&chats, &shown, &[recorded], EVENTS);
+        println!("{orders} orders of {EVENTS} events");
     }
 }

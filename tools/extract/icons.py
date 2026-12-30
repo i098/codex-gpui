@@ -34,7 +34,7 @@ NAMES = {
     "e06d40d7cb": "chevron-down-medium",
     "8c95f6018f": "bell",
     "1e0845ea5b": "search",
-    "84d1b67a2a": "bell-unread",  # 26.1029; circle fill var(--accent-icon) set to #2c67c5 by hand
+    "84d1b67a2a": "bell-unread",
     "ff58624875": "new-chat",
     "fb6a94331e": "arrow-left",  # Back; Forward is the same glyph mirrored (-scale-x-100)
     "d3e3e867e7": "sidebar",
@@ -142,12 +142,16 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     written = {}
     for spec in sorted(ROOT.glob("refs/*/*.spec.json")):
-        for node in json.loads(spec.read_text())["nodes"]:
+        page = json.loads(spec.read_text())
+        for node in page["nodes"]:
             svg = node.get("svg")
             if not svg or is_plugin_logo(node):
                 continue
             k = key(svg)
             name = NAMES.get(k, f"unnamed-{k}")
+            if "var(--accent-icon" in svg:
+                name += "-" + spec.name.partition("@")[0]
+                svg = re.sub(r'var\(--accent-icon[^"]*', page["rootVars"]["--color-accent"], svg)
             if name not in written:
                 (OUT / f"{name}.svg").write_text(clean(svg))
                 written[name] = spec.parent.name

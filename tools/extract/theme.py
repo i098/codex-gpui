@@ -77,6 +77,7 @@ COLORS = [
     ("text_link", "var(--link-primary-text-color)", ""),
     ("text_error", "var(--app-color-text-error)", ""),
     ("text_success", "var(--app-color-text-success)", ""),
+    ("chart_green", "var(--color-chart-green)", "`Needs approval` badge."),
     ("text_warning", "var(--app-color-text-warning)", ""),
     ("icon_primary", "var(--app-color-icon-primary)", ""),
     ("icon_secondary", "var(--app-color-icon-secondary)", ""),
@@ -95,7 +96,8 @@ COLORS = [
     # Accent and states
     ("control_thumb", "var(--color-control-thumb-on-accent)", "Switch thumb."),
     ("accent", "var(--codex-base-accent)", ""),
-    ("info_solid", "var(--color-background-info-solid)", "Unread dot."),
+    ("info_solid", "var(--color-background-info-solid)", "Explore dot."),
+    ("unread_dot", "var(--color-accent)", "Unread dot."),
     ("focus_ring", "var(--color-ring)", ""),
     ("border_focus", "var(--app-color-border-focus)", ""),
     ("background_accent", "var(--app-color-background-accent)", ""),

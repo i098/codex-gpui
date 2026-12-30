@@ -1260,8 +1260,10 @@ The recording also retains the delayed `Add scheduled task…` item as an observ
 
 `crates/app/tests/s003.rs` replays `refs/interactions/s003.json` on the Mac headless app.
 Projects collapses and expands its child list.
-Active threads show a spinner; completed background turns show a blue unread dot.
-Hover replaces either indicator with row actions.
+Active threads show a spinner; completed background turns show an unread dot, white in dark and black in light.
+A pending approval request shows the green `Needs approval` badge in place of either indicator.
+A chat moves to the top of Recents when its turn starts.
+Hover replaces the indicator with row actions.
 Opening a thread clears its unread dot.
 A persistent title-clip ID keeps the hover layout state, so long titles do not cover the actions.
 
@@ -1460,7 +1462,7 @@ The row click does not expand or collapse the folder; it keeps the RS-069 select
 An expanded folder lists the loaded chats whose `cwd` equals its first root, indented 24 px under the folder label.
 It shows five chats, then `Show more`, which lists every loaded chat and asks for the next `thread/list` page.
 `Show more` also stays while `thread/list` has more pages, as in the original, and `No chats` marks a folder without any.
-A collapsed folder with an unread chat carries the chat's blue dot.
+A collapsed folder with an unread chat carries the chat's unread dot.
 The shared replay selects the dedicated `f1d_projects` adapter.
 
 Run `tools/mac.sh -l f1d-projects 'cargo test -p app --test app_tests -- f1d_projects:: --test-threads=1'`.
