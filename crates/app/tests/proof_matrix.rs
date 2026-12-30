@@ -147,6 +147,8 @@ fn capture_cell() -> Result<()> {
                 fx.click((width as f32 - 88., 68.))?;
                 "diff-menu"
             } else {
+                fx.cx
+                    .update_window(fx.window, |_, window, cx| window.blur(cx))?;
                 "diff"
             };
             fx.hover((width as f32 * 0.6, 6.))?;

@@ -273,7 +273,10 @@ fn file_drag_over_the_composer_matches_the_original() -> Result<()> {
     fx.hover((800., 400.))?;
     let thread_rest = fx.shot()?;
     let overlay = bbox(&thread["overlay"]["bbox"]);
-    let pill = bbox(&thread["overlay"]["pill"]["bbox"]);
+    let recorded_center = overlay[1] + overlay[3] / 2.;
+    let window_center = 832. / 2.;
+    let [x, y, w, h] = bbox(&thread["overlay"]["pill"]["bbox"]);
+    let pill = [x, y + window_center - recorded_center, w, h];
     let page_rest = dominant(&thread_rest, overlay);
     fx.input(entered(from, std::slice::from_ref(&notes)))?;
     fx.input(pending(to))?;
