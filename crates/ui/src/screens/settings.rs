@@ -464,6 +464,7 @@ pub fn shell(
         shell.chat_chrome = false;
         shell.history = false;
         shell.new_tab = false;
+        shell.page_sidebar = true;
         shell
     });
     (shell, page)

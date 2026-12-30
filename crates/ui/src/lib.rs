@@ -418,6 +418,7 @@ pub struct Shell {
     /// The opaque accelerated scroller that can occlude the page frame.
     pub main_opaque_scroll: Option<gpui::ScrollHandle>,
     pub main_under_titlebar: bool,
+    pub page_sidebar: bool,
     /// A chat needs attention (unread): the rail's Home item carries the unread dot.
     pub attention: bool,
     /// Unseen, unpinned MCP destinations; `None` while their source is unavailable.
@@ -537,6 +538,7 @@ impl Shell {
             header_actions: None,
             main_composited: false,
             main_layer: false,
+            page_sidebar: false,
             main_opaque_scroll: None,
             main_under_titlebar: false,
             attention: false,
@@ -2282,6 +2284,7 @@ impl Shell {
             .flex_col()
             .overflow_hidden()
             .layer()
+            .when(self.page_sidebar, |d| d.window_space_recording())
             .child(sidebar_clip_path(
                 div()
                     .size_full()
@@ -2658,6 +2661,10 @@ impl Render for Shell {
             shadows: vec![edge],
             ..Default::default()
         };
+        let page_divider = (open && self.page_sidebar).then(|| shapes::Decoration {
+            fill: Some(t.border),
+            ..Default::default()
+        });
         let main_layer = self.main_composited && self.main_layer;
         let under = body_color(&t, window);
         #[cfg(target_os = "macos")]
@@ -2677,6 +2684,26 @@ impl Render for Shell {
                         shapes::paint(layer, None, bounds, window, cx);
                     }
                     shapes::paint(&surface, None, surface_box, window, cx);
+                    if let Some(divider) = &page_divider {
+                        let mut line = Bounds::from_corners(
+                            point(RAIL_WIDTH, bounds.top() + Theme::TITLEBAR_HEIGHT),
+                            point(RAIL_WIDTH + r * 2., bounds.bottom()),
+                        );
+                        let clip = line;
+                        line.size.width = px(1. / scale);
+                        if !cfg!(target_os = "macos") {
+                            line.origin.y += px(9.);
+                            line.size.height -= px(18.);
+                        }
+                        shapes::with_rounded_clip(
+                            Corners::all(r),
+                            shapes::Corner::Round,
+                            clip,
+                            true,
+                            window,
+                            |window| shapes::paint(divider, None, line, window, cx),
+                        );
+                    }
                     #[cfg(target_os = "macos")]
                     if main_layer
                         && let Some(scroll) = &opaque_scroll
@@ -2799,7 +2826,7 @@ impl Render for Shell {
                 ))
             })
             .child(self.rail(&t, window, cx))
-            .when(open, |d| {
+            .when(open && !self.page_sidebar, |d| {
                 d.child(rounded_clip(
                     r,
                     shapes::Corner::Round,

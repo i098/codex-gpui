@@ -511,7 +511,7 @@ impl Composer {
                                 .left(px(thumb_x - thumb / 2. - 3.))
                                 .top(px(12. - thumb / 2. - 3.))
                                 .size(px(thumb + 6.))
-                                .layer()
+                                .cc_tiles()
                                 .child(
                                     div()
                                         .id("effort-thumb-ring")

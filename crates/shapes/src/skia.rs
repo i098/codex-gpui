@@ -2174,16 +2174,9 @@ pub(crate) fn with_layer<R>(
     let s = window.scale_factor();
     let [l, t, r, b] =
         [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()].map(|v| f32::from(v) * s);
-    // The device px around the layer, so no anti-aliased clip edge reaches them.
-    let corners = [
-        (l - 1., t - 1.),
-        (r + 1., t - 1.),
-        (r + 1., b + 1.),
-        (l - 1., b + 1.),
-    ];
     let outer = CLIPS.with_borrow_mut(|c| {
         let outer = c.clone();
-        c.retain(|(clip, _)| !corners.iter().all(|&p| clip.path().contains(p)));
+        c.retain(|(clip, _)| !covers(clip, bounds, s));
         outer
     });
     let mut bounds = [
@@ -2219,13 +2212,32 @@ pub(crate) fn with_layer<R>(
     out
 }
 
+fn covers(clip: &Contour, bounds: Bounds<Pixels>, scale: f32) -> bool {
+    let [l, t, r, b] = [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()]
+        .map(|v| f32::from(v) * scale);
+    // The device px around the layer, so no anti-aliased clip edge reaches them.
+    let corners = [
+        (l - 1., t - 1.),
+        (r + 1., t - 1.),
+        (r + 1., b + 1.),
+        (l - 1., b + 1.),
+    ];
+    let path = clip.path();
+    corners.iter().all(|&p| path.contains(p))
+}
+
 /// The active [`CLIPS`] in `layer`'s space.
 fn clips(window: &Window, layer: Layer) -> Vec<Contour> {
     let [x, y] = layer.origin.map(|v| -v as f32);
     let inner = Layer::new(window, None).anchor();
+    let exact = window
+        .composited_layer()
+        .and_then(|(bounds, exact)| exact.then_some(bounds));
+    let scale = window.scale_factor();
     CLIPS.with_borrow(|c| {
         c.iter()
             .filter(|(_, only)| only.is_none_or(|o| o == inner))
+            .filter(|(clip, _)| exact.is_none_or(|bounds| !covers(clip, bounds, scale)))
             .map(|(c, _)| c.moved([x, y]))
             .collect()
     })
