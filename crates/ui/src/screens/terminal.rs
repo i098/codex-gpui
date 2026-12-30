@@ -271,6 +271,7 @@ pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
             crate::fixture::response("readback.jsonl", "thread/read", 1);
         let thread = bridge::types::Thread {
             updated_at: start + 17,
+            recency_at: Some(start),
             ..read.thread
         };
         sidebar.update(cx, |sidebar, cx| {

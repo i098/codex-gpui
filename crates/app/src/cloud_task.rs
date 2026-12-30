@@ -1182,6 +1182,7 @@ pub fn parse_task_response(detail: &Value, turns: &Value) -> Result<CloudTask> {
                 path: None,
                 created_at: 0,
                 updated_at: 0,
+                recency_at: None,
                 section: None,
                 status: ThreadStatus::Idle,
                 git_info: None,

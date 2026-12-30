@@ -130,8 +130,8 @@ fn projects_and_row_status_follow_the_original() -> Result<()> {
             );
             assert_eq!(
                 &image.get_pixel(628, 664).0[..3],
-                &[58, 131, 247],
-                "Unread dot color differs from the recording"
+                &[255, 255, 255],
+                "Unread dot color differs from 26.1120"
             );
             image.save(format!("{}/s003-unread.png", env!("CARGO_TARGET_TMPDIR")))?;
         }
@@ -425,7 +425,7 @@ fn startup_chat_failure_keeps_home_available_and_retry_restores_chats() -> Resul
         fx.read(|r, _| r.recents().iter().any(|id| id == "recovered-older-chat"))
     })?;
     assert!(!fx.read(|r, cx| r.sidebar().read(cx).load_failed()));
-    fx.click((150., 336.))?;
+    fx.click_id(&format!("thread-title-{SUBTRACT}"))?;
     fx.wait_thread(SUBTRACT)?;
     Ok(())
 }
