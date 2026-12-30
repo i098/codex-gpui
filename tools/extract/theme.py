@@ -79,6 +79,7 @@ COLORS = [
     ("text_success", "var(--app-color-text-success)", ""),
     ("chart_green", "var(--color-chart-green)", "`Needs approval` badge."),
     ("text_warning", "var(--app-color-text-warning)", ""),
+    ("accent_yellow", "var(--app-color-accent-yellow)", ""),
     ("icon_primary", "var(--app-color-icon-primary)", ""),
     ("icon_secondary", "var(--app-color-icon-secondary)", ""),
     ("icon_tertiary", "var(--app-color-icon-tertiary)", ""),
