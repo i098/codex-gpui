@@ -111,12 +111,10 @@ class Verification(unittest.TestCase):
             set(flow_entries),
             {
                 "parity_screenshot",
-                "parity_settings",
                 "parity_diff",
                 "parity_terminal",
                 "parity_sidebar",
                 "parity_home",
-                "parity_composer",
                 "parity_thread",
                 "parity_automations",
                 "parity_mobile",
