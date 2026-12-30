@@ -828,6 +828,11 @@ impl Fx {
     }
 
     pub fn at(&self, screen: &str, key: &str) -> Result<(f32, f32)> {
+        let [x, y, w, h] = self.rect(screen, key)?;
+        Ok((x + w / 2., y + h / 2.))
+    }
+
+    pub fn rect(&self, screen: &str, key: &str) -> Result<[f32; 4]> {
         let path = format!("{ROOT}/refs/{screen}/dark@1280x832.spec.json");
         let spec: Value = serde_json::from_slice(&fs::read(&path).context(path.clone())?)?;
         let rect = spec["nodes"]
@@ -844,8 +849,7 @@ impl Fx {
             })
             .map(|n| &n["rect"])
             .with_context(|| format!("{path}: no element {key:?}"))?;
-        let r: [f32; 4] = serde_json::from_value(rect.clone())?;
-        Ok((r[0] + r[2] / 2., r[1] + r[3] / 2.))
+        Ok(serde_json::from_value(rect.clone())?)
     }
 
     pub fn sync_unread_destinations(&mut self, spec_path: &Path) -> Result<()> {

@@ -731,13 +731,13 @@ pub(super) struct Row {
     links: Vec<(String, String)>,
 }
 
-/// A row of an open group: `Ran <command>`, `Read <file>`, `Edited <file> +4 -0`.
+/// A row of an open group: `<command>`, `Read <file>`, `Edited <file> +4 -0`.
 pub(super) struct GroupRow {
     icon: &'static str,
     verb: String,
     file: Option<String>,
     stats: Option<(usize, usize)>,
-    /// A `Ran` row's shell card, shown under it while open under `shell.key`.
+    /// A command row's shell card, shown under it while open under `shell.key`.
     shell: Option<Shell>,
 }
 
@@ -1133,8 +1133,7 @@ fn group_entry<'a>(items: &[&'a ThreadItem]) -> Option<Activity<'a>> {
                     .filter_map(|a| a.name.as_deref())
                     .collect();
                 // The row names the server's parse of the command (no shell quoting), the raw
-                // command line without one. ponytail: `search` and `list_files` rows also read
-                // as `Ran <command>`; the original words them per action (`Searched for …`).
+                // command line without one.
                 let parsed = match command_actions.as_slice() {
                     [] => shell_command(command, command_actions).to_owned(),
                     actions => actions
@@ -1170,7 +1169,7 @@ fn group_entry<'a>(items: &[&'a ThreadItem]) -> Option<Activity<'a>> {
                     };
                     GroupRow {
                         icon: "thread-terminal",
-                        verb: format!("Ran {parsed}"),
+                        verb: parsed,
                         file: None,
                         stats: None,
                         shell: Some(Shell {
@@ -1338,8 +1337,8 @@ fn humanize(id: &str) -> String {
 }
 
 /// A turn's items without a final answer: agent messages, running command rows and activity
-/// groups. A group is one 21 px summary row (`text/60`, white on hover, with a 14 px chevron
-/// that shows on hover and points down while open); open, its rows follow at 4 px gaps.
+/// groups. A group is one 21 px summary row (`text-tertiary`, white on hover, with a 14 px
+/// chevron that shows on hover and points down while open); open, its rows follow at 12 px gaps.
 /// Clicking the summary toggles `open` under the group's key.
 pub(super) fn activity(
     items: &[ThreadItem],
@@ -1354,6 +1353,7 @@ pub(super) fn activity(
     let fades = &view.stream_fades;
     let images = &view.mcp_images;
     let text60 = t.text_alpha_60;
+    let tertiary = t.text_tertiary;
     // Exact-width 14 px text, styled before it is boxed (see [`measured`]). The box rounds the
     // width up, or its `truncate` cuts a run that fits (`Read math.…`).
     let label = |s: String, color: Hsla| {
@@ -1373,14 +1373,14 @@ pub(super) fn activity(
     };
     let plain = |(label, w): (Div, Pixels)| boxed(label.into_any_element(), w);
     // A 21 px line: a 16 px icon, then its words.
-    let glyph = |name: &'static str| icon(name, 16., text60);
+    let glyph = |name: &'static str| icon(name, 16., tertiary);
     let row = |glyph: Icon, words: Div| {
         div()
             .h(px(21.))
             .min_w_0()
             .flex()
             .items_center()
-            .gap(px(6.))
+            .gap(px(8.))
             .child(glyph)
             .child(words)
     };
@@ -1410,8 +1410,12 @@ pub(super) fn activity(
             .child(row(glyph, boxed(label.into_any_element(), w)))
             .child(
                 // `Icon` folds its opacity into the color, so the hover sets the color.
-                icon(chevron, 14., text60.opacity(if is_open { 1. } else { 0. }))
-                    .group_hover(group, move |s| s.text_color(text60)),
+                icon(
+                    chevron,
+                    14.,
+                    tertiary.opacity(if is_open { 1. } else { 0. }),
+                )
+                .group_hover(group, move |s| s.text_color(tertiary)),
             )
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.toggle_activity(key.clone(), cx);
@@ -1428,7 +1432,7 @@ pub(super) fn activity(
             .items_start()
             .gap(px(4.))
     };
-    let mut col = div().flex().flex_col().gap(px(16.));
+    let mut col = div().flex().flex_col().gap(px(12.));
     let now = cx.background_executor().now();
     for entry in activities(
         items,
@@ -1444,7 +1448,7 @@ pub(super) fn activity(
                 markdown(text, window, t, segments)
             }
             Activity::Running(command) => {
-                row(glyph("thread-terminal"), plain(label(command.to_owned(), text60)))
+                row(glyph("thread-terminal"), plain(label(command.to_owned(), tertiary)))
             }
             Activity::PatchOutput(id, output) => mcp_output(
                 format!("patch-output-{id}"), "text", output, t,
@@ -1460,7 +1464,7 @@ pub(super) fn activity(
                 .flex_col()
                 .items_start()
                 .gap(px(4.))
-                .child(row(glyph("thread-summary"), plain(label(words, text60))))
+                .child(row(glyph("thread-summary"), plain(label(words, tertiary))))
                 .when(!text.is_empty(), |d| d.child(text60_block(text, t))),
             Activity::Reasoning {
                 key,
@@ -1479,18 +1483,18 @@ pub(super) fn activity(
                     .child(disclosure(
                         key,
                         glyph("thread-summary"),
-                        label(words, text60),
+                        label(words, tertiary),
                         is_open,
                     ))
                     .children(content)
             }
-            Activity::Review(words) => row(glyph("code-review"), plain(label(words.clone(), text60))),
+            Activity::Review(words) => row(glyph("code-review"), plain(label(words.clone(), tertiary))),
             Activity::Compaction(words) => row(
                 glyph("thread-compaction"),
-                plain(label(words.to_owned(), text60)),
+                plain(label(words.to_owned(), tertiary)),
             ),
             Activity::Row(item) => {
-                let color = if item.failed { t.text } else { text60 };
+                let color = if item.failed { t.text } else { tertiary };
                 let opens = !item.detail.is_empty() || !item.links.is_empty();
                 let is_open = opens && open.contains(&item.key);
                 // gpui's ellipsis sums each char's unkerned advance
@@ -1543,10 +1547,10 @@ pub(super) fn activity(
                         )
                     })
             }
-            Activity::Tool(icon, words) => row(glyph(icon), plain(label(words.clone(), text60))),
+            Activity::Tool(icon, words) => row(glyph(icon), plain(label(words.clone(), tertiary))),
             Activity::Hook(run) => {
                 let failed = matches!(run.status.as_str(), "blocked" | "failed");
-                let color = if failed { t.text } else { text60 };
+                let color = if failed { t.text } else { tertiary };
                 div()
                     .w_full()
                     .flex()
@@ -1580,7 +1584,7 @@ pub(super) fn activity(
                 let color = if status == "failed" || error.is_some() {
                     t.text
                 } else {
-                    text60
+                    tertiary
                 };
                 let header = disclosure(key.clone(), glyph("thread-mcp"), label(mcp_label(item), color), is_open);
                 let body = || {
@@ -1744,7 +1748,7 @@ pub(super) fn activity(
                         } else {
                             image_label(item)
                         };
-                        row(glyph("diff-file-image"), plain(label(words.to_owned(), text60)))
+                        row(glyph("diff-file-image"), plain(label(words.to_owned(), tertiary)))
                     }
                 }
             }
@@ -1755,14 +1759,11 @@ pub(super) fn activity(
                 rows,
             } => {
                 let is_open = open.contains(key);
-                let header = disclosure(key.to_owned(), glyph(icon_name), label(summary, text60), is_open);
-                // Fitted icon images paint outside layers, so the fade would skip them.
-                let faded = |name| glyph(name).runtime();
+                let header = disclosure(key.to_owned(), glyph(icon_name), label(summary, tertiary), is_open)
+                    .debug_selector(|| "tool-group".into());
                 let content = || {
-                    // `vertical-scroll-fade-mask` with `--edge-fade-distance: 1.5rem`: rows that
-                    // fit show a 24 px top fade from the header's foot.
-                    // shortcut: no `max-h-56` scroll, so a list past 224 px grows unclipped.
-                    let list = body().children(rows.into_iter().map(|r| {
+                    let steps = rows.into_iter().enumerate().map(|(i, r)| {
+                        let selector = move || format!("tool-row-{i}");
                         if let Some(shell) = r.shell {
                             let is_open = open.contains(&shell.key);
                             let key = shell.key.clone();
@@ -1772,31 +1773,53 @@ pub(super) fn activity(
                                 .flex()
                                 .flex_col()
                                 .items_start()
-                                .child(disclosure(key, faded(r.icon), label(r.verb, text60), is_open))
+                                .debug_selector(selector)
+                                .child(disclosure(key, glyph(r.icon), label(r.verb, tertiary), is_open))
                                 .children(view.expansion(&shell.key, is_open, shell_body, window, cx));
                         }
                         let mut words = div()
                             .flex()
                             .items_center()
-                            .gap(px(4.))
-                            .child(plain(label(r.verb, text60)));
+                            .child(plain(label(r.verb, tertiary)));
                         if let Some(file) = r.file {
-                            // A file link: `text/30` after `Read`, `text-tertiary` after
-                            // `Edited`. ponytail: solid underline, GPUI has no dotted one.
-                            let color = match r.stats {
-                                Some(_) => t.text_tertiary,
-                                None => t.text.opacity(0.3),
-                            };
-                            let (link, w) = label(file, color);
-                            words = words
-                                .child(plain((link.underline().text_decoration_color(color), w)));
+                            let (link, w) = label(file, tertiary);
+                            words = words.child(
+                                plain((link, w))
+                                    .relative()
+                                    .ml(width(window, " ", 14., 430., None))
+                                    .child(dotted_underline(tertiary)),
+                            );
                         }
                         if let Some((added, removed)) = r.stats {
-                            words = words.children(stats(added, removed, text60));
+                            words = words.child(
+                                div()
+                                    .ml(px(4.))
+                                    .flex()
+                                    .gap(px(4.))
+                                    .children(stats(added, removed, text60)),
+                            );
                         }
-                        row(faded(r.icon), words)
-                    }));
-                    list.layer().child(shapes::top_fade(px(24.)))
+                        row(glyph(r.icon), words).debug_selector(selector)
+                    });
+                    div()
+                        .relative()
+                        .w_full()
+                        .pt(px(12.))
+                        .pl(px(24.))
+                        .flex()
+                        .flex_col()
+                        .items_start()
+                        .gap(px(12.))
+                        .children(steps)
+                        .child(
+                            div()
+                                .absolute()
+                                .left(px(8.))
+                                .top(px(12.))
+                                .bottom_0()
+                                .w(px(1.))
+                                .bg(t.border),
+                        )
                 };
                 div()
                     .flex()
@@ -1881,6 +1904,28 @@ pub(super) fn memory_citations(
     )
 }
 
+fn dotted_underline(color: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            let scale = window.scale_factor();
+            let dot = px(1. / scale);
+            let y = px((f32::from(bounds.top() + px(17.45)) * scale).round() / scale);
+            let end = (f32::from(bounds.right()) * scale).floor() - 3.;
+            let mut x = (f32::from(bounds.left()) * scale).ceil() + 3.;
+            while x <= end {
+                window.paint_quad(gpui::fill(
+                    Bounds::new(gpui::point(px(x / scale), y), gpui::size(dot, dot)),
+                    color,
+                ));
+                x += 2.;
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
 fn text60_block(body: String, t: &Theme) -> Div {
     div()
         .w_full()
@@ -1958,7 +2003,7 @@ fn mcp_label(item: &ThreadItem) -> String {
     format!("{server}.{tool}")
 }
 
-/// The card under an open `Ran` row, 8 px below it and 4 px above the next row, 10 px short
+/// The card under an open command row, 8 px below it and 16 px above the next row, 10 px short
 /// of the column (the original's row list keeps that for its scrollbar): a 27 px `Shell`
 /// header, `$ command`, the output (144 px max; ponytail: scrolls from the top, the original
 /// sticks to the bottom) and a 27 px footer with `Success` or `Exit code N` at the right.
@@ -2181,6 +2226,42 @@ mod tests {
         ] {
             assert_eq!(skill_name(path, "/repo"), None, "{path}");
         }
+    }
+
+    #[test]
+    fn tool_rows_name_what_the_26_1120_thread_tools_capture_names() {
+        let read: bridge::types::ThreadReadResponse =
+            crate::fixture::response("readback.jsonl", "thread/read", 1);
+        let steps = read.thread.turns[0]
+            .items
+            .iter()
+            .filter(|item| {
+                matches!(
+                    item,
+                    ThreadItem::CommandExecution { .. } | ThreadItem::FileChange { .. }
+                )
+            })
+            .collect::<Vec<_>>();
+        let Some(Activity::Group { rows, .. }) = group_entry(&steps) else {
+            panic!("the recorded turn has one tool group")
+        };
+        assert_eq!(
+            rows.iter()
+                .map(|row| (row.verb.as_str(), row.file.as_deref()))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "pwd; rg --files -g AGENTS.md -g math.py -g '!node_modules'",
+                    None
+                ),
+                ("Read", Some("math.py")),
+                ("Edited", Some("math.py")),
+                (
+                    "python3 -c 'from src.math import subtract; print(subtract(5, 3))'",
+                    None
+                ),
+            ]
+        );
     }
 
     #[test]

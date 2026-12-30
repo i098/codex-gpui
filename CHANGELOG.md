@@ -27,6 +27,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - In full view with the sidebar closed, side panel tabs start after the Back and Forward buttons instead of over them.
 - Draw keyboard focus rings as a 2 px outer outline on transparent composer pills instead of filling behind them, and stop the model picker overflow wrapper from clipping the ring.
 - Keep Summary clicks off the thread buttons below, show the project and branch in Git chats, and align Changes paths, tabs and dark thread colors with Codex 26.1120 (#1639, #1640).
+- Threads match Codex 26.1120: tool rows show the bare command without `Ran`, sit indented on a rule line with dotted file links, and a thread without a side panel scrolls under the titlebar with the original's top fade. The Changes options menu opens 5 px lower, as in Codex 26.1120, and its open button is highlighted. The Summary card of a Git chat shows a branch icon and no unused menu button.
 - Sync annotation multi-select, site annotation API, and blocked-site settings to standalone browser windows when opened and when Settings or account state change.
 - Recents: a chat with a pending approval request shows the green `Needs approval` badge at once, a chat moves to the top when its turn starts, unread dots, the one on the bell included, are white in dark and black in light, and the open chat's title has the full text colour, as in 26.1120.
 - Onboarding and the sidebar now read saved projects when the local Codex app-server does not support `project/list`.

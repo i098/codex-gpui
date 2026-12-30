@@ -372,6 +372,7 @@ impl Root {
             shell.new_tab = first_run.is_none();
             shell.chat_chrome = first_run.is_none();
             shell.main_composited = false;
+            shell.main_under_titlebar = false;
             shell.set_main(main, cx);
         });
         self.split =

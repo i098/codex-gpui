@@ -2,12 +2,9 @@
 //! mask layer's alpha (`DstIn`) before it composites the layer, which the shader does to the
 //! GPUI layer's pixel with [`DST_IN`] sprites.
 
-use crate::skia::{
-    ARGB32, Blits, CLIP, DST_IN, MASK, OPACITY, paint_sprites, sprites, tile_pixels,
-};
-use gpui::{App, Bounds, Corners, Hsla, Pixels, Rgba, Window};
+use crate::skia::{Blits, CLIP, DST_IN, MASK, OPACITY, paint_sprites, sprites, tile_pixels};
+use gpui::{App, Bounds, Corners, Hsla, Pixels, Window};
 use skia_safe::{Color4f, Paint, RRect, Rect, Vector};
-use std::collections::BTreeMap;
 
 pub(crate) fn paint_opacity(alpha: u8, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
     let scale = window.scale_factor();
@@ -204,53 +201,4 @@ pub(crate) fn paint_rounded_clip(
         out
     });
     paint_sprites(&sprites, Hsla::default(), [0, 0], window, cx);
-}
-
-/// `crate::paint_clipped_tile` on macOS.
-pub(crate) fn paint_clipped_tile(
-    px: &dyn Fn(i32, i32, u8) -> [u8; 4],
-    solid: bool,
-    radius: Corners<Pixels>,
-    bounds: Bounds<Pixels>,
-    window: &mut Window,
-    cx: &App,
-) {
-    let s = window.scale_factor();
-    for (_, [x0, y0, w, h], m) in corner_coverage(radius, bounds, s) {
-        // The px of partial coverage by their straight 8-bit color: the shader premultiplies
-        // it back (`div255(c * a)`) to the tile's px.
-        let mut by_color: BTreeMap<[u8; 4], Vec<u8>> = BTreeMap::new();
-        for (k, &c) in m.iter().enumerate() {
-            let (x, y) = (x0 + k as i32 % w, y0 + k as i32 / w);
-            let p = px(x, y, c);
-            if c == 0 || c == 255 || p[3] == 0 {
-                continue;
-            }
-            let a = u32::from(p[3]);
-            let straight = p.map(|v| {
-                (0..=255u32)
-                    .find(|c| crate::skia::div255(c * a) == u32::from(v))
-                    .unwrap_or(255) as u8
-            });
-            let plane = by_color
-                .entry([straight[0], straight[1], straight[2], p[3]])
-                .or_insert_with(|| vec![0; m.len()]);
-            plane[k] = c;
-        }
-        for (color, plane) in by_color {
-            let mut hash = std::hash::DefaultHasher::new();
-            std::hash::Hash::hash(&plane, &mut hash);
-            let key = format!(
-                "clipped_tile {x0} {y0} {w} {solid} {color:?} {:016x}",
-                std::hash::Hasher::finish(&hash)
-            );
-            let mode = if solid { MASK } else { ARGB32 };
-            let sprites = sprites(key, || {
-                let blits = plane.iter().map(|&m| [m, mode, 0, MASK] as Blits);
-                ([x0, y0, w, h], blits.collect())
-            });
-            let [r, g, b, a] = color.map(|v| f32::from(v) / 255.);
-            paint_sprites(&sprites, Rgba { r, g, b, a }.into(), [0, 0], window, cx);
-        }
-    }
 }
