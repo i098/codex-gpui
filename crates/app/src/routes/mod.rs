@@ -199,6 +199,8 @@ impl Root {
     /// Shows the route (loading its thread if needed), pushes history into the shell and
     /// persists the state.
     pub(crate) fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let on_space = self.state.route == Route::Space;
+        self.use_space_tabs(on_space);
         cx.set_global(ui::screens::settings::AppServer(self.bridge.clone()));
         crate::storage::install_services(cx);
         crate::connections::sync(cx);
@@ -235,7 +237,13 @@ impl Root {
         self.plugins_page = None;
         self.sites_page = None;
         self.security_cloud_page = None;
-        self.space_page = None;
+        let open_space = self
+            .page
+            .clone()
+            .filter(|_| on_space && self.space_page.is_some());
+        if open_space.is_none() {
+            self.space_page = None;
+        }
         self.maps_page = None;
         self.images_page = None;
         self.gpts_page = None;
@@ -264,7 +272,7 @@ impl Root {
             Route::Archive => Some(archive::page(self, cx)),
             Route::Thread(_) if self.scheduled_thread() => Some(automations::thread(self, cx)),
             Route::Mobile => Some(mobile::page(self, cx)),
-            Route::Space => Some(space::page(self, cx)),
+            Route::Space => Some(open_space.unwrap_or_else(|| space::page(self, window, cx))),
             Route::PullRequests(selected) => Some(self.pull_requests_shell(selected, window, cx)),
             Route::Security => Some(crate::security::shell(self, window, cx)),
             Route::Plugins(path) => Some(self.plugins_shell(path, window, cx)),
@@ -366,10 +374,20 @@ impl Root {
             shell.main_composited = false;
             shell.set_main(main, cx);
         });
-        self.split = view.map(|view| {
-            let panel = self.side_tabs_view(&view, cx);
-            with_side_tabs(shell.clone(), view, panel, self.workspace_layout(), cx)
-        });
+        self.split =
+            if let (Some(shell), Some(space)) = (self.page.clone(), self.space_page.clone()) {
+                let panel = self.side_tabs_view(None, cx);
+                let layout = self.workspace_layout();
+                if layout == WorkspaceLayout::Full {
+                    space.update(cx, |space, _| space.hovered = None);
+                }
+                Some(with_side_tabs(shell, space, panel, layout, cx))
+            } else {
+                view.map(|view| {
+                    let panel = self.side_tabs_view(Some(&view), cx);
+                    with_side_tabs(shell.clone(), view, panel, self.workspace_layout(), cx)
+                })
+            };
         self.sync_browser_pages(cx);
         window.focus(&self.route_focus(cx), cx);
         // Navigation loads the thread's queue; a side panel change re-syncs without one (s028).

@@ -3,10 +3,11 @@ use crate::common;
 use anyhow::{Context as _, Result, bail, ensure};
 use app::host::{Host, Request};
 use common::Fx;
+use gpui::Entity;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use ui::screens::space::{
-    document::{BlockEntry, Content, Document, Edit, EditorUi, Overlay, visualizations},
+    document::{BlockEntry, Content, Edit, Overlay, PageView},
     library::{Items, Tab},
 };
 
@@ -30,7 +31,10 @@ impl Host for Backend {
         };
         let reply = match (method, path) {
             ("GET", "/spaces/v2") => json!({"items": [], "next_cursor": null}),
-            ("GET", "/pages") => json!({"items": [], "next_cursor": null}),
+            ("GET", "/pages") => json!({
+                "items": [{"page_id": "doc-1", "title": "Welcome", "document_type": "page"}],
+                "next_cursor": null
+            }),
             ("GET", "/files/library/nodes") => {
                 let mut items = Vec::new();
                 if param("parent_directory_id").is_none() {
@@ -66,6 +70,13 @@ impl Host for Backend {
             _ => bail!("unexpected {method} {url}"),
         };
         Ok(json!({"status": 200, "body": reply.to_string()}))
+    }
+}
+
+fn open_page(root: &app::Root) -> Option<Entity<PageView>> {
+    match root.side_panel()? {
+        app::SidePanel::Page(key) => root.page_tab(key).cloned(),
+        _ => None,
     }
 }
 
@@ -205,17 +216,21 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
     fx.root
         .update(&mut fx.cx, |root, cx| root.set_host(backend, cx));
     fx.action(Box::new(ui::OpenSpace))?;
-    let page = fx
-        .read(|root, _| root.space_page().cloned())
-        .context("space page")?;
+    fx.wait("the Pages list", |fx| fx.visible_id("page-doc-1"))?;
+    fx.click_id("page-doc-1")?;
+    fx.wait("the closed room", |fx| {
+        fx.read(|root, cx| {
+            open_page(root)
+                .is_some_and(|page| matches!(page.read(cx).document.content, Content::Failed))
+        })
+    })?;
+    let page = fx.read(|root, _| open_page(root)).context("open page")?;
     let (edit_tx, edit_rx) = async_channel::unbounded();
 
     fx.cx.update(|cx| {
-        page.update(cx, |p, cx| {
-            p.document = Some(Document {
-                id: "doc-1".into(),
-                title: "Welcome".into(),
-                content: Content::Ready {
+        page.update(cx, |page, cx| {
+            page.set_content(
+                Content::Ready {
                     title: "Welcome".into(),
                     blocks: vec![
                         BlockEntry {
@@ -245,10 +260,8 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
                     ],
                     edit: Some(edit_tx.clone()),
                 },
-                ui: EditorUi::default(),
-                visualizations: visualizations::State::default(),
-            });
-            cx.notify();
+                cx,
+            )
         });
     });
     fx.cx.run_until_parked();
@@ -256,7 +269,6 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
     require_selectors(
         &mut fx,
         &[
-            "document-space",
             "document-share",
             "document-template",
             "document-title-input",
@@ -288,23 +300,11 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
     fx.click_id("savings-years-down")?;
     fx.click_id("solar-planet-2")?;
     fx.click_id("piano-white-0")?;
-    let white_key = fx.read(|_, cx| {
-        page.read(cx)
-            .document
-            .as_ref()
-            .and_then(|d| d.visualizations.active_key)
-    });
+    let white_key = fx.read(|_, cx| page.read(cx).document.visualizations.active_key);
     ensure!(white_key == Some(0), "piano-white-0: {white_key:?}");
 
     fx.click_id("piano-black-0")?;
-    let viz = fx
-        .read(|_, cx| {
-            page.read(cx)
-                .document
-                .as_ref()
-                .map(|d| d.visualizations.clone())
-        })
-        .context("visualizations state")?;
+    let viz = fx.read(|_, cx| page.read(cx).document.visualizations.clone());
     ensure!(viz.savings.annual_rate_pct == 6, "{viz:?}");
     ensure!(viz.savings.monthly_dollars == 600, "{viz:?}");
     ensure!(viz.savings.years == 5, "{viz:?}");
@@ -333,7 +333,7 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
             "unexpected {selector} edits: {edits:?}"
         );
         let markdown = fx.read(|_, cx| {
-            let doc = page.read(cx).document.as_ref()?;
+            let doc = &page.read(cx).document;
             let Content::Ready { blocks, .. } = &doc.content else {
                 return None;
             };
@@ -374,8 +374,7 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
     ] {
         fx.cx.update(|cx| {
             page.update(cx, |p, cx| {
-                p.set_document(
-                    "doc-1",
+                p.set_content(
                     Content::Ready {
                         title: "Welcome".into(),
                         blocks: vec![BlockEntry {
@@ -423,8 +422,7 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
 
     fx.cx.update(|cx| {
         page.update(cx, |p, cx| {
-            p.set_document(
-                "doc-1",
+            p.set_content(
                 Content::Ready {
                     title: "Empty".into(),
                     blocks: Vec::new(),
@@ -458,24 +456,14 @@ fn document_and_visualization_controls_are_targetable_by_debug_selector() -> Res
         ],
     )?;
     fx.click_id("share-invite-send")?;
-    ensure!(fx.read(|_, cx| {
-        page.read(cx)
-            .document
-            .as_ref()
-            .is_some_and(|d| d.ui.share_error)
-    }));
+    ensure!(fx.read(|_, cx| page.read(cx).document.ui.share_error));
 
     fx.click_id("share-close")?;
     fx.advance(ui::motion::BASIC)?;
-    ensure!(fx.read(|_, cx| {
-        page.read(cx)
-            .document
-            .as_ref()
-            .is_some_and(|d| d.ui.share_menu == Overlay::Closed)
-    }));
+    ensure!(fx.read(|_, cx| page.read(cx).document.ui.share_menu == Overlay::Closed));
 
-    fx.click_id("document-space")?;
-    ensure!(fx.read(|_, cx| page.read(cx).document.is_none()));
+    fx.click_id("side-tab-close-0")?;
+    ensure!(fx.read(|root, _| open_page(root).is_none()));
 
     Ok(())
 }

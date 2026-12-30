@@ -404,6 +404,8 @@ mod space_debug_selectors;
 mod space_library;
 #[path = "space_library_share.rs"]
 mod space_library_share;
+#[path = "space_page_tab.rs"]
+mod space_page_tab;
 #[path = "space_sites.rs"]
 mod space_sites;
 #[path = "start_failure.rs"]

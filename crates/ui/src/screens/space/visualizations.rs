@@ -1,4 +1,4 @@
-use super::SpacePage;
+use super::PageView;
 use crate::{motion, text};
 use gpui::{
     Animation, AnimationExt, Context, Div, InteractiveElement, IntoElement, ParentElement,
@@ -342,7 +342,7 @@ pub(super) fn render(
     kind: Kind,
     state: &State,
     window: &mut Window,
-    cx: &mut Context<SpacePage>,
+    cx: &mut Context<PageView>,
 ) -> Div {
     match kind {
         Kind::Savings => render_savings(&state.savings, window, cx),
@@ -370,8 +370,8 @@ fn chip_button(
     id: impl Into<SharedString>,
     label: &'static str,
     t: &Theme,
-    cx: &mut Context<SpacePage>,
-    on_press: impl Fn(&mut SpacePage, &mut Context<SpacePage>) + 'static,
+    cx: &mut Context<PageView>,
+    on_press: impl Fn(&mut PageView, &mut Context<PageView>) + 'static,
 ) -> gpui::Stateful<Div> {
     let id = id.into();
     let selector = id.to_string();
@@ -395,11 +395,7 @@ fn chip_button(
         .child(label)
 }
 
-fn render_savings(
-    savings: &SavingsState,
-    _window: &mut Window,
-    cx: &mut Context<SpacePage>,
-) -> Div {
+fn render_savings(savings: &SavingsState, _window: &mut Window, cx: &mut Context<PageView>) -> Div {
     let t = cx.theme().clone();
     let total = format_dollars(savings.future_value());
     let bars = savings.bars();
@@ -415,10 +411,8 @@ fn render_savings(
         .items_center()
         .gap(px(6.))
         .child(chip_button("savings-rate-down", "-", &t, cx, |page, cx| {
-            if let Some(doc) = page.document.as_mut() {
-                doc.visualizations.savings.adjust_rate(-1);
-                cx.notify();
-            }
+            page.document.visualizations.savings.adjust_rate(-1);
+            cx.notify();
         }))
         .child(text(
             format!("{}%", savings.annual_rate_pct),
@@ -428,10 +422,8 @@ fn render_savings(
             t.text_secondary,
         ))
         .child(chip_button("savings-rate-up", "+", &t, cx, |page, cx| {
-            if let Some(doc) = page.document.as_mut() {
-                doc.visualizations.savings.adjust_rate(1);
-                cx.notify();
-            }
+            page.document.visualizations.savings.adjust_rate(1);
+            cx.notify();
         }))
         .child(chip_button(
             "savings-monthly-down",
@@ -439,10 +431,8 @@ fn render_savings(
             &t,
             cx,
             |page, cx| {
-                if let Some(doc) = page.document.as_mut() {
-                    doc.visualizations.savings.adjust_monthly(-100);
-                    cx.notify();
-                }
+                page.document.visualizations.savings.adjust_monthly(-100);
+                cx.notify();
             },
         ))
         .child(text(
@@ -458,10 +448,8 @@ fn render_savings(
             &t,
             cx,
             |page, cx| {
-                if let Some(doc) = page.document.as_mut() {
-                    doc.visualizations.savings.adjust_monthly(100);
-                    cx.notify();
-                }
+                page.document.visualizations.savings.adjust_monthly(100);
+                cx.notify();
             },
         ))
         .child(chip_button(
@@ -470,10 +458,8 @@ fn render_savings(
             &t,
             cx,
             |page, cx| {
-                if let Some(doc) = page.document.as_mut() {
-                    doc.visualizations.savings.adjust_years(-1);
-                    cx.notify();
-                }
+                page.document.visualizations.savings.adjust_years(-1);
+                cx.notify();
             },
         ))
         .child(text(
@@ -484,10 +470,8 @@ fn render_savings(
             t.text_secondary,
         ))
         .child(chip_button("savings-years-up", "+", &t, cx, |page, cx| {
-            if let Some(doc) = page.document.as_mut() {
-                doc.visualizations.savings.adjust_years(1);
-                cx.notify();
-            }
+            page.document.visualizations.savings.adjust_years(1);
+            cx.notify();
         }));
 
     let bars_row = div()
@@ -538,7 +522,7 @@ fn render_savings(
 fn render_solar(
     selected_planet: Option<usize>,
     _window: &mut Window,
-    cx: &mut Context<SpacePage>,
+    cx: &mut Context<PageView>,
 ) -> Div {
     let t = cx.theme().clone();
     let orbits = div()
@@ -572,15 +556,13 @@ fn render_solar(
                 .when(selected, |d| d.border_2().border_color(ring_color))
                 .hover(|s| s.opacity(0.85))
                 .on_click(cx.listener(move |page, _, _, cx| {
-                    if let Some(doc) = page.document.as_mut() {
-                        doc.visualizations.selected_planet =
-                            if doc.visualizations.selected_planet == Some(index) {
-                                None
-                            } else {
-                                Some(index)
-                            };
-                        cx.notify();
-                    }
+                    page.document.visualizations.selected_planet =
+                        if page.document.visualizations.selected_planet == Some(index) {
+                            None
+                        } else {
+                            Some(index)
+                        };
+                    cx.notify();
                 }))
                 .child(
                     div()
@@ -630,7 +612,7 @@ fn render_solar(
 fn render_piano(
     active_key: Option<usize>,
     _window: &mut Window,
-    cx: &mut Context<SpacePage>,
+    cx: &mut Context<PageView>,
 ) -> Div {
     let t = cx.theme().clone();
     let badge = match active_key.and_then(key_at) {
@@ -684,15 +666,13 @@ fn render_piano(
                 .pb(px(6.))
                 .hover(|s| s.opacity(0.9))
                 .on_click(cx.listener(move |page, _, _, cx| {
-                    if let Some(doc) = page.document.as_mut() {
-                        doc.visualizations.active_key =
-                            if doc.visualizations.active_key == Some(index) {
-                                None
-                            } else {
-                                Some(index)
-                            };
-                        cx.notify();
-                    }
+                    page.document.visualizations.active_key =
+                        if page.document.visualizations.active_key == Some(index) {
+                            None
+                        } else {
+                            Some(index)
+                        };
+                    cx.notify();
                 }))
                 .child(text(key.label, 10., 12., 500., rgb(0x525252).into()))
         }))
@@ -716,15 +696,13 @@ fn render_piano(
                 .cursor_pointer()
                 .hover(|s| s.opacity(0.9))
                 .on_click(cx.listener(move |page, _, _, cx| {
-                    if let Some(doc) = page.document.as_mut() {
-                        doc.visualizations.active_key =
-                            if doc.visualizations.active_key == Some(index) {
-                                None
-                            } else {
-                                Some(index)
-                            };
-                        cx.notify();
-                    }
+                    page.document.visualizations.active_key =
+                        if page.document.visualizations.active_key == Some(index) {
+                            None
+                        } else {
+                            Some(index)
+                        };
+                    cx.notify();
                 }))
         }));
 

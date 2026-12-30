@@ -25,7 +25,7 @@ mod share_snapshot;
 pub(crate) mod shortcuts;
 mod slash_commands;
 mod thread_menu;
-mod workspace;
+pub(crate) mod workspace;
 pub(crate) use command_destinations::OpenThreadInNewWindow;
 
 /// Called by [`crate::init`], after the app's own bindings.

@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ui::screens::diff::panel::OpenFile;
+use ui::workspace::WorkspaceLayout;
 
 #[test]
 fn proxy() {
@@ -216,7 +217,14 @@ fn open_new_page_tab(fx: &mut Fx) -> Result<()> {
     fx.advance(Duration::ZERO)
 }
 
-fn click_left(fx: &mut Fx, id: &str) -> Result<()> {
+fn page_tab(fx: &Fx) -> Option<String> {
+    fx.read(|r, cx| match r.side_tabs() {
+        [SidePanel::Page(key)] => Some(r.page_tab(*key)?.read(cx).document.id.clone()),
+        _ => None,
+    })
+}
+
+pub(crate) fn click_left(fx: &mut Fx, id: &str) -> Result<()> {
     let row = fx.require_bounds_id(id)?;
     fx.click((f32::from(row.origin.x) + 20., f32::from(row.center().y)))
 }
@@ -245,11 +253,9 @@ fn new_page_is_shown_when_gate_is_on_and_posts_exact_body() -> Result<()> {
         fx.advance(Duration::ZERO).is_ok() && fx.visible_id("new-tab-new-page")
     })?;
     click_left(&mut fx, "new-tab-new-page")?;
-    fx.wait("created Space page", |fx| {
-        fx.route() == Route::Space
-            && !fx.read(|r, _| r.side_tabs().contains(&SidePanel::NewTab))
-            && host.page_posts.lock().unwrap().len() == 1
-    })?;
+    fx.wait("the created Page's tab", |fx| page_tab(fx).is_some())?;
+    ensure!(fx.route() == Route::Thread(SUBTRACT.into()));
+    ensure!(fx.read(|r, _| r.workspace_layout()) == WorkspaceLayout::Split);
     let posts = host.page_posts.lock().unwrap();
     ensure!(posts.len() == 1, "expected one POST /pages, got {posts:?}");
     let request = &posts[0];
@@ -273,10 +279,7 @@ fn new_page_is_shown_when_gate_is_on_and_posts_exact_body() -> Result<()> {
             }),
         "body {body}"
     );
-    let opened = fx.read(|r, cx| {
-        r.space_page()
-            .and_then(|page| page.read(cx).document.as_ref().map(|doc| doc.id.clone()))
-    });
+    let opened = page_tab(&fx);
     ensure!(opened.as_deref() == Some("new-page-1"), "opened {opened:?}");
     Ok(())
 }
@@ -316,7 +319,7 @@ fn new_page_double_click_creates_only_one_page() -> Result<()> {
             );
         }
     })?;
-    fx.wait("created Space page", |fx| fx.route() == Route::Space)?;
+    fx.wait("the created Page's tab", |fx| page_tab(fx).is_some())?;
     fx.cx.run_until_parked();
     let count = host.page_posts.lock().unwrap().len();
     ensure!(count == 1, "expected one POST /pages, got {count}");
