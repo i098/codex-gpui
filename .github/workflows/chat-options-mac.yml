@@ -1,0 +1,62 @@
+name: chat-options-mac
+on:
+  push:
+    branches: ['tmp/check-chat-options-mac']
+permissions:
+  contents: read
+concurrency:
+  group: chat-options-mac-${{ github.sha }}
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_PROFILE_DEV_STRIP: symbols
+  CARGO_PROFILE_TEST_STRIP: symbols
+  CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+  CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+  CARGO_INCREMENTAL: "0"
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
+        with:
+          rust-cache: true
+          rust-cache-key: macos
+      - shell: bash
+        run: |
+          set +e
+          set -uo pipefail
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out/shots" "$out/flows-parity"
+          (sw_vers; uname -m; git rev-parse HEAD) | tee "$out/env.txt"
+          python3 tools/macos_other_tests.py --list | tee "$out/macos_other_list.txt" | grep -E '^(files:|tests:|sidebar_groups:)'
+          cargo test --locked -p ui --lib -- chat_options 2>&1 | tee "$out/ui_lib.log"
+          ui_rc=${PIPESTATUS[0]}
+          cargo test --locked -p app --test app_tests --no-run 2>&1 | tee "$out/build.log"
+          build_rc=${PIPESTATUS[0]}
+          if [ "$build_rc" -eq 0 ]; then
+            CGX_SORT_SHOTS="$out/shots" cargo test --locked -p app --test app_tests -- sidebar_groups:: --test-threads=1 --nocapture 2>&1 | tee "$out/sidebar_groups.log"
+            sg_rc=${PIPESTATUS[0]}
+            find "$CARGO_TARGET_DIR" "${TMPDIR:-/tmp}" -maxdepth 4 -type d -name 'flows-parity' 2>/dev/null | while read -r dir; do
+              cp -R "$dir"/. "$out/flows-parity/" 2>/dev/null || true
+            done
+          else
+            sg_rc=1
+          fi
+          echo "ui_rc=$ui_rc build_rc=$build_rc sg_rc=$sg_rc" | tee "$out/summary.txt"
+          echo "UI_RC=$ui_rc" >>"$GITHUB_ENV"
+          echo "BUILD_RC=$build_rc" >>"$GITHUB_ENV"
+          echo "SG_RC=$sg_rc" >>"$GITHUB_ENV"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: chat-options-mac
+          path: ${{ runner.temp }}/out
+          retention-days: 3
+      - name: Fail if any check failed
+        if: env.UI_RC != '0' || env.BUILD_RC != '0' || env.SG_RC != '0'
+        run: exit 1
