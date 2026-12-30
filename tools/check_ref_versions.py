@@ -258,8 +258,9 @@ def check_icon_cases(root, manifest, allowlist):
         if prefix not in allowed_prefixes:
             errors.append(f"{CHECK_JSON_PATH}[{index}]: ref prefix {prefix!r} not in {sorted(allowed_prefixes)}")
             continue
-        if not (root / refs_prefix / rest).is_file():
-            errors.append(f"{CHECK_JSON_PATH}[{index}]: missing target {refs_prefix}/{rest}")
+        target = root / prefix / rest
+        if not target.is_file():
+            errors.append(f"{CHECK_JSON_PATH}[{index}]: missing target {prefix}/{rest}")
     return errors
 
 
