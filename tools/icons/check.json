@@ -18,7 +18,8 @@
 "fitted": true,
 "covered": false,
 "runtime": false,
-"alt_bg": false
+"alt_bg": false,
+"neighbor": true
 },
 {
 "ref": "refs/settings/dark@1440x900.png",
@@ -39,7 +40,8 @@
 "fitted": true,
 "covered": false,
 "runtime": false,
-"alt_bg": false
+"alt_bg": false,
+"neighbor": true
 },
 {
 "ref": "refs/settings/light@1280x832.png",
@@ -60,7 +62,8 @@
 "fitted": true,
 "covered": false,
 "runtime": false,
-"alt_bg": false
+"alt_bg": false,
+"neighbor": true
 },
 {
 "ref": "refs/settings/light@1440x900.png",
@@ -81,7 +84,8 @@
 "fitted": true,
 "covered": false,
 "runtime": false,
-"alt_bg": false
+"alt_bg": false,
+"neighbor": true
 },
 {
 "ref": "refs/automations/light@1280x832.png",
