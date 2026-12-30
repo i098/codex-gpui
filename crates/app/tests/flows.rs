@@ -807,7 +807,7 @@ fn cmd_comma_opens_settings() -> Result<String> {
 fn settings_back() -> Result<String> {
     let mut fx = Fx::new()?;
     fx.keys("cmd-,")?;
-    fx.click_id("back")?;
+    fx.keys("cmd-[")?;
     ensure!(fx.route() == Route::Home, "Back: {:?}", fx.route());
     ensure!(fx.composer_focused()?);
     Ok(String::new())

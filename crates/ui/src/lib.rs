@@ -406,6 +406,7 @@ pub struct Shell {
     pub selected_rail: Option<&'static str>,
     /// Titlebar `Hide sidebar` button (chat routes; Settings hides it).
     pub chat_chrome: bool,
+    pub history: bool,
     /// Titlebar `New tab` button (chat routes; Settings and Automations hide it).
     pub new_tab: bool,
     pub header_actions: Option<AnyView>,
@@ -417,6 +418,7 @@ pub struct Shell {
     /// The opaque accelerated scroller that can occlude the page frame.
     pub main_opaque_scroll: Option<gpui::ScrollHandle>,
     pub main_under_titlebar: bool,
+    pub page_sidebar: bool,
     /// A chat needs attention (unread): the rail's Home item carries the unread dot.
     pub attention: bool,
     /// Unseen, unpinned MCP destinations; `None` while their source is unavailable.
@@ -531,10 +533,12 @@ impl Shell {
             can_go_forward: false,
             selected_rail: Some("home"),
             chat_chrome: true,
+            history: true,
             new_tab: true,
             header_actions: None,
             main_composited: false,
             main_layer: false,
+            page_sidebar: false,
             main_opaque_scroll: None,
             main_under_titlebar: false,
             attention: false,
@@ -767,6 +771,17 @@ pub fn rounded_clip(
     RoundedClip {
         radius,
         corner,
+        path_end_radius: None,
+        child: child.into_any_element(),
+    }
+}
+
+fn sidebar_clip_path(on_page_layer: bool, child: impl IntoElement) -> RoundedClip {
+    let radius = px(12.);
+    RoundedClip {
+        radius,
+        corner: shapes::Corner::Round,
+        path_end_radius: Some(if on_page_layer { radius } else { px(0.) }),
         child: child.into_any_element(),
     }
 }
@@ -774,6 +789,7 @@ pub fn rounded_clip(
 pub struct RoundedClip {
     radius: Pixels,
     corner: shapes::Corner,
+    path_end_radius: Option<Pixels>,
     child: AnyElement,
 }
 
@@ -823,9 +839,20 @@ impl gpui::Element for RoundedClip {
     ) {
         let child = &mut self.child;
         let radius = Corners::all(self.radius);
-        shapes::with_rounded_clip(radius, self.corner, bounds, true, window, |window| {
-            child.paint(window, cx)
-        });
+        let paint = |window: &mut Window| child.paint(window, cx);
+        match self.path_end_radius {
+            Some(end) => {
+                let mut clip = bounds;
+                clip.size.width += self.radius;
+                let radius = Corners {
+                    top_right: end,
+                    bottom_right: end,
+                    ..radius
+                };
+                shapes::with_unsnapped_clip(clip, radius, window, paint)
+            }
+            None => shapes::with_rounded_clip(radius, self.corner, bounds, true, window, paint),
+        }
     }
 }
 
@@ -2262,7 +2289,9 @@ impl Shell {
             .flex_col()
             .overflow_hidden()
             .layer()
-            .child(
+            .when(self.page_sidebar, |d| d.window_space_recording())
+            .child(sidebar_clip_path(
+                self.page_sidebar,
                 div()
                     .size_full()
                     .flex()
@@ -2271,7 +2300,7 @@ impl Shell {
                     .left(px(-16.) * (1. - progress))
                     .opacity(progress)
                     .child(self.sidebar.clone()),
-            )
+            ))
     }
 
     /// `_MainContentSurface`'s content box, square since 26.1120: its fill paints with the page
@@ -2414,20 +2443,22 @@ impl Shell {
                     window.start_window_move();
                 }
             })
-            .child(tooltip(
-                back.left(history_left).on_click(dispatch::<GoBack>),
-                "Back",
-                Some("⌘["),
-                Side::Bottom,
-            ))
-            .child(tooltip(
-                forward
-                    .left(history_left + px(36.))
-                    .on_click(dispatch::<GoForward>),
-                "Forward",
-                Some("⌘]"),
-                Side::Bottom,
-            ))
+            .when(self.history, |d| {
+                d.child(tooltip(
+                    back.left(history_left).on_click(dispatch::<GoBack>),
+                    "Back",
+                    Some("⌘["),
+                    Side::Bottom,
+                ))
+                .child(tooltip(
+                    forward
+                        .left(history_left + px(36.))
+                        .on_click(dispatch::<GoForward>),
+                    "Forward",
+                    Some("⌘]"),
+                    Side::Bottom,
+                ))
+            })
             .when(self.chat_chrome, |d| {
                 d.child(tooltip(
                     focus::ring(
@@ -2787,7 +2818,7 @@ impl Render for Shell {
                         .top(Theme::TITLEBAR_HEIGHT)
                         .bottom_0()
                         .w(r * 2.)
-                        .layer()
+                        .when(!self.page_sidebar, |d| d.layer())
                         .child(
                             div()
                                 .debug_selector(|| "rail-divider".into())
@@ -2798,6 +2829,7 @@ impl Render for Shell {
                                 .w(px(1. / scale))
                                 .child(shapes::decoration(shapes::Decoration {
                                     fill: Some(t.border),
+                                    fill_layer: self.page_sidebar,
                                     ..Default::default()
                                 })),
                         ),

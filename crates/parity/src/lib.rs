@@ -662,6 +662,49 @@ fn main_panel_edge_matches_home_reference() -> Result<()> {
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn settings_and_composer_match_reference() -> Result<()> {
+    std::panic::set_hook(Box::new(|info| {
+        eprintln!("{info}");
+        std::process::exit(101);
+    }));
+
+    let refs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../refs");
+    type Build = fn(&mut Window, &mut App) -> AnyView;
+    let screens: [(&str, Build); 2] = [
+        ("settings", ui::screens::settings::build),
+        ("composer", ui::screens::composer::build),
+    ];
+    for (screen, build) in screens {
+        for theme in ["dark", "light"] {
+            let case = Case {
+                screen,
+                theme,
+                build,
+            };
+            for (w, h) in [(1280, 832), (1440, 900)] {
+                let name = format!("{screen}/{theme}@{w}x{h}");
+                let port = render(&case, Arc::new(theme::Assets), w, h)?;
+                let reference = image::open(refs.join(format!("{name}.png")))?.into_rgba8();
+                let spec: Spec =
+                    serde_json::from_slice(&fs::read(refs.join(format!("{name}.spec.json")))?)?;
+                let (counts, _, _) = compare(&reference, &port, &text_mask(&spec, w * 2, h * 2));
+                assert_eq!(
+                    counts.diff_px_outside_text, 0,
+                    "{name}: pixels outside text differ"
+                );
+                assert!(
+                    counts.text_diff_ratio <= MAX_TEXT_DIFF_RATIO,
+                    "{name}: {:.2}% of text pixels differ",
+                    counts.text_diff_ratio * 100.
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

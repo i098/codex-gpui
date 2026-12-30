@@ -454,6 +454,7 @@ fn superellipse_half_corner(curvature: f32) -> [Pt; 3] {
 pub(crate) enum Op {
     /// `FillContouredRect` (background color).
     Fill(Contour),
+    LayerFill(Contour),
     /// The fill rect inside an AA clip of the contour: an `Op::ClipLayer` whose border is
     /// transparent holds the fill alone, and cc folds a layer of one draw into that draw.
     ClipFill(Contour),
@@ -471,7 +472,10 @@ pub(crate) enum Op {
         s: [f32; 4],
     },
     /// Inset `box-shadow` layer (`PaintInsetBoxShadow`); `bounds` is the padding box.
-    Inset { bounds: Contour, s: [f32; 4] },
+    Inset {
+        bounds: Contour,
+        s: [f32; 4],
+    },
     /// A fill (`fill`) under a translucent border (the op's color) in Blink's
     /// `kBackgroundBleedClipLayer`: inside an AA clip of `outer`, a layer holding the fill
     /// rect and the border.
@@ -522,6 +526,7 @@ impl Op {
     pub(crate) fn moved(self, offset: [f32; 2]) -> Self {
         match self {
             Self::Fill(contour) => Self::Fill(contour.moved(offset)),
+            Self::LayerFill(contour) => Self::LayerFill(contour.moved(offset)),
             Self::ClipFill(contour) => Self::ClipFill(contour.moved(offset)),
             Self::Border {
                 outer,
@@ -578,6 +583,7 @@ impl Op {
     pub(crate) fn bbox(&self) -> [i32; 4] {
         let r = match self {
             Op::Fill(c)
+            | Op::LayerFill(c)
             | Op::ClipFill(c)
             | Op::Border { outer: c, .. }
             | Op::Inset { bounds: c, .. }
@@ -597,6 +603,11 @@ impl Op {
 
     pub(crate) fn draw(&self, c: &Canvas, col: Color4f) {
         match *self {
+            Op::LayerFill(contour) => {
+                c.save_layer(&skia_safe::canvas::SaveLayerRec::default());
+                Op::Fill(contour).draw(c, col);
+                c.restore();
+            }
             Op::Fill(contour) if contour.round_curvature() => contour.fill(c, &fill_paint(col)),
             Op::Fill(contour) | Op::ClipFill(contour) => {
                 // Blink's slow background path (`RoundedInnerRectClipper`): the snapped rect
@@ -2174,16 +2185,9 @@ pub(crate) fn with_layer<R>(
     let s = window.scale_factor();
     let [l, t, r, b] =
         [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()].map(|v| f32::from(v) * s);
-    // The device px around the layer, so no anti-aliased clip edge reaches them.
-    let corners = [
-        (l - 1., t - 1.),
-        (r + 1., t - 1.),
-        (r + 1., b + 1.),
-        (l - 1., b + 1.),
-    ];
     let outer = CLIPS.with_borrow_mut(|c| {
         let outer = c.clone();
-        c.retain(|(clip, _)| !corners.iter().all(|&p| clip.path().contains(p)));
+        c.retain(|(clip, _)| !covers(clip, bounds, s));
         outer
     });
     let mut bounds = [
@@ -2219,13 +2223,31 @@ pub(crate) fn with_layer<R>(
     out
 }
 
+fn covers(clip: &Contour, bounds: Bounds<Pixels>, scale: f32) -> bool {
+    let [l, t, r, b] = [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()]
+        .map(|v| f32::from(v) * scale);
+    let one_px_outside = [
+        (l - 1., t - 1.),
+        (r + 1., t - 1.),
+        (r + 1., b + 1.),
+        (l - 1., b + 1.),
+    ];
+    let path = clip.path();
+    one_px_outside.iter().all(|&p| path.contains(p))
+}
+
 /// The active [`CLIPS`] in `layer`'s space.
 fn clips(window: &Window, layer: Layer) -> Vec<Contour> {
     let [x, y] = layer.origin.map(|v| -v as f32);
     let inner = Layer::new(window, None).anchor();
+    let exact = window
+        .composited_layer()
+        .and_then(|(bounds, exact)| exact.then_some(bounds));
+    let scale = window.scale_factor();
     CLIPS.with_borrow(|c| {
         c.iter()
             .filter(|(_, only)| only.is_none_or(|o| o == inner))
+            .filter(|(clip, _)| exact.is_none_or(|bounds| !covers(clip, bounds, scale)))
             .map(|(c, _)| c.moved([x, y]))
             .collect()
     })
@@ -2807,7 +2829,12 @@ pub(crate) fn ops(d: &Decoration, bounds: Bounds<Pixels>, s: f32) -> (Contour, V
         // BackgroundContouredRectAdjustedForBleedAvoidance: half the border width inside.
         background.rr.outset(-width / 2.);
     }
-    ops.extend(d.fill.map(|color| (Op::Fill(background), color)));
+    let fill = if d.fill_layer {
+        Op::LayerFill(background)
+    } else {
+        Op::Fill(background)
+    };
+    ops.extend(d.fill.map(|color| (fill, color)));
     ops.extend(
         d.shadows
             .iter()

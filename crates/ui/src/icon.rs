@@ -474,6 +474,8 @@ mod tests {
         runtime: bool,
         #[serde(default)]
         alt_bg: bool,
+        #[serde(default)]
+        neighbor: bool,
     }
 
     fn default_true() -> bool {
@@ -567,9 +569,10 @@ mod tests {
 
     fn diff(image: &image::RgbaImage, reference: &image::RgbaImage, c: &Case) -> u32 {
         let (w, h) = c.device();
+        let margin = u32::from(!c.neighbor);
         let mut n = 0;
-        for y in c.y - 1..c.y + h + 1 {
-            for x in c.x - 1..c.x + w + 1 {
+        for y in c.y - margin..c.y + h + margin {
+            for x in c.x - margin..c.x + w + margin {
                 let (a, b) = (image.get_pixel(x, y), reference.get_pixel(x, y));
                 n += u32::from(a.0[..3] != b.0[..3]);
             }

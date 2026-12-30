@@ -46,7 +46,7 @@ class IconFitTest(unittest.TestCase):
 
     def test_check_json_classifies_all_uses(self):
         cases = json.loads((build.ROOT / "tools/icons/check.json").read_text())
-        self.assertEqual(len(cases), 1412)
+        self.assertEqual(len(cases), 1416)
         self.assertEqual(sum(c["name"] is None for c in cases), 0)
         self.assertEqual(sum(c["covered"] and not c["fitted"] for c in cases), 71)
         self.assertEqual(

@@ -1,5 +1,93 @@
 [
 {
+"ref": "refs/settings/dark@1280x832.png",
+"name": "settings-default-app",
+"flip": false,
+"w": 20,
+"h": 20,
+"x": 2083,
+"y": 1177,
+"color": "ffffffff",
+"bg": [
+31,
+31,
+31
+],
+"css_color": "ffffffff",
+"opacity": 1.0,
+"fitted": true,
+"covered": false,
+"runtime": false,
+"alt_bg": false,
+"neighbor": true
+},
+{
+"ref": "refs/settings/dark@1440x900.png",
+"name": "settings-default-app",
+"flip": false,
+"w": 20,
+"h": 20,
+"x": 2243,
+"y": 1177,
+"color": "ffffffff",
+"bg": [
+31,
+31,
+31
+],
+"css_color": "ffffffff",
+"opacity": 1.0,
+"fitted": true,
+"covered": false,
+"runtime": false,
+"alt_bg": false,
+"neighbor": true
+},
+{
+"ref": "refs/settings/light@1280x832.png",
+"name": "settings-default-app",
+"flip": false,
+"w": 20,
+"h": 20,
+"x": 2083,
+"y": 1177,
+"color": "1a1c1fff",
+"bg": [
+255,
+255,
+255
+],
+"css_color": "1a1c1fff",
+"opacity": 1.0,
+"fitted": true,
+"covered": false,
+"runtime": false,
+"alt_bg": false,
+"neighbor": true
+},
+{
+"ref": "refs/settings/light@1440x900.png",
+"name": "settings-default-app",
+"flip": false,
+"w": 20,
+"h": 20,
+"x": 2243,
+"y": 1177,
+"color": "1a1c1fff",
+"bg": [
+255,
+255,
+255
+],
+"css_color": "1a1c1fff",
+"opacity": 1.0,
+"fitted": true,
+"covered": false,
+"runtime": false,
+"alt_bg": false,
+"neighbor": true
+},
+{
 "ref": "refs/automations/light@1280x832.png",
 "name": "plugins",
 "flip": false,
