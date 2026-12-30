@@ -2661,10 +2661,6 @@ impl Render for Shell {
             shadows: vec![edge],
             ..Default::default()
         };
-        let page_divider = (open && self.page_sidebar).then(|| shapes::Decoration {
-            fill: Some(t.border),
-            ..Default::default()
-        });
         let main_layer = self.main_composited && self.main_layer;
         let under = body_color(&t, window);
         #[cfg(target_os = "macos")]
@@ -2684,26 +2680,6 @@ impl Render for Shell {
                         shapes::paint(layer, None, bounds, window, cx);
                     }
                     shapes::paint(&surface, None, surface_box, window, cx);
-                    if let Some(divider) = &page_divider {
-                        let mut line = Bounds::from_corners(
-                            point(RAIL_WIDTH, bounds.top() + Theme::TITLEBAR_HEIGHT),
-                            point(RAIL_WIDTH + r * 2., bounds.bottom()),
-                        );
-                        let clip = line;
-                        line.size.width = px(1. / scale);
-                        if !cfg!(target_os = "macos") {
-                            line.origin.y += px(9.);
-                            line.size.height -= px(18.);
-                        }
-                        shapes::with_rounded_clip(
-                            Corners::all(r),
-                            shapes::Corner::Round,
-                            clip,
-                            true,
-                            window,
-                            |window| shapes::paint(divider, None, line, window, cx),
-                        );
-                    }
                     #[cfg(target_os = "macos")]
                     if main_layer
                         && let Some(scroll) = &opaque_scroll
@@ -2826,7 +2802,7 @@ impl Render for Shell {
                 ))
             })
             .child(self.rail(&t, window, cx))
-            .when(open && !self.page_sidebar, |d| {
+            .when(open, |d| {
                 d.child(rounded_clip(
                     r,
                     shapes::Corner::Round,
@@ -2836,7 +2812,7 @@ impl Render for Shell {
                         .top(Theme::TITLEBAR_HEIGHT)
                         .bottom_0()
                         .w(r * 2.)
-                        .layer()
+                        .when(!self.page_sidebar, |d| d.layer())
                         .child(
                             div()
                                 .debug_selector(|| "rail-divider".into())
