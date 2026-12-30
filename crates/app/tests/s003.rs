@@ -425,7 +425,7 @@ fn startup_chat_failure_keeps_home_available_and_retry_restores_chats() -> Resul
         fx.read(|r, _| r.recents().iter().any(|id| id == "recovered-older-chat"))
     })?;
     assert!(!fx.read(|r, cx| r.sidebar().read(cx).load_failed()));
-    fx.click((150., 336.))?;
+    fx.click_id(&format!("thread-title-{SUBTRACT}"))?;
     fx.wait_thread(SUBTRACT)?;
     Ok(())
 }
