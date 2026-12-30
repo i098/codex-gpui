@@ -462,7 +462,9 @@ pub fn shell(
         let mut shell = Shell::new(nav, pane);
         shell.selected_rail = None;
         shell.chat_chrome = false;
+        shell.history = false;
         shell.new_tab = false;
+        shell.page_sidebar = true;
         shell
     });
     (shell, page)
@@ -941,7 +943,7 @@ impl SettingsNav {
             .flex()
             .items_center()
             .gap(px(8.))
-            .px(px(12.))
+            .px(px(13.))
             .relative()
             .child(shapes::decoration(Self::search_decoration(t)))
             .child(icon("search", 16., t.text_secondary))
@@ -949,7 +951,8 @@ impl SettingsNav {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(text(s, 14., 18., 430., color)),
+                    .debug_selector(|| "settings-search-text".into())
+                    .child(text(s, 13., 20., 430., color)),
             )
             .when(!query.is_empty(), |d| {
                 d.child(
@@ -998,7 +1001,7 @@ impl SettingsNav {
             .items_center()
             .gap(px(8.))
             .px(px(8.))
-            .rounded(Theme::RADIUS_LG)
+            .rounded(Theme::RADIUS_MD)
             .hover(move |s| s.bg(fill))
             .child(
                 div()
@@ -1024,10 +1027,10 @@ impl SettingsNav {
             .flex()
             .flex_col()
             .when(selected, |d| {
-                d.child(deco(&self.list, 12.5, Squircle, t.list_hover, None))
+                d.child(deco(&self.list, 10., Round, t.list_hover, None))
             })
-            .child(rounded_clip(Theme::RADIUS_LG, Squircle, row));
-        focus::ring(control, &focus, Theme::RADIUS_LG, px(2.), cx)
+            .child(rounded_clip(Theme::RADIUS_MD, Round, row));
+        focus::ring(control, &focus, Theme::RADIUS_MD, px(2.), cx)
             .debug_selector(move || format!("settings-nav-{label}"))
             .on_mouse_down(gpui::MouseButton::Left, focus_on_pointer(focus))
             .on_click(cx.listener(move |this, _, window, cx| this.open(label, window, cx)))
@@ -1166,12 +1169,7 @@ impl Render for SettingsNav {
                     nav_label(label).to_lowercase().contains(&needle) && visible(label)
                 })
                 .map(|&(label, glyph)| {
-                    let color = if label == section {
-                        t.icon_primary
-                    } else {
-                        t.text
-                    };
-                    let leading = icon(glyph, 16., color);
+                    let leading = icon(glyph, 16., t.text);
                     self.item(label, nav_label(label).into(), leading, &t, window, cx)
                 })
                 .collect();
@@ -1630,12 +1628,16 @@ impl SettingsPane {
                     row(
                         "Default file open destination",
                         Some("Where files and folders open by default"),
-                        select(
+                        select_with(
                             "Default app",
                             430.,
-                            Some(default_app_icon(t)),
+                            Some(icon("settings-default-app", 20., t.text).into_any_element()),
                             false,
                             false,
+                            TriggerStyle {
+                                padding: (4., 13.),
+                                ..Default::default()
+                            },
                             t,
                         )
                         .into_any_element(),
@@ -2063,17 +2065,26 @@ impl Render for SettingsPane {
                     })
                 }))
         });
-        let column = |d: Div| d.w_full().max_w(px(768.));
+        let column = |d: Div| {
+            d.relative().w_full().max_w(px(768.)).child(
+                canvas(
+                    |bounds, window, _| shapes::record_painted(bounds, window),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0()
+                .mx(px(20.)),
+            )
+        };
         div()
             .size_full()
             .flex()
             .flex_col()
-            .child(
+            .child(crate::recorded_bounds(
                 div()
                     .id("settings-page")
                     .flex_1()
                     .overflow_y_scroll()
-                    .pl(px(0.5))
                     .pr(px(11.))
                     .layer()
                     .child(probe(&self.layer))
@@ -2113,7 +2124,7 @@ impl Render for SettingsPane {
                                 .children(groups),
                         ),
                     ),
-            )
+            ))
             .children(dialog)
             .into_any_element()
     }
@@ -2383,7 +2394,7 @@ pub(crate) fn button(
         .flex()
         .items_center()
         .relative()
-        .child(on_card(12.5, Squircle, fill, border))
+        .child(on_card(10., Round, fill, border))
         .child(text(label, 13., 18., 430., t.text))
 }
 /// Dropdown trigger: value (with an optional leading app icon) at `weight`, and a chevron.
@@ -2452,7 +2463,7 @@ pub(crate) fn select_with(
         .justify_between()
         .gap(px(4.))
         .relative()
-        .child(on_card(12.5, Squircle, fill, Some(t.border)))
+        .child(on_card(10., Round, fill, Some(t.border)))
         .when(disabled, |d| d.opacity(0.4))
         .child(
             div()
@@ -2463,32 +2474,6 @@ pub(crate) fn select_with(
                 .child(text(label, style.size, style.line_height, weight, t.text)),
         )
         .child(icon("chevron-down", 14., t.text_tertiary))
-}
-
-/// The `Default app` target's `<img>`: macOS's generic application icon, which the host
-/// resolves to a 1024 px image the app does not ship. Drawn from a straight-alpha image fitted
-/// to each theme's ref over its bilinear footprint (a 20 px box 1 px around the 18 px one),
-/// keyed by the theme's text color.
-// shortcut: only the 2x images at the refs' subpixel phase exist, so other scales show no
-// icon; ship the system icon (NSWorkspace) once the host resolves target icons.
-fn default_app_icon(t: &Theme) -> AnyElement {
-    div()
-        .size(px(18.))
-        .flex_none()
-        .relative()
-        .child(
-            div()
-                .absolute()
-                .left(px(-1.))
-                .top(px(-1.))
-                .child(crate::icon::icon_sized(
-                    "settings-default-app",
-                    20.,
-                    20.,
-                    t.text,
-                )),
-        )
-        .into_any_element()
 }
 
 /// An app icon `<img>` (`path`, e.g. the app's 64 px `apps/zed.png`, in an 18 px box) at
@@ -2686,6 +2671,7 @@ mod tests {
                 .as_str()
                 .is_some_and(|c| c.contains("border-primary-outline"))
         });
+        let ref_input = rect_of(&|n| n["tag"] == "input");
         let ref_general = rect_of(&|n| n["tag"] == "button" && n["label"] == "General");
         let ref_account = rect_of(&|n| n["tag"] == "button" && n["label"] == "Account");
         let ref_profile =
@@ -2729,6 +2715,25 @@ mod tests {
             .expect("settings-nav-General bounds");
         assert_eq!(f32::from(search.origin.y), ref_search[1], "search y");
         assert_eq!(f32::from(search.size.height), ref_search[3], "search h");
+        let search_text = app
+            .debug_bounds(window.into(), "settings-search-text")
+            .unwrap()
+            .expect("settings-search-text bounds");
+        assert_eq!(
+            [
+                search_text.origin.x,
+                search_text.origin.y,
+                search_text.size.height
+            ],
+            [ref_input[0], ref_input[1], ref_input[3]].map(px),
+            "search text"
+        );
+        for id in ["back", "forward"] {
+            assert!(
+                app.debug_bounds(window.into(), id).unwrap().is_none(),
+                "{id}"
+            );
+        }
         assert_eq!(f32::from(general.origin.y), ref_general[1], "general y");
         assert_eq!(f32::from(general.size.height), ref_general[3], "general h");
         for (label, expected) in [("Profile", ref_profile), ("Account", ref_account)] {

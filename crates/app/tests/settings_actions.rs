@@ -191,7 +191,7 @@ fn settings_search_and_theme_work_from_the_keyboard() -> Result<()> {
     fx.type_text("Appearance")?;
     press(&mut fx, "tab enter")?;
     evidence(&mut fx, "settings-navigation-focus")?;
-    press(&mut fx, "tab tab enter")?;
+    press(&mut fx, "tab enter")?;
     assert_eq!(
         fx.read(|_, cx| cx.theme().surface),
         theme::Theme::light().surface
@@ -224,7 +224,7 @@ fn appearance_codex_themes_flyout() -> Result<()> {
     // Mode's three segments, Import and Copy precede the picker.
     press(
         &mut fx,
-        "tab tab tab tab tab tab tab enter down down right enter",
+        "tab tab tab tab tab tab enter down down right enter",
     )?;
     fx.wait("picked theme", |fx| {
         host_value(fx, "appearanceDarkCodeThemeId") == "absolutely"
@@ -245,7 +245,7 @@ fn appearance_theme_share_advanced_rows_and_reset() -> Result<()> {
     fx.type_text("Appearance")?;
     press(&mut fx, "tab enter")?;
     // Mode's three segments, Import, then Copy.
-    press(&mut fx, "tab tab tab tab tab tab enter")?;
+    press(&mut fx, "tab tab tab tab tab enter")?;
     let copied = fx
         .cx
         .update(|cx| cx.read_from_clipboard())
@@ -353,7 +353,7 @@ fn a_failed_setting_write_keeps_the_saved_value_and_shows_an_error() -> Result<(
     fx.click((200., 118.))?;
     fx.type_text("General")?;
     press(&mut fx, "tab enter")?;
-    press(&mut fx, "tab tab tab tab tab tab tab tab space")?;
+    press(&mut fx, "tab tab tab tab tab tab tab space")?;
     fx.wait("settings save failure", |fx| {
         fx.read(|root, cx| {
             root.toasts(cx)

@@ -3469,14 +3469,20 @@ pub fn drop_target(target: Div, composer: &Entity<Composer>, cx: &App) -> Div {
 /// ink as cc bounds it, 3 sigma (`0 8px 16px -4px`: 20 px left of the box, 12 px above;
 /// CDP `LayerTree`).
 pub(crate) fn popover(t: &Theme, width: f32, content: impl FnOnce(Div) -> Div) -> Div {
-    popover_surface(t, width, false, content)
+    popover_surface(t, width, false, (20., shapes::Corner::Squircle), content)
 }
 
 pub(crate) fn opaque_popover(t: &Theme, width: f32, content: impl FnOnce(Div) -> Div) -> Div {
-    popover_surface(t, width, true, content)
+    popover_surface(t, width, true, (20., shapes::Corner::Squircle), content)
 }
 
-fn popover_surface(t: &Theme, width: f32, opaque: bool, content: impl FnOnce(Div) -> Div) -> Div {
+fn popover_surface(
+    t: &Theme,
+    width: f32,
+    opaque: bool,
+    (radius, corner): (f32, shapes::Corner),
+    content: impl FnOnce(Div) -> Div,
+) -> Div {
     // `bg-surface-elevated-secondary/90` mixes in oklab: white's sRGB lands just outside
     // [0, 1] (red and blue above 1: the popup's edge px keep blue at red), so Skia blits it
     // with its float pipeline (theme `white_mix`).
@@ -3495,7 +3501,7 @@ fn popover_surface(t: &Theme, width: f32, opaque: bool, content: impl FnOnce(Div
         },
     };
     let d = deco(
-        20.,
+        radius,
         fill,
         vec![
             shadow(t.border, 0., 0., 0.5, false),
@@ -3517,18 +3523,15 @@ fn popover_surface(t: &Theme, width: f32, opaque: bool, content: impl FnOnce(Div
                 false,
                 shapes::Decoration {
                     radius: d.radius,
-                    corner: shapes::Corner::Squircle,
+                    corner,
                     ..Default::default()
                 },
             ))
         })
-        .child(shapes::decoration(shapes::Decoration {
-            corner: shapes::Corner::Squircle,
-            ..d
-        }))
+        .child(shapes::decoration(shapes::Decoration { corner, ..d }))
         .child(crate::rounded_clip(
             d.radius.top_left,
-            shapes::Corner::Squircle,
+            corner,
             content(div().flex().flex_col().p(px(4.))),
         ));
     div()
@@ -4889,38 +4892,68 @@ mod tests {
         }
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
-    fn slider_ring_hidden_on_mouse_click_and_shown_on_keyboard() {
-        let (mut app, window, composer) = open_home_composer_window(1440., 900.);
-        app.update_window(window, |_, window, cx| {
-            let focus = composer.read(cx).focus_handle.clone();
-            focus.focus(window, cx);
-            window.dispatch_keystroke(gpui::Keystroke::parse("a").unwrap(), cx);
-            assert!(composer.read(cx).focus_handle.is_focused(window));
-        })
-        .unwrap();
-        app.run_until_parked();
-        app.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+    fn focused_effort_thumb_matches_composer_reference() {
+        for (theme, ring) in [(Theme::light(), [0; 3]), (Theme::dark(), [255; 3])] {
+            let (mut app, window, composer) = open_home_composer_window(1440., 900.);
+            app.update(|cx| {
+                cx.set_global(theme);
+                cx.set_global(crate::screens::home::FinishedAnimation(window));
+            });
+            app.update_window(window, |_, window, cx| {
+                composer.update(cx, |c, cx| c.open_model_picker(window, cx));
+                window.draw(cx).clear(cx);
+            })
             .unwrap();
-        let trigger = app
-            .debug_bounds(window, "model-picker")
-            .unwrap()
-            .expect("model-picker bounds");
-        click_bounds_center(&mut app, window, trigger);
-        app.update_window(window, |_, window, cx| {
-            let c = composer.read(cx);
-            assert!(c.menu == Some(Menu::Effort));
-            assert!(
-                !c.slider_focus.read(cx).visible(window),
-                "slider ring must stay hidden after mouse click"
-            );
-        })
-        .unwrap();
-        app.update_window(window, |_, window, cx| {
-            window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
-        })
-        .unwrap();
-        app.run_until_parked();
+            let thumb = app.debug_bounds(window, "effort-thumb").unwrap().unwrap();
+            let image = app.capture_screenshot(window).unwrap();
+            let x = (f32::from(thumb.center().x) * 2.) as u32;
+            let y = (f32::from(thumb.top()) * 2.) as u32 - 2;
+            assert_eq!(image.get_pixel(x, y).0[..3], ring, "effort outline");
+        }
+    }
+
+    #[test]
+    fn effort_ring_follows_focus_when_the_picker_opens() {
+        let (mut app, window, composer) = open_home_composer_window(1440., 900.);
+        let check_ring = |app: &mut gpui::HeadlessAppContext, expected| {
+            app.update_window(window, |_, window, cx| {
+                let c = composer.read(cx);
+                assert!(c.menu == Some(Menu::Effort));
+                let slider = c.slider_focus.read(cx);
+                assert!(slider.handle.is_focused(window));
+                assert_eq!(slider.visible(window), expected, "effort slider focus ring");
+            })
+            .unwrap();
+        };
+        for from_editor in [false, true] {
+            app.update_window(window, |_, window, cx| {
+                if from_editor {
+                    let focus = composer.read(cx).focus_handle.clone();
+                    focus.focus(window, cx);
+                    window.dispatch_keystroke(gpui::Keystroke::parse("a").unwrap(), cx);
+                } else {
+                    window.blur(cx);
+                }
+                assert_eq!(
+                    composer.read(cx).focus_handle.is_focused(window),
+                    from_editor
+                );
+            })
+            .unwrap();
+            app.run_until_parked();
+            app.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+            let trigger = app.debug_bounds(window, "model-picker").unwrap().unwrap();
+            click_bounds_center(&mut app, window, trigger);
+            check_ring(&mut app, from_editor);
+            app.update_window(window, |_, window, cx| {
+                window.dispatch_keystroke(gpui::Keystroke::parse("escape").unwrap(), cx);
+            })
+            .unwrap();
+            app.run_until_parked();
+        }
         app.update_window(window, |_, window, cx| {
             let model_focus = composer.read(cx).model_focus.clone();
             model_focus.focus(window, cx);
@@ -4929,19 +4962,11 @@ mod tests {
         .unwrap();
         app.run_until_parked();
         app.update_window(window, |_, window, cx| {
-            window.draw(cx).clear(cx);
-            let slider = {
-                let c = composer.read(cx);
-                assert!(c.menu == Some(Menu::Effort));
-                c.slider_focus.read(cx).handle.clone()
-            };
+            let slider = composer.read(cx).slider_focus.read(cx).handle.clone();
             slider.focus(window, cx);
-            assert!(
-                composer.read(cx).slider_focus.read(cx).visible(window),
-                "slider ring must show for keyboard focus"
-            );
         })
         .unwrap();
+        check_ring(&mut app, true);
     }
 
     #[gpui::test]

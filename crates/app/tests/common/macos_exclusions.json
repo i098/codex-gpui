@@ -17,13 +17,6 @@
     },
     {
       "kind": "flow",
-      "id": "parity_settings",
-      "issue": "#1638",
-      "owner": "parity-mac",
-      "reason": "whole-window pixel parity needs the self-hosted Mac mini Metal renderer; checked by the parity-mac.yml nightly gate on macmini-arm64"
-    },
-    {
-      "kind": "flow",
       "id": "parity_diff",
       "issue": "#1639",
       "owner": "parity-mac",
@@ -46,13 +39,6 @@
     {
       "kind": "flow",
       "id": "parity_home",
-      "issue": "#1803",
-      "owner": "parity-mac",
-      "reason": "hosted macOS 15 text and edge pixels differ from the Chromium reference; the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64"
-    },
-    {
-      "kind": "flow",
-      "id": "parity_composer",
       "issue": "#1803",
       "owner": "parity-mac",
       "reason": "hosted macOS 15 text and edge pixels differ from the Chromium reference; the same screen is checked by the parity-mac.yml nightly gate on macmini-arm64"
