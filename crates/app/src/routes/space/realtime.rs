@@ -1,5 +1,4 @@
-use ui::screens::space::SpacePage;
-use ui::screens::space::document::{BlockEntry, Content, Edit};
+use ui::screens::space::document::{BlockEntry, Content, Edit, PageView};
 
 use crate::*;
 use anyhow::bail;
@@ -122,18 +121,16 @@ fn ready_content(document: &Document, edit: Option<async_channel::Sender<Edit>>)
     }
 }
 
-pub(super) fn open(root: &Root, page: Entity<SpacePage>, id: String, cx: &mut Context<Root>) {
+pub(super) fn open(
+    root: &Root,
+    view: gpui::WeakEntity<PageView>,
+    id: String,
+    cx: &mut Context<Root>,
+) {
     let host = root.host.clone();
-    let page = page.downgrade();
     cx.spawn(async move |_, cx| {
-        let is_open = |cx: &mut gpui::AsyncApp| {
-            page.read_with(cx, |page, _| {
-                page.document.as_ref().is_some_and(|d| d.id == id)
-            })
-            .unwrap_or(false)
-        };
         let show = |content, cx: &mut gpui::AsyncApp| {
-            page.update(cx, |page, cx| page.set_document(&id, content, cx))
+            view.update(cx, |view, cx| view.set_content(content, cx))
                 .ok();
         };
         let (edit, edits) = async_channel::unbounded::<Edit>();
@@ -171,7 +168,7 @@ pub(super) fn open(root: &Root, page: Entity<SpacePage>, id: String, cx: &mut Co
                     },
                 )
                 .await;
-                if !is_open(cx) {
+                if view.upgrade().is_none() {
                     return;
                 }
                 let received = match next {

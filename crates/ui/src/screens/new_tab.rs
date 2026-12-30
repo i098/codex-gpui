@@ -156,6 +156,7 @@ pub struct NewTabPage {
     menu: Option<ContextMenu>,
     /// `New page` shows once the app knows Pages are on for the signed-in account.
     pages: bool,
+    thread: bool,
 }
 
 impl EventEmitter<NewTabPick> for NewTabPage {}
@@ -183,6 +184,15 @@ impl NewTabPage {
             options: Bounds::default(),
             menu: None,
             pages: false,
+            thread: true,
+        }
+    }
+
+    pub fn for_space() -> Self {
+        Self {
+            pages: true,
+            thread: false,
+            ..Self::new(false, false, true, Vec::new(), Vec::new())
         }
     }
 
@@ -396,7 +406,7 @@ impl Render for NewTabPage {
             NewTabPick::Files => self.files,
             NewTabPick::Changes => self.changes,
             NewTabPick::Page => self.pages,
-            _ => true,
+            _ => self.thread,
         });
         tools.sort_by_key(|tool| tool.3.is_none());
         let tools: Vec<_> = tools

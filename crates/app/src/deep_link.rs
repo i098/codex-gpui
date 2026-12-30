@@ -4,6 +4,7 @@ use crate::{Root, Route, State, windows};
 use gpui::{App, AppContext as _, BorrowAppContext as _, Context, Focusable, Window};
 use std::borrow::Cow;
 use ui::screens::connections::Tab;
+use ui::workspace::WorkspaceLayout;
 use url::Url;
 
 mod navigation;
@@ -583,6 +584,9 @@ impl Root {
             }
             Link::LibraryShare(target) => {
                 self.navigate(Route::Space, window, cx);
+                if self.workspace_layout() == WorkspaceLayout::Full {
+                    self.set_workspace_layout(WorkspaceLayout::Split, window, cx);
+                }
                 if let Some(page) = self.space_page().cloned() {
                     page.update(cx, |page, cx| page.open_share(target.clone(), cx));
                 }

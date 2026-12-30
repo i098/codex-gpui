@@ -146,6 +146,7 @@ use ui::screens::sidebar::{
     SearchRequest, SelectProject, title as thread_title,
 };
 use ui::screens::signin::Login;
+use ui::screens::space::document::{OpenPage, PageView};
 use ui::screens::terminal::{OpenTerminalItem, StopBackgroundTerminals, Xterm};
 use ui::screens::thread::view::{
     Clock, EditMessage, EndVoice, ForkThread, GitAction, History, LoadOlderTurns,
@@ -161,6 +162,8 @@ use ui::{
     SetTheme, Shell, ShowKeyboardShortcuts, StartVoiceChat, SwitchMode1, SwitchMode2, SwitchMode3,
     ToggleActivity, ToggleChangesPanel, ToggleSidebar, Undo,
 };
+
+use features::workspace::{ParkedTabs, fit_layout};
 
 actions!(
     app,
@@ -270,7 +273,14 @@ pub fn menus() -> Vec<gpui::Menu> {
     native_menus::menus()
 }
 
-/// The thread route's side panel tab.
+type ClosedTab = (
+    SidePanel,
+    Option<url::Url>,
+    Option<Entity<FileView>>,
+    Option<OpenPage>,
+);
+
+/// A side panel tab of the thread and Space routes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SidePanel {
     /// `Changes`: the last turn's diff.
@@ -289,6 +299,7 @@ pub enum SidePanel {
     ArtifactSession(usize),
     /// A generated image: the image view ([`Root::image`]).
     Image,
+    Page(usize),
     /// `Open in side chat`: the side chat with this [`SideChat::key`].
     SideChat(usize),
     /// Thread summary ▸ `Sources`: what the chat read, changed, searched and called.
@@ -560,6 +571,8 @@ pub struct Root {
     plan: Option<Entity<ui::screens::plan::PlanView>>,
     /// The page of [`SidePanel::NewTab`]; cleared with the thread.
     new_tab: Option<Entity<ui::screens::new_tab::NewTabPage>>,
+    pages: Vec<(usize, Entity<PageView>)>,
+    next_page: usize,
     /// A `New page` create is in flight; a second click must not create another Page.
     creating_page: bool,
     /// The view of [`SidePanel::Subagents`]; cleared with the thread.
@@ -570,17 +583,19 @@ pub struct Root {
     image: Option<Entity<ui::screens::thread::view::ImageView>>,
     /// The tab title and task editor of [`SidePanel::Automation`]; cleared with the thread.
     automation_tab: Option<(SharedString, Entity<automations::editor::Editor>)>,
-    /// The open thread in the main shell, with its side panel if any.
+    /// The open thread in the main shell, or the Space list in its own, with its side panel if any.
     split: Option<Entity<SplitScreen>>,
     terminal: terminal::Terminals,
-    /// Side panel tabs of the thread route in opening order, and the selected one (always in
-    /// `tabs`); kept across threads like the original's panel.
+    /// Side panel tabs of the thread route (of the Space route while it shows) in opening
+    /// order, and the selected one (always in `tabs`); kept across threads like the original's
+    /// panel.
     tabs: Vec<SidePanel>,
-    /// Closed side tabs, the last closed last, for `Reopen closed tab` (`⌘⇧T`); a browser
-    /// tab keeps its page's address, a file tab its viewer.
-    closed_tabs: Vec<(SidePanel, Option<url::Url>, Option<Entity<FileView>>)>,
+    /// Closed side tabs, the last closed last, for `Reopen closed tab` (`⌘⇧T`).
+    closed_tabs: Vec<ClosedTab>,
     side: Option<SidePanel>,
     workspace_layout: WorkspaceLayout,
+    parked_tabs: ParkedTabs,
+    space_tabs: bool,
     /// The route's own shell.
     page: Option<Entity<Shell>>,
     archive_page: Option<Entity<ArchivedChats>>,
@@ -1171,6 +1186,8 @@ impl Root {
             next_file: 1,
             plan: None,
             new_tab: None,
+            pages: Vec::new(),
+            next_page: 1,
             creating_page: false,
             subagents: None,
             pull_request_tab: None,
@@ -1182,6 +1199,8 @@ impl Root {
             closed_tabs: Vec::new(),
             side: None,
             workspace_layout: WorkspaceLayout::Split,
+            parked_tabs: ParkedTabs::default(),
+            space_tabs: false,
             page: None,
             archive_page: None,
             archived_settings: None,
@@ -1732,14 +1751,24 @@ impl Root {
         &self.sidebar
     }
 
-    /// The thread route's selected side panel tab.
+    /// The thread or Space route's selected side panel tab.
     pub fn side_panel(&self) -> Option<SidePanel> {
         self.side
     }
 
-    /// The thread route's side panel tabs in strip order.
+    /// The thread or Space route's side panel tabs in strip order.
     pub fn side_tabs(&self) -> &[SidePanel] {
         &self.tabs
+    }
+
+    pub fn split(&self) -> Option<&Entity<SplitScreen>> {
+        self.split.as_ref()
+    }
+
+    pub fn page_tab(&self, key: usize) -> Option<&Entity<PageView>> {
+        self.pages
+            .iter()
+            .find_map(|(k, page)| (*k == key).then_some(page))
     }
 
     /// The [`SidePanel::Plan`] tab's plan.
@@ -1857,6 +1886,7 @@ impl Root {
             thread.update(cx, |view, cx| view.set_git_repository(None, cx));
         }
         self.host = host;
+        self.forget_pages(cx);
         pets::reload(self.host.clone(), cx);
         hotkey::refresh_home(self, cx);
         self.refresh_activity_access(cx);
@@ -3844,17 +3874,12 @@ impl Root {
     /// docks as the user left it.
     fn fit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let narrow = window.viewport_size().width <= SIDE_PANEL_BREAKPOINT;
-        if narrow && self.layout_before_narrow.is_none() {
-            if self.workspace_layout != WorkspaceLayout::Chat {
-                self.layout_before_narrow = Some(self.workspace_layout);
-                self.workspace_layout = WorkspaceLayout::Chat;
-                self.sync(window, cx);
-            }
-        } else if !narrow
-            && let Some(layout) = self.layout_before_narrow.take()
-            && self.workspace_layout == WorkspaceLayout::Chat
-        {
-            self.workspace_layout = layout;
+        self.parked_tabs.fit(narrow);
+        if fit_layout(
+            &mut self.workspace_layout,
+            &mut self.layout_before_narrow,
+            narrow,
+        ) {
             self.sync(window, cx);
         }
         let wide = window.viewport_size().width * window.ui_scale() >= SIDEBAR_BREAKPOINT;
@@ -3916,13 +3941,14 @@ impl Root {
         cx.stop_propagation();
     }
 
-    /// The strip tab of `side` in the open thread `view`: `(icon, label)`. No terminal tab
-    /// without a background command, no file tab without a file viewer, no side chat tab
-    /// once the side chat is gone.
+    /// The strip tab of `side` in the open thread `view` (none on the Space route):
+    /// `(icon, label)`. No terminal tab without a background command, no file tab without a
+    /// file viewer, no side chat tab once the side chat is gone.
     #[allow(clippy::too_many_arguments)]
     fn side_tab(
         side: SidePanel,
-        view: &Entity<ThreadView>,
+        view: Option<&Entity<ThreadView>>,
+        pages: &[(usize, Entity<PageView>)],
         files: &[(usize, Entity<FileView>)],
         plan: Option<&Entity<ui::screens::plan::PlanView>>,
         image: bool,
@@ -3942,7 +3968,7 @@ impl Root {
                 detail: None,
             }),
             SidePanel::Terminal => {
-                let (_, command, _) = view.read(cx).terminal()?;
+                let (_, command, _) = view?.read(cx).terminal()?;
                 Some(Tab {
                     icon: "thread-terminal",
                     label: command.into(),
@@ -3969,6 +3995,14 @@ impl Root {
                 label: "Image view".into(),
                 detail: None,
             }),
+            SidePanel::Page(key) => {
+                let (_, page) = pages.iter().find(|(k, _)| *k == key)?;
+                Some(Tab {
+                    icon: "text-page-light-16",
+                    label: page.read(cx).document.tab_title(),
+                    detail: None,
+                })
+            }
             SidePanel::SideChat(key) => {
                 let chat = side_chats.iter().find(|chat| chat.key == key)?;
                 let running = chat.view.read(cx).is_running();
@@ -4013,7 +4047,7 @@ impl Root {
             #[cfg(target_os = "macos")]
             SidePanel::McpApp(key) => Some(Tab {
                 icon: "thread-mcp",
-                label: view.read(cx).mcp_app_title(key)?,
+                label: view?.read(cx).mcp_app_title(key)?,
                 detail: None,
             }),
             SidePanel::Automation => automation.map(|title| Tab {
@@ -4029,14 +4063,14 @@ impl Root {
         }
     }
 
-    /// The open tabs of thread `view` and the selected tab's view, dropping the tabs the
-    /// thread cannot show: `(view, tabs, selected index)`.
+    /// The open tabs of thread `view` (none on the Space route) and the selected tab's view,
+    /// dropping the tabs the thread cannot show: `(view, tabs, selected index)`.
     fn side_tabs_view(
         &mut self,
-        view: &Entity<ThreadView>,
+        view: Option<&Entity<ThreadView>>,
         cx: &mut Context<Self>,
     ) -> Option<(AnyView, Vec<Tab>, usize)> {
-        let files = &self.files;
+        let (files, pages) = (&self.files, &self.pages);
         let plan = self.plan.clone();
         let image = self.image.is_some();
         let chats = &self.side_chats;
@@ -4068,6 +4102,7 @@ impl Root {
             Self::side_tab(
                 *side,
                 view,
+                pages,
                 files,
                 plan.as_ref(),
                 image,
@@ -4091,31 +4126,42 @@ impl Root {
         let active = active?;
         let view: AnyView = match self.tabs[active] {
             SidePanel::Changes => self.diff.as_ref()?.clone().into(),
-            SidePanel::Terminal => cx.new(|cx| Xterm::new(view.clone(), cx)).into(),
+            SidePanel::Terminal => {
+                let view = view?.clone();
+                cx.new(|cx| Xterm::new(view, cx)).into()
+            }
             SidePanel::Console => self.terminal_panel()?.clone().into(),
             SidePanel::File(key) | SidePanel::Artifact(key) => self.file(key)?.clone().into(),
             #[cfg(target_os = "macos")]
             SidePanel::ArtifactSession(key) => self.artifact_session(key)?.clone().into(),
             SidePanel::Image => self.image.as_ref()?.clone().into(),
+            SidePanel::Page(key) => self.page_tab(key)?.clone().into(),
             SidePanel::SideChat(key) => self.chat(key)?.view.clone().into(),
-            SidePanel::Sources => cx
-                .new(|cx| ui::screens::sources::SourcesView::new(view.clone(), cx))
-                .into(),
+            SidePanel::Sources => {
+                let view = view?.clone();
+                cx.new(|cx| ui::screens::sources::SourcesView::new(view, cx))
+                    .into()
+            }
             SidePanel::Plan => self.plan.as_ref()?.clone().into(),
             SidePanel::NewTab => self.new_tab.as_ref()?.clone().into(),
             SidePanel::Subagents => self.subagents.as_ref()?.clone().into(),
             SidePanel::Browser(key) => self.browser_tab(key)?.clone().into(),
             #[cfg(target_os = "macos")]
-            SidePanel::McpApp(key) => view.read(cx).mcp_app_view(key)?,
+            SidePanel::McpApp(key) => view?.read(cx).mcp_app_view(key)?,
             SidePanel::Automation => self.automation_tab.as_ref()?.1.clone().into(),
             SidePanel::PullRequest => self.pull_request_tab.as_ref()?.clone().into(),
         };
         Some((view, tabs, active))
     }
 
-    /// Opens (a new tab after the others) or switches to the thread route's side panel tab.
+    /// Opens (a new tab after the others) or switches to a side panel tab the route can show.
     fn set_side(&mut self, side: SidePanel, window: &mut Window, cx: &mut Context<Self>) {
-        if !matches!(self.state.route, Route::Thread(_)) {
+        let shows = match self.state.route {
+            Route::Thread(_) => true,
+            Route::Space => matches!(side, SidePanel::Page(_) | SidePanel::NewTab),
+            _ => false,
+        };
+        if !shows {
             return;
         }
         if self.side_visible(side) {
@@ -4170,15 +4216,27 @@ impl Root {
             }
             return;
         }
+        if !self.tabs.contains(&side) && self.parked_tabs.tabs.contains(&side) {
+            self.use_space_tabs(!self.space_tabs);
+        }
         let open = self.tabs.contains(&side);
         match side {
             SidePanel::SideChat(key) => self.discard_side_chat(key, cx),
+            SidePanel::Page(key) => {
+                let page = self
+                    .page_tab(key)
+                    .map(|page| page.read(cx).document.reopen());
+                if open {
+                    self.closed_tabs.push((side, None, None, page));
+                }
+                self.pages.retain(|(k, _)| *k != key);
+            }
             SidePanel::Browser(key) => {
                 let url = self
                     .browser_tab(key)
                     .and_then(|tab| tab.read(cx).url().cloned());
                 if open {
-                    self.closed_tabs.push((side, url, None));
+                    self.closed_tabs.push((side, url, None, None));
                 }
                 // Dropping the tab removes its page from the window.
                 if let Some(tab) = self.browser_tab(key).cloned() {
@@ -4188,9 +4246,9 @@ impl Root {
             }
             SidePanel::File(key) | SidePanel::Artifact(key) if open => {
                 let file = self.file(key).cloned();
-                self.closed_tabs.push((side, None, file));
+                self.closed_tabs.push((side, None, file, None));
             }
-            _ if open => self.closed_tabs.push((side, None, None)),
+            _ if open => self.closed_tabs.push((side, None, None, None)),
             _ => {}
         }
         let Some(ix) = self.tabs.iter().position(|t| *t == side) else {
@@ -4253,9 +4311,13 @@ impl Root {
     /// `Reopen closed tab` (`⌘⇧T`): the last closed tab whose content the thread still has
     /// (a browser tab reloads its address), selected.
     fn reopen_closed_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        while let Some((side, url, file)) = self.closed_tabs.pop() {
+        while let Some((side, url, file, page)) = self.closed_tabs.pop() {
             if self.tabs.contains(&side) {
                 continue;
+            }
+            if let Some(page) = page {
+                self.open_page(page, false, window, cx);
+                return;
             }
             if let SidePanel::Browser(_) = side {
                 self.open_browser_tab(url, window, cx);
@@ -5096,6 +5158,8 @@ impl Root {
                         this.pull_requests_page = None;
                         this.tabs.clear();
                         this.side = None;
+                        this.parked_tabs = ParkedTabs::default();
+                        this.forget_pages(cx);
                         this.loaded.clear();
                         this.automation_threads.clear();
                         this.automation_card_results.clear();
@@ -6763,6 +6827,7 @@ impl Root {
             composer: composer.clone(),
             queue_edit: None,
         });
+        self.use_space_tabs(false);
         self.tabs.push(SidePanel::SideChat(key));
         self.side = Some(SidePanel::SideChat(key));
         self.sync(window, cx);
@@ -8947,7 +9012,11 @@ impl Root {
     fn set_account(&mut self, account: Option<&AccountReadResponse>, cx: &mut Context<Self>) {
         self.activity_access.account = account.and_then(|account| account.account.clone());
         self.refresh_activity_access(cx);
-        self.account_email = account.and_then(chatgpt_email);
+        let email = account.and_then(chatgpt_email);
+        if self.account_email != email {
+            self.account_email = email;
+            self.forget_pages(cx);
+        }
         let chatgpt =
             account.is_some_and(|account| matches!(account.account, Some(Account::Chatgpt { .. })));
         if chatgpt != self.chatgpt_account {
@@ -10172,7 +10241,9 @@ impl Render for Root {
             content
         } else {
             match (&self.page, &self.split) {
-                (_, Some(split)) if self.scheduled_thread() => split.clone().into_any_element(),
+                (_, Some(split)) if self.scheduled_thread() || self.space_tabs => {
+                    split.clone().into_any_element()
+                }
                 (Some(page), _) => page.clone().into_any_element(),
                 (None, Some(split)) => split.clone().into_any_element(),
                 (None, None) => self.shell.clone().into_any_element(),

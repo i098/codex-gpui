@@ -2021,6 +2021,10 @@ fn side_tab_icon(name: &'static str, index: usize, color: Hsla) -> gpui::AnyElem
 }
 
 impl SplitScreen {
+    pub fn tabs(&self) -> &[Tab] {
+        &self.tabs
+    }
+
     pub fn set_side_chat_running(&mut self, index: usize, running: bool, cx: &mut Context<Self>) {
         if let Some(tab) = self.tabs.get_mut(index) {
             let icon = if running {
@@ -2035,7 +2039,7 @@ impl SplitScreen {
         }
     }
 
-    /// A browser tab's page title changed: its strip label follows.
+    /// A browser or Page tab's title changed: its strip label follows.
     pub fn set_tab_label(&mut self, index: usize, label: SharedString, cx: &mut Context<Self>) {
         if let Some(tab) = self.tabs.get_mut(index)
             && tab.label != label
@@ -2250,6 +2254,7 @@ impl SplitScreen {
                     let close_focus = crate::focus::handle(("side-tab-close", ix), 0, window, cx);
                     let close = div()
                         .id("side-panel-close-tab")
+                        .debug_selector(move || format!("side-tab-close-{ix}"))
                         .tab_index(0)
                         .aria_label(format!("Close {} tab", self.tabs[ix].label))
                         .on_key_down(move |event, window, cx| {
@@ -2315,6 +2320,7 @@ impl SplitScreen {
                 div().pl(px(6.)).child(
                     strip_button("diff-new-tab", t.text_tertiary, None)
                         .id("strip-new-tab")
+                        .debug_selector(|| "strip-new-tab".into())
                         .role(gpui::Role::Button)
                         .aria_label("New tab")
                         .on_click(dispatch_action(OpenNewSideTab)),
@@ -2343,6 +2349,7 @@ impl SplitScreen {
             .child(
                 strip_button(glyph, t.text_tertiary, full.then_some(t.text_alpha_5))
                     .id("workspace-full-view")
+                    .debug_selector(|| "workspace-full-view".into())
                     .role(gpui::Role::Button)
                     .aria_label(label)
                     .focusable()
@@ -2469,8 +2476,8 @@ fn dispatch_key(action: impl Action) -> impl Fn(&KeyDownEvent, &mut Window, &mut
     }
 }
 
-/// Main panel of a thread with a side panel open: the thread, then the panel behind its 1 px
-/// `border-l`, ending at the main panel's right edge. The divider (`Resize workspace panes`,
+/// Main panel with a side panel open: the thread or the Space list, then the panel behind its
+/// 1 px `border-l`, ending at the main panel's right edge. The divider (`Resize workspace panes`,
 /// a 16 px hit area centered on the border) drags the panel's width live, edge
 /// `left`: width = width at press - pointer travel, clamped so both panes keep `MIN_CHAT`.
 struct SplitMain {
@@ -2580,7 +2587,7 @@ impl Render for SplitMain {
 /// its titlebar.
 pub struct SplitScreen {
     shell: Entity<Shell>,
-    thread: Entity<ThreadView>,
+    thread: Option<Entity<ThreadView>>,
     /// The strip's tabs (empty: no panel) and the selected one, whose view the panel shows.
     tabs: Vec<Tab>,
     active: usize,
@@ -2615,13 +2622,14 @@ impl Render for SplitScreen {
         };
         let open = self.shell.read(cx).sidebar_open;
         let chat = self.layout == WorkspaceLayout::Chat;
-        self.thread
-            .update(cx, |view, cx| view.set_clips(chat, chat && !open, cx));
+        if let Some(thread) = &self.thread {
+            thread.update(cx, |view, cx| view.set_clips(chat, chat && !open, cx));
+        }
         // A visible panel's tab strip brings its own `New tab`; a hidden one at compact width
         // shows its own controls instead.
         let compact =
             chat && !self.tabs.is_empty() && window.viewport_size().width <= SIDE_PANEL_BREAKPOINT;
-        let new_tab = chat && !compact;
+        let new_tab = self.thread.is_some() && chat && !compact;
         self.shell.update(cx, |shell, cx| {
             if shell.new_tab != new_tab {
                 shell.new_tab = new_tab;
@@ -2643,7 +2651,7 @@ impl Render for SplitScreen {
         };
         // Over the leading titlebar controls the strip starts where the header would.
         let left = left.map(|left| {
-            if content_left {
+            if content_left || self.layout == WorkspaceLayout::Full {
                 left.max(header_left)
             } else {
                 left
@@ -2666,18 +2674,25 @@ impl Render for SplitScreen {
             .font_family(SANS)
             .on_key_down(crate::focus::tab)
             .child(self.shell.clone())
-            .when(self.layout != WorkspaceLayout::Full, |d| {
-                d.child(titlebar_layer(
-                    open.then_some(sidebar_width),
-                    self.thread
-                        .update(cx, |view, cx| view.titlebar_header(left.is_some(), cx))
-                        .when_some(header_width, |h, width| h.w(width))
-                        .when(compact, |h| {
-                            h.w(window.viewport_size().width - header_left - COMPACT_CONTROLS_WIDTH)
-                        }),
-                    header_x,
-                ))
-            })
+            .when_some(
+                self.thread
+                    .clone()
+                    .filter(|_| self.layout != WorkspaceLayout::Full),
+                |d, thread| {
+                    d.child(titlebar_layer(
+                        open.then_some(sidebar_width),
+                        thread
+                            .update(cx, |view, cx| view.titlebar_header(left.is_some(), cx))
+                            .when_some(header_width, |h, width| h.w(width))
+                            .when(compact, |h| {
+                                h.w(window.viewport_size().width
+                                    - header_left
+                                    - COMPACT_CONTROLS_WIDTH)
+                            }),
+                        header_x,
+                    ))
+                },
+            )
             // Without a panel the shell's `New tab` group follows the header behind a divider.
             .when(open && left.is_none() && !compact, |d| {
                 let t = cx.theme();
@@ -2742,15 +2757,17 @@ impl Render for SplitScreen {
                 )
             })
             .when_some(
-                self.hovered.filter(|ix| {
-                    left.is_some()
-                        && *ix != self.active
-                        && self
-                            .tabs
-                            .get(*ix)
-                            .is_some_and(|tab| tab.icon == "thread-terminal")
-                }),
-                |d, ix| {
+                self.hovered
+                    .filter(|ix| {
+                        left.is_some()
+                            && *ix != self.active
+                            && self
+                                .tabs
+                                .get(*ix)
+                                .is_some_and(|tab| tab.icon == "thread-terminal")
+                    })
+                    .zip(self.thread.clone()),
+                |d, (ix, thread)| {
                     let left = (left.unwrap_or_default() + px(9. + ix as f32 * 240.))
                         .min(window.viewport_size().width - px(328.))
                         .max(px(8.));
@@ -2761,7 +2778,7 @@ impl Render for SplitScreen {
                                 .top(Theme::TITLEBAR_HEIGHT - px(3.5))
                                 .left(left)
                                 .child(crate::screens::terminal::thumbnail(
-                                    self.thread.read(cx),
+                                    thread.read(cx),
                                     window,
                                     cx,
                                 )),
@@ -2911,15 +2928,18 @@ pub fn with_side_panel(
     with_side_tabs(shell, thread, panel, WorkspaceLayout::Split, cx)
 }
 
-/// `shell`'s thread route: `thread` in its main panel and, with `panel`, the view of tab
-/// `active` on the right under the titlebar strip of every open `tabs`.
+/// `shell`'s route with side tabs: `main` (a thread, or the Space list) in its main panel and,
+/// with `panel`, the view of tab `active` on the right under the titlebar strip of every open
+/// `tabs`.
 pub fn with_side_tabs(
     shell: Entity<Shell>,
-    thread: Entity<ThreadView>,
+    main: impl Into<AnyView>,
     panel: Option<(AnyView, Vec<Tab>, usize)>,
     layout: WorkspaceLayout,
     cx: &mut App,
 ) -> Entity<SplitScreen> {
+    let main = main.into();
+    let thread = main.clone().downcast::<ThreadView>().ok();
     let layout = panel.as_ref().map_or(WorkspaceLayout::Chat, |_| layout);
     if let Some((panel, ..)) = &panel
         && let Ok(panel) = panel.clone().downcast::<DiffPanel>()
@@ -2930,10 +2950,10 @@ pub fn with_side_tabs(
         });
     }
     let (main, panel_focus) =
-        workspace_content(&thread, panel.as_ref().map(|(view, ..)| view), layout, cx);
+        workspace_content(&main, panel.as_ref().map(|(view, ..)| view), layout, cx);
     shell.update(cx, |shell, cx| {
         // File and Changes panels also composite the surface itself.
-        shell.main_composited = true;
+        shell.main_composited = thread.is_some();
         shell.main_opaque_scroll = panel.as_ref().and_then(|(view, ..)| {
             view.clone()
                 .downcast::<DiffPanel>()
@@ -2950,7 +2970,9 @@ pub fn with_side_tabs(
         .map(|(_, tabs, active)| (tabs, active))
         .unwrap_or_default();
     cx.new(|cx: &mut Context<SplitScreen>| {
-        cx.observe(&thread, |_, _, cx| cx.notify()).detach();
+        if let Some(thread) = &thread {
+            cx.observe(thread, |_, _, cx| cx.notify()).detach();
+        }
         SplitScreen {
             shell,
             thread,
@@ -2965,7 +2987,7 @@ pub fn with_side_tabs(
 }
 
 fn workspace_content(
-    thread: &Entity<ThreadView>,
+    main: &AnyView,
     panel: Option<&AnyView>,
     layout: WorkspaceLayout,
     cx: &mut App,
@@ -2974,14 +2996,14 @@ fn workspace_content(
     let main = match panel.filter(|_| layout != WorkspaceLayout::Chat) {
         Some(panel) => cx
             .new(|_| SplitMain {
-                thread: thread.clone().into(),
+                thread: main.clone(),
                 panel: panel.clone(),
                 drag_anchor: None,
                 layout,
                 focus: focus.clone(),
             })
             .into(),
-        None => thread.clone().into(),
+        None => main.clone(),
     };
     (main, focus)
 }

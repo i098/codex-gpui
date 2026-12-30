@@ -54,6 +54,16 @@ pub enum View {
     Sites,
 }
 
+impl Page {
+    pub fn label(&self) -> &str {
+        if self.title.trim().is_empty() {
+            "Untitled"
+        } else {
+            &self.title
+        }
+    }
+}
+
 impl View {
     const TABS: [View; 6] = [
         View::Suggested,
@@ -152,13 +162,6 @@ pub struct SpacePage {
     pub query: Entity<Composer>,
     /// `Files`: the Library replaces the Spaces list while it is `Some`.
     pub library: Option<library::Library>,
-    /// A Page row's Page replaces the landing while it is `Some`.
-    pub document: Option<document::Document>,
-    title_field: Entity<Composer>,
-    body_field: Entity<Composer>,
-    invite_field: Entity<Composer>,
-    /// A new Page waits for `write` to put the cursor in its title (`focusTitle`).
-    focus_title: bool,
     /// Library search field, dialog name field and sharing invite field.
     search_field: Entity<Composer>,
     library_field: Entity<Composer>,
@@ -167,6 +170,7 @@ pub struct SpacePage {
     pub preview_image: Option<(String, std::sync::Arc<gpui::Image>)>,
     confirmation: Option<Entity<Confirmation>>,
     focus: FocusHandle,
+    scroll: gpui::ScrollHandle,
 }
 
 impl EventEmitter<Retry> for SpacePage {}
@@ -174,7 +178,6 @@ impl EventEmitter<PageRetry> for SpacePage {}
 impl EventEmitter<CreatePage> for SpacePage {}
 impl EventEmitter<library::Action> for SpacePage {}
 impl EventEmitter<document::OpenPage> for SpacePage {}
-impl EventEmitter<document::ShareRequest> for SpacePage {}
 impl Focusable for SpacePage {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()
@@ -233,6 +236,17 @@ impl SpacePage {
         }
     }
 
+    pub fn rename_page(&mut self, renamed: document::OpenPage, cx: &mut Context<Self>) {
+        if let Pages::Ready(pages) = &mut self.pages
+            && let Some(page) = pages
+                .iter_mut()
+                .find(|page| page.id == renamed.id && page.title != renamed.title)
+        {
+            page.title = renamed.title;
+            cx.notify();
+        }
+    }
+
     pub fn create_failed(&mut self, cx: &mut Context<Self>) {
         self.creating = false;
         cx.notify();
@@ -258,12 +272,12 @@ impl SpacePage {
 }
 
 /// A rounded text button with a keyboard focus ring; Enter and Space press it too.
-fn button(
+fn button<V: 'static>(
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
     window: &mut Window,
-    cx: &mut Context<SpacePage>,
-    press: impl Fn(&mut SpacePage, &mut Window, &mut Context<SpacePage>) + 'static,
+    cx: &mut Context<V>,
+    press: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
     let id = id.into();
     let label = label.into();
@@ -308,21 +322,6 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
             Composer::embedded_field("Search spaces and content", "", px(13.), px(18.), cx)
         });
         cx.observe(&query, |_, _, cx| cx.notify()).detach();
-        let title_field =
-            cx.new(|cx| Composer::embedded_field("Untitled", "", px(24.), px(28.8), cx));
-        cx.observe(&title_field, |page: &mut SpacePage, _, cx| {
-            page.title_edited(cx)
-        })
-        .detach();
-        let body_field =
-            cx.new(|cx| Composer::embedded_field("Type / for blocks", "", px(14.), px(22.), cx));
-        cx.observe(&body_field, |page: &mut SpacePage, _, cx| {
-            page.block_edited(cx)
-        })
-        .detach();
-        let invite_field =
-            cx.new(|cx| Composer::embedded_field("Invite by email", "", px(13.), px(18.), cx));
-        cx.observe(&invite_field, |_, _, cx| cx.notify()).detach();
         let search_field =
             cx.new(|cx| Composer::embedded_field("Search files", "", px(13.), px(18.), cx));
         cx.observe(&search_field, |page: &mut SpacePage, _, cx| {
@@ -344,17 +343,13 @@ pub fn shell(cx: &mut App) -> (Entity<Shell>, Entity<SpacePage>) {
             fresh_page: None,
             query,
             library: None,
-            document: None,
-            title_field,
-            body_field,
-            invite_field,
-            focus_title: false,
             search_field,
             library_field,
             library_invite,
             preview_image: None,
             confirmation: None,
             focus: cx.focus_handle(),
+            scroll: gpui::ScrollHandle::new(),
         }
     });
     let shell = cx.new(|_| {
@@ -372,27 +367,12 @@ impl Render for SpacePage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.theme().clone();
         self.share_dialog(window, cx);
-        let (header, body) = match (self.document.clone(), self.library.clone()) {
-            (Some(document), _) => {
-                if self.focus_title
-                    && matches!(
-                        document.content,
-                        document::Content::Ready { edit: Some(_), .. }
-                    )
-                {
-                    self.focus_title = false;
-                    self.title_field.focus_handle(cx).focus(window, cx);
-                }
-                (
-                    self.document_header(&document, window, cx),
-                    self.document_body(&document, window, cx),
-                )
-            }
-            (None, Some(library)) => (
+        let (header, body) = match self.library.clone() {
+            Some(library) => (
                 self.library_header(&library, window, cx),
                 self.library_body(&library, window, cx),
             ),
-            (None, None) => (self.spaces_header(window, cx), self.landing(window, cx)),
+            None => (self.spaces_header(window, cx), self.landing(window, cx)),
         };
         div()
             .id("space-page")
@@ -411,6 +391,7 @@ impl Render for SpacePage {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
                     .pb(px(30.))
                     .child(body),
             )
@@ -580,10 +561,13 @@ impl SpacePage {
                             .id(group.clone())
                             .debug_selector(move || selector.clone())
                             .role(gpui::Role::Button)
-                            .aria_label(page.title.clone())
+                            .aria_label(page.label().to_owned())
                             .cursor_pointer()
-                            .on_click(cx.listener(move |page, _, _, cx| {
-                                page.open_document(id.clone(), title.clone(), cx)
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.emit(document::OpenPage {
+                                    id: id.clone(),
+                                    title: title.clone(),
+                                })
                             }))
                             .relative()
                             .flex()
@@ -599,7 +583,7 @@ impl SpacePage {
                                 page_icon_color(page.document_type.as_deref()),
                             ))
                             .child(div().min_w_0().truncate().child(text(
-                                page.title.clone(),
+                                page.label().to_owned(),
                                 14.,
                                 21.,
                                 theme::Theme::FONT_WEIGHT_UI.0,
