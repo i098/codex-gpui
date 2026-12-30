@@ -2068,7 +2068,7 @@ impl ThreadView {
                         .gap(px(4.))
                         .child(
                             div()
-                                .debug_selector(move || glyph.into())
+                                .debug_selector(move || format!("{glyph}-icon"))
                                 .mr(px(8.))
                                 .child(icon(glyph, glyph_size, t.text)),
                         )
@@ -2301,7 +2301,7 @@ impl ThreadView {
                 )
                 .take(3)
                 .enumerate()
-                .map(|(ix, (name, label))| open(row(name, label, 16., ix, window)));
+                .map(|(ix, (name, label))| open(row(name, (name, 18.), label, 16., ix, window)));
             sections.push(
                 div()
                     .flex()
@@ -2310,8 +2310,15 @@ impl ThreadView {
                     .child(header("Sources".into()))
                     .children(summary)
                     .child(open(
-                        row("navigation-files", "View all".into(), 16., 3, window)
-                            .aria_label("View all sources"),
+                        row(
+                            "navigation-files",
+                            ("navigation-files", 18.),
+                            "View all".into(),
+                            16.,
+                            3,
+                            window,
+                        )
+                        .aria_label("View all sources"),
                     )),
             );
         }
@@ -2324,19 +2331,26 @@ impl ThreadView {
                     .gap(px(2.))
                     .child(header("Plan".into()))
                     .child(
-                        row("context-file-document", title, 16., 0, window)
-                            .mx(px(12.))
-                            .px(px(8.))
-                            .rounded(Theme::RADIUS_SM)
-                            .hover(move |style| style.bg(row_hover))
-                            .aria_label("Open plan")
-                            .on_click(|event, window, cx| {
-                                if event.modifiers().secondary() {
-                                    window.dispatch_action(Box::new(OpenPlanSummary), cx);
-                                } else {
-                                    crate::dispatch::<crate::OpenPlanPanel>(event, window, cx);
-                                }
-                            }),
+                        row(
+                            "context-file-document",
+                            ("context-file-document", 18.),
+                            title,
+                            16.,
+                            0,
+                            window,
+                        )
+                        .mx(px(12.))
+                        .px(px(8.))
+                        .rounded(Theme::RADIUS_SM)
+                        .hover(move |style| style.bg(row_hover))
+                        .aria_label("Open plan")
+                        .on_click(|event, window, cx| {
+                            if event.modifiers().secondary() {
+                                window.dispatch_action(Box::new(OpenPlanSummary), cx);
+                            } else {
+                                crate::dispatch::<crate::OpenPlanPanel>(event, window, cx);
+                            }
+                        }),
                     ),
             );
         }
@@ -5984,7 +5998,7 @@ mod tests {
         let changes = app.debug_bounds("thread-summary-changes").unwrap();
         let command = app.debug_bounds("background-process-0").unwrap();
         assert_eq!(command.top() - changes.top(), px(74.));
-        let branch = app.debug_bounds("thread-branch").unwrap();
+        let branch = app.debug_bounds("thread-branch-icon").unwrap();
         assert_eq!(
             (branch.left() - changes.left(), branch.size.width),
             (px(8.), px(16.)),
