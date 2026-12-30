@@ -2030,16 +2030,29 @@ impl ThreadView {
         let project = self.cwd.rsplit('/').next().unwrap_or(&self.cwd);
         let branch = self.git_branch();
         let git_project = branch.is_some() && !self.projectless;
-        let (section, changes) = match branch {
-            Some(branch) => ("Changes".to_owned(), format!("{project} · {branch}")),
-            None => (project.to_owned(), "Changes".to_owned()),
+        let (section, changes, changes_glyph) = match branch {
+            Some(branch) => (
+                "Changes".to_owned(),
+                format!("{project} · {branch}"),
+                ("thread-branch", 16.),
+            ),
+            None => (
+                project.to_owned(),
+                "Changes".to_owned(),
+                ("thread-summary-changes", 18.),
+            ),
         };
         let header = |label: String| summary_header(label.into(), t);
         // `trailing`: the row's hover-only actions keep their space. A label that overflows its
         // viewport gets the marquee's mask (`_overflowingViewport`: 0.571429em left fade over
         // the track's padding, 1.14286em right fade), a masked box in its own layer.
-        let row = |name: &'static str, label: String, trailing: f32, ix: usize, window: &Window| {
-            let clip = 260. - 30. - trailing;
+        let row = |name: &'static str,
+                   (glyph, glyph_size): (&'static str, f32),
+                   label: String,
+                   trailing: f32,
+                   ix: usize,
+                   window: &Window| {
+            let clip = 260. - 12. - glyph_size - trailing;
             let overflows = f32::from(width(window, &label, 13., 430., None)) > clip;
             let pad = 13. * 0.571429;
             div()
@@ -2053,7 +2066,12 @@ impl ThreadView {
                         .flex()
                         .items_center()
                         .gap(px(4.))
-                        .child(div().mr(px(8.)).child(icon(name, 18., t.text)))
+                        .child(
+                            div()
+                                .debug_selector(move || glyph.into())
+                                .mr(px(8.))
+                                .child(icon(glyph, glyph_size, t.text)),
+                        )
                         .child(
                             div()
                                 .relative()
@@ -2092,35 +2110,33 @@ impl ThreadView {
                     .flex()
                     .flex_col()
                     .gap(px(2.))
-                    .child(
-                        header(section).child(
-                            div()
-                                .size(px(24.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(icon("thread-summary-actions", 18., t.text_tertiary)),
-                        ),
-                    )
+                    .child(header(section))
                     .when(has_changes, |d| {
                         d.child(
-                            row("thread-summary-changes", changes, 32., 0, window)
-                                .debug_selector(|| "thread-summary-changes".into())
-                                .relative()
-                                .group("summary-changes")
-                                .mx(px(12.))
-                                .px(px(8.))
-                                .rounded(Theme::RADIUS_SM)
-                                .when(git_row_active, |d| d.bg(row_hover))
-                                .hover(move |style| style.bg(row_hover))
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .right(px(2.))
-                                        .top(px(2.))
-                                        .child(git_control),
-                                )
-                                .on_click(crate::dispatch::<crate::OpenChangesPanel>),
+                            row(
+                                "thread-summary-changes",
+                                changes_glyph,
+                                changes,
+                                32.,
+                                0,
+                                window,
+                            )
+                            .debug_selector(|| "thread-summary-changes".into())
+                            .relative()
+                            .group("summary-changes")
+                            .mx(px(12.))
+                            .px(px(8.))
+                            .rounded(Theme::RADIUS_SM)
+                            .when(git_row_active, |d| d.bg(row_hover))
+                            .hover(move |style| style.bg(row_hover))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .right(px(2.))
+                                    .top(px(2.))
+                                    .child(git_control),
+                            )
+                            .on_click(crate::dispatch::<crate::OpenChangesPanel>),
                         )
                     })
             })
@@ -2200,6 +2216,7 @@ impl ThreadView {
                                 .child(div().size(px(8.8)).rounded(px(1.)).bg(t.text_tertiary));
                             let control = row(
                                 "thread-summary-terminal",
+                                ("thread-summary-terminal", 18.),
                                 shell_command(command, command_actions).to_owned(),
                                 22.,
                                 ix,
@@ -5967,6 +5984,12 @@ mod tests {
         let changes = app.debug_bounds("thread-summary-changes").unwrap();
         let command = app.debug_bounds("background-process-0").unwrap();
         assert_eq!(command.top() - changes.top(), px(74.));
+        let branch = app.debug_bounds("thread-branch").unwrap();
+        assert_eq!(
+            (branch.left() - changes.left(), branch.size.width),
+            (px(8.), px(16.)),
+            "refs/terminal/dark@1280x832: row [364.5, 94], branch icon [372.5, 100, 16, 16]"
+        );
     }
 
     #[gpui::test]
