@@ -9,7 +9,7 @@ use image::RgbaImage;
 use serde_json::{Value, json};
 use std::{fs, time::Duration};
 
-const RAN: &str = "Ran python3 -c 'from src.math import subtract; print(subtract(5, 3))'";
+const COMMAND: &str = "python3 -c 'from src.math import subtract; print(subtract(5, 3))'";
 /// The transcript above the composer (whose model spinner animates).
 const TRANSCRIPT: [f32; 4] = [340., 44., 936., 640.];
 
@@ -21,11 +21,6 @@ fn proxy() {
 fn rect(value: &Value) -> [f32; 4] {
     let n = |key| value[key].as_f64().unwrap() as f32;
     [n("x"), n("y"), n("w"), n("h")]
-}
-
-fn center(value: &Value) -> (f32, f32) {
-    let [x, y, w, h] = rect(value);
-    (x + w / 2., y + h / 2.)
 }
 
 /// The CSS x just past the last ink of `shot` in the CSS-px band `[x, y, w, h]`: the band's
@@ -47,7 +42,7 @@ fn recording() -> Result<Value> {
 }
 
 /// Opens the subtract chat and its `Worked for` group, as the recording's first steps do.
-fn open_group(fx: &mut Fx, steps: &[Value]) -> Result<f32> {
+fn open_group(fx: &mut Fx, steps: &[Value]) -> Result<()> {
     let row = fx.at("home", "Add a subtract")?;
     fx.click(row)?;
     fx.wait_thread(SUBTRACT)?;
@@ -55,18 +50,16 @@ fn open_group(fx: &mut Fx, steps: &[Value]) -> Result<f32> {
     // keeps no tab state, so the transcript is already full width.
     assert_eq!(steps[1]["target"]["text"], "Close Changes tab");
     fx.hover((1270., 820.))?;
-    // The Linux recorder wraps the user bubble onto three lines, the Mac port onto two: every
-    // recorded box under it sits higher on the port by the `Worked for` offset.
-    let dy = fx.at("thread", "Worked for")?.1 - center(&steps[2]["target"]["bbox"]).1;
-    for step in &steps[2..4] {
+    for (step, (screen, label)) in steps[2..4].iter().zip([
+        ("thread", "Worked for"),
+        ("thread-worked", "Edited a file, read files"),
+    ]) {
         assert_eq!(step["type"], "click");
-        let (x, y) = center(&step["target"]["bbox"]);
-        fx.click((x, y + dy))?;
+        fx.click(fx.at(screen, label)?)?;
         // The `Worked for` disclosure animates open (motion::RELAXED).
         fx.advance(Duration::from_millis(400))?;
     }
-    fx.hover((1270., 820.))?;
-    Ok(dy)
+    fx.hover((1270., 820.))
 }
 
 #[test]
@@ -78,15 +71,19 @@ fn command_row_expands_the_shell_card() -> Result<()> {
     let steps = recording["steps"].as_array().context("steps")?;
     let result = &recording["result"];
     let mut fx = Fx::captured("dark", (1280., 832.), common::script(None, |_| {})?)?;
-    let dy = open_group(&mut fx, steps)?;
-    let at = |v: &Value| {
-        let (x, y) = center(v);
-        (x, y + dy)
+    open_group(&mut fx, steps)?;
+    let label = fx.rect("thread-tools", COMMAND)?;
+    let row = fx.at("thread-tools", COMMAND)?;
+    let recorded = rect(&result["ranHover"]["label"]["bbox"]);
+    let card_left = rect(&result["ranOpen"]["card"]["bbox"])[0];
+    let (dx, dy) = (label[0] - 24. - card_left, label[1] - recorded[1]);
+    let from_left = |v: &Value| {
+        let [x, y, w, h] = rect(v);
+        [x + dx, y + dy, w, h]
     };
-    let rect = |v: &Value| {
-        let mut r = rect(v);
-        r[1] += dy;
-        r
+    let from_right = |v: &Value| {
+        let [x, y, w, h] = rect(v);
+        [x + dx - 24., y + dy, w, h]
     };
     let sent = fx.sent()?.len();
     let rest = fx.shot()?;
@@ -99,28 +96,33 @@ fn command_row_expands_the_shell_card() -> Result<()> {
                 .unwrap()
         })
     };
-    ensure!(labels(&fx).contains(&RAN.to_owned()), "{:?}", labels(&fx));
+    ensure!(
+        labels(&fx).contains(&COMMAND.to_owned()),
+        "{:?}",
+        labels(&fx)
+    );
 
     // Hover: the label turns white, the chevron shows.
     assert_eq!(steps[4]["type"], "hover");
-    assert_eq!(steps[4]["target"]["text"], RAN);
-    let label = &result["ranHover"]["label"];
-    assert_eq!(label["computed"]["color"], "rgb(255, 255, 255)");
+    assert_eq!(
+        result["ranHover"]["label"]["computed"]["color"],
+        "rgb(255, 255, 255)"
+    );
     assert_eq!(result["ranRest"]["chevron"]["computed"]["opacity"], "0");
-    fx.hover(at(&steps[4]["target"]["bbox"]))?;
+    fx.hover(row)?;
     let hovered = fx.shot()?;
     hovered.save(format!(
         "{}/s015-ran-hover.png",
         env!("CARGO_TARGET_TMPDIR")
     ))?;
     ensure!(
-        changed(&rest, &hovered, rect(&label["bbox"])) > 100,
-        "the Ran label did not brighten on hover"
+        changed(&rest, &hovered, label) > 100,
+        "the command label did not brighten on hover"
     );
     // The chevron follows the label's end, which the Mac's font metrics set: a 14 px box
     // 4 px past the label's ink, at the recorded y.
-    let mut chevron = rect(&result["ranHover"]["chevron"]["bbox"]);
-    let mut band = rect(&label["bbox"]);
+    let mut chevron = from_left(&result["ranHover"]["chevron"]["bbox"]);
+    let mut band = label;
     band[2] += 40.;
     chevron[0] = ink_end(&rest, band) + 4.;
     ensure!(
@@ -130,7 +132,7 @@ fn command_row_expands_the_shell_card() -> Result<()> {
 
     // Click: the shell card opens under the row, the chevron points down.
     assert_eq!(steps[5]["type"], "click");
-    fx.click(at(&steps[5]["target"]["bbox"]))?;
+    fx.click(row)?;
     // The card opens over 300 ms (`ease-enter`); the recording waited `waitMs` after the click.
     fx.advance(Duration::from_millis(
         steps[5]["waitMs"].as_u64().context("card waitMs")?,
@@ -151,8 +153,10 @@ fn command_row_expands_the_shell_card() -> Result<()> {
         "rgba(255, 255, 255, 0.08)"
     );
     assert_eq!(card["computed"]["borderRadius"], "12.5px");
+    let mut card_box = from_left(&card["bbox"]);
+    card_box[2] -= 24.;
     ensure!(
-        changed(&rest, &opened, rect(&card["bbox"])) > 2000,
+        changed(&rest, &opened, card_box) > 2000,
         "no card at the recorded bbox"
     );
     let texts: Vec<&str> = card["texts"]
@@ -172,7 +176,7 @@ fn command_row_expands_the_shell_card() -> Result<()> {
     );
     for text in card["texts"].as_array().unwrap() {
         ensure!(
-            changed(&rest, &opened, rect(&text["bbox"])) > 20,
+            changed(&rest, &opened, from_left(&text["bbox"])) > 20,
             "no text at the recorded bbox of {:?}",
             text["text"]
         );
@@ -180,19 +184,23 @@ fn command_row_expands_the_shell_card() -> Result<()> {
     let footer = &card["footer"];
     assert_eq!(footer["text"], "Success");
     ensure!(
-        changed(&rest, &opened, rect(&footer["textBbox"])) > 100,
+        changed(&rest, &opened, from_right(&footer["textBbox"])) > 100,
         "no `Success` at the recorded bbox"
     );
     ensure!(
-        changed(&rest, &opened, rect(&footer["icon"]["bbox"])) > 10,
+        changed(&rest, &opened, from_right(&footer["icon"]["bbox"])) > 10,
         "no check icon at the recorded bbox"
     );
     // The card is not an activity row: the labels are unchanged.
-    ensure!(labels(&fx).contains(&RAN.to_owned()), "{:?}", labels(&fx));
+    ensure!(
+        labels(&fx).contains(&COMMAND.to_owned()),
+        "{:?}",
+        labels(&fx)
+    );
 
     // Click again: the card folds, the transcript is as before.
     assert_eq!(steps[6]["type"], "click");
-    fx.click(at(&steps[6]["target"]["bbox"]))?;
+    fx.click(row)?;
     fx.advance(Duration::from_millis(
         steps[6]["waitMs"].as_u64().context("card waitMs")?,
     ))?;

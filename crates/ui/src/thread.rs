@@ -279,12 +279,7 @@ pub struct ThreadView {
     pub summary_open: bool,
     /// A projectless chat (`projectless-thread-ids`): the summary shows `Sources`.
     projectless: bool,
-    /// The view fills the main surface (no side panel): it draws its px at the surface's
-    /// rounded right corners through the clip (`Shell::main_clips_right`).
-    pub clip_right: bool,
-    /// With `clip_right`, the sidebar is closed: the surface's top-left corner is rounded too,
-    /// and the view draws its top fade's px there as well (`Shell::sidebar_open`).
-    clip_top_left: bool,
+    fills_main: bool,
     /// A bottom panel (the terminal) shares the main surface below the view, so the page's
     /// composited layer is one tile tall.
     pub docked_below: bool,
@@ -516,12 +511,18 @@ impl ThreadView {
         cx.notify();
     }
 
-    /// The main surface's rounded corners the view draws (`clip_right`, `clip_top_left`).
-    pub fn set_clips(&mut self, right: bool, top_left: bool, cx: &mut Context<Self>) {
-        if (self.clip_right, self.clip_top_left) != (right, top_left) {
-            self.clip_right = right;
-            self.clip_top_left = top_left;
+    pub fn set_fills_main(&mut self, fills_main: bool, cx: &mut Context<Self>) {
+        if self.fills_main != fills_main {
+            self.fills_main = fills_main;
             cx.notify();
+        }
+    }
+
+    fn header_inset(&self) -> Pixels {
+        if self.fills_main {
+            Theme::TITLEBAR_HEIGHT
+        } else {
+            px(0.)
         }
     }
 
@@ -875,12 +876,16 @@ impl ThreadView {
             }))
             .child(content);
         deferred(
-            div().absolute().top(px(9.)).right(px(317.)).child(
-                anchored()
-                    .anchor(Anchor::TopRight)
-                    .snap_to_window_with_margin(Edges::all(px(6.)))
-                    .child(menu),
-            ),
+            div()
+                .absolute()
+                .top(self.header_inset() + px(9.))
+                .right(px(317.))
+                .child(
+                    anchored()
+                        .anchor(Anchor::TopRight)
+                        .snap_to_window_with_margin(Edges::all(px(6.)))
+                        .child(menu),
+                ),
         )
         .with_priority(3)
     }
@@ -925,8 +930,7 @@ impl ThreadView {
             cwd: thread.cwd,
             summary_open: false,
             projectless: false,
-            clip_right: false,
-            clip_top_left: false,
+            fills_main: false,
             docked_below: false,
             footer_rise: 0.,
             turns: thread.turns,
@@ -1783,7 +1787,7 @@ impl ThreadView {
             div()
                 .id("thread-find-bar")
                 .absolute()
-                .top(px(-36.))
+                .top(self.header_inset() - px(36.))
                 .right(px(12.))
                 .w(px(340.))
                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -1887,7 +1891,7 @@ impl ThreadView {
                                     .inset_0(),
                                 ),
                         )
-                        .when(!self.clip_right, |d| {
+                        .when(!self.fills_main, |d| {
                             d.child(crate::screens::diff::panel::find_scope_buttons(
                                 &find.query,
                                 false,
@@ -2026,16 +2030,29 @@ impl ThreadView {
         let project = self.cwd.rsplit('/').next().unwrap_or(&self.cwd);
         let branch = self.git_branch();
         let git_project = branch.is_some() && !self.projectless;
-        let (section, changes) = match branch {
-            Some(branch) => ("Changes".to_owned(), format!("{project} · {branch}")),
-            None => (project.to_owned(), "Changes".to_owned()),
+        let (section, changes, changes_glyph) = match branch {
+            Some(branch) => (
+                "Changes".to_owned(),
+                format!("{project} · {branch}"),
+                ("thread-branch", 16.),
+            ),
+            None => (
+                project.to_owned(),
+                "Changes".to_owned(),
+                ("thread-summary-changes", 18.),
+            ),
         };
         let header = |label: String| summary_header(label.into(), t);
         // `trailing`: the row's hover-only actions keep their space. A label that overflows its
         // viewport gets the marquee's mask (`_overflowingViewport`: 0.571429em left fade over
         // the track's padding, 1.14286em right fade), a masked box in its own layer.
-        let row = |name: &'static str, label: String, trailing: f32, ix: usize, window: &Window| {
-            let clip = 260. - 30. - trailing;
+        let row = |name: &'static str,
+                   (glyph, glyph_size): (&'static str, f32),
+                   label: String,
+                   trailing: f32,
+                   ix: usize,
+                   window: &Window| {
+            let clip = 260. - 12. - glyph_size - trailing;
             let overflows = f32::from(width(window, &label, 13., 430., None)) > clip;
             let pad = 13. * 0.571429;
             div()
@@ -2049,7 +2066,12 @@ impl ThreadView {
                         .flex()
                         .items_center()
                         .gap(px(4.))
-                        .child(div().mr(px(8.)).child(icon(name, 18., t.text)))
+                        .child(
+                            div()
+                                .debug_selector(move || format!("{glyph}-icon"))
+                                .mr(px(8.))
+                                .child(icon(glyph, glyph_size, t.text)),
+                        )
                         .child(
                             div()
                                 .relative()
@@ -2088,35 +2110,33 @@ impl ThreadView {
                     .flex()
                     .flex_col()
                     .gap(px(2.))
-                    .child(
-                        header(section).child(
-                            div()
-                                .size(px(24.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .child(icon("thread-summary-actions", 18., t.text_tertiary)),
-                        ),
-                    )
+                    .child(header(section))
                     .when(has_changes, |d| {
                         d.child(
-                            row("thread-summary-changes", changes, 32., 0, window)
-                                .debug_selector(|| "thread-summary-changes".into())
-                                .relative()
-                                .group("summary-changes")
-                                .mx(px(12.))
-                                .px(px(8.))
-                                .rounded(Theme::RADIUS_SM)
-                                .when(git_row_active, |d| d.bg(row_hover))
-                                .hover(move |style| style.bg(row_hover))
-                                .child(
-                                    div()
-                                        .absolute()
-                                        .right(px(2.))
-                                        .top(px(2.))
-                                        .child(git_control),
-                                )
-                                .on_click(crate::dispatch::<crate::OpenChangesPanel>),
+                            row(
+                                "thread-summary-changes",
+                                changes_glyph,
+                                changes,
+                                32.,
+                                0,
+                                window,
+                            )
+                            .debug_selector(|| "thread-summary-changes".into())
+                            .relative()
+                            .group("summary-changes")
+                            .mx(px(12.))
+                            .px(px(8.))
+                            .rounded(Theme::RADIUS_SM)
+                            .when(git_row_active, |d| d.bg(row_hover))
+                            .hover(move |style| style.bg(row_hover))
+                            .child(
+                                div()
+                                    .absolute()
+                                    .right(px(2.))
+                                    .top(px(2.))
+                                    .child(git_control),
+                            )
+                            .on_click(crate::dispatch::<crate::OpenChangesPanel>),
                         )
                     })
             })
@@ -2196,6 +2216,7 @@ impl ThreadView {
                                 .child(div().size(px(8.8)).rounded(px(1.)).bg(t.text_tertiary));
                             let control = row(
                                 "thread-summary-terminal",
+                                ("thread-summary-terminal", 18.),
                                 shell_command(command, command_actions).to_owned(),
                                 22.,
                                 ix,
@@ -2280,7 +2301,7 @@ impl ThreadView {
                 )
                 .take(3)
                 .enumerate()
-                .map(|(ix, (name, label))| open(row(name, label, 16., ix, window)));
+                .map(|(ix, (name, label))| open(row(name, (name, 18.), label, 16., ix, window)));
             sections.push(
                 div()
                     .flex()
@@ -2289,8 +2310,15 @@ impl ThreadView {
                     .child(header("Sources".into()))
                     .children(summary)
                     .child(open(
-                        row("navigation-files", "View all".into(), 16., 3, window)
-                            .aria_label("View all sources"),
+                        row(
+                            "navigation-files",
+                            ("navigation-files", 18.),
+                            "View all".into(),
+                            16.,
+                            3,
+                            window,
+                        )
+                        .aria_label("View all sources"),
                     )),
             );
         }
@@ -2303,19 +2331,26 @@ impl ThreadView {
                     .gap(px(2.))
                     .child(header("Plan".into()))
                     .child(
-                        row("context-file-document", title, 16., 0, window)
-                            .mx(px(12.))
-                            .px(px(8.))
-                            .rounded(Theme::RADIUS_SM)
-                            .hover(move |style| style.bg(row_hover))
-                            .aria_label("Open plan")
-                            .on_click(|event, window, cx| {
-                                if event.modifiers().secondary() {
-                                    window.dispatch_action(Box::new(OpenPlanSummary), cx);
-                                } else {
-                                    crate::dispatch::<crate::OpenPlanPanel>(event, window, cx);
-                                }
-                            }),
+                        row(
+                            "context-file-document",
+                            ("context-file-document", 18.),
+                            title,
+                            16.,
+                            0,
+                            window,
+                        )
+                        .mx(px(12.))
+                        .px(px(8.))
+                        .rounded(Theme::RADIUS_SM)
+                        .hover(move |style| style.bg(row_hover))
+                        .aria_label("Open plan")
+                        .on_click(|event, window, cx| {
+                            if event.modifiers().secondary() {
+                                window.dispatch_action(Box::new(OpenPlanSummary), cx);
+                            } else {
+                                crate::dispatch::<crate::OpenPlanPanel>(event, window, cx);
+                            }
+                        }),
                     ),
             );
         }
@@ -2336,7 +2371,7 @@ impl ThreadView {
         div()
             .absolute()
             // Anchored under `Toggle summary`, 8 px from the thread's right edge.
-            .top(px(8.) - ink)
+            .top(self.header_inset() + px(8.) - ink)
             .right(px(8.) - ink)
             .p(ink)
             .layer()
@@ -3025,7 +3060,7 @@ impl ThreadView {
                         .absolute()
                         .size_full(),
                     )
-                    .child(div().h(px(16.)))
+                    .child(div().h(px(8.)))
                     .child(self.activity(&turn.id, work, false, window, t, cx));
                 col = col.child(if progress < 1. {
                     div()
@@ -3264,7 +3299,7 @@ impl ThreadView {
         {
             return activity(items, hooks, running, self, window, t, cx);
         }
-        let mut column = div().flex().flex_col().gap(px(16.));
+        let mut column = div().flex().flex_col().gap(px(12.));
         let mut start = 0;
         for (index, item) in items.iter().enumerate() {
             if let ThreadItem::AgentMessage { id, text, .. } = item {
@@ -3422,7 +3457,7 @@ impl Render for ThreadView {
         // ponytail: full layout while a selection exists; keep stand-ins outside the range if
         // long selected threads lag.
         let selecting = self.carets.range().is_some();
-        let key = (window.viewport_size(), self.clip_right);
+        let key = (window.viewport_size(), self.fills_main);
         // A wheel event stores its delta unclamped until the next layout: a fling past the top
         // would otherwise leave the turns above as blank stand-ins.
         let max = self.scroll.max_offset().y;
@@ -3582,123 +3617,28 @@ impl Render for ThreadView {
                 }
             }
         };
-        // The thread fills the main panel: window minus titlebar (44) and bottom inset (4).
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let scale = window.scale_factor();
-        let fade = |a: f32| Hsla { a, ..t.surface };
-        let clear = gpui::transparent_black();
-        // `_MainContentTopFade`
-        let fade_stops = [
-            (t.surface, 0.),
-            (fade(0.82), 0.1),
-            (fade(0.48), 0.3),
-            (fade(0.12), 0.6),
-            (clear, 1.),
-        ];
+        let (fade_stops, fade_height) = top_fade_stops(t.surface, self.fills_main);
         let top_fade = scroller_gradient(
             &fade_stops,
-            (width, 40.),
+            (width, fade_height),
+            Corners {
+                top_left: if self.fills_main {
+                    Theme::RADIUS_XL_BASE
+                } else {
+                    px(0.)
+                },
+                ..Default::default()
+            },
             scale,
             self.scroll.clone(),
             // refs/terminal@1440x900 (sticky footer risen 1/6 px) blends the fade onto the
             // page, as for a lone thread; the side-panel refs with a flush footer blend it nested.
             // shortcut: the layer rule behind it is unknown; refine on the next capture.
-            !self.clip_right && self.footer_rise == 0.,
+            !self.fills_main && self.footer_rise == 0.,
         );
-        // The px the main surface's rounded clip covers in part at its right corners: the top
-        // fade's surface fill, drawn onto the page after the shell's corners
-        // (`Shell::main_clips_right`), in a deferred draw. Beside a docked bottom panel the
-        // composer band's fill too: cc draws a band tile that holds only the fill (no ink of
-        // the composer card, which is centered) as a color quad. Without one the shell rasters
-        // the bottom corner.
-        // ponytail: the bottom corner's px all in the band's last tile (510 px stride).
-        let card_ink = crate::composer::card_decoration(&t, false)
-            .shadows
-            .iter()
-            .filter(|s| !s.inset)
-            .map(|s| f32::from(s.offset.x + s.spread) + 1.5 * f32::from(s.blur))
-            .fold(1., f32::max);
-        let surface = Rgba::from(t.surface);
-        let surface = [surface.r, surface.g, surface.b, 1.].map(|v| (v * 255.).round() as u8);
-        let top_left = if self.clip_top_left {
-            Theme::RADIUS_XL_BASE
-        } else {
-            Pixels::ZERO
-        };
-        let docked_below = self.docked_below;
-        let corners = gpui::canvas(
-            |_, _, _| {},
-            move |bounds, (), window, cx| {
-                let s = window.scale_factor();
-                let stops = premul_stops(&fade_stops);
-                let dev = |v: Pixels| (f32::from(v) * s).round() as i32;
-                let (x0, y0) = (dev(bounds.left()), dev(bounds.top()));
-                let h = (40. * s).round() as u32;
-                let fade = |x: i32, y: i32, _: u8| {
-                    let (i, j) = ((x - x0) as u32, (y - y0) as u32);
-                    gradient_px(&stops, h, (0, 0), false, true, i, j)
-                };
-                let top = Corners {
-                    top_left,
-                    top_right: Theme::RADIUS_XL_BASE,
-                    ..Default::default()
-                };
-                shapes::paint_clipped_tile(&fade, false, top, bounds, window, cx);
-                if !docked_below {
-                    return;
-                }
-                let width = bounds.size.width;
-                let card_right = (width + width.min(CONTENT_MAX_WIDTH)) / 2. - px(16.);
-                let w = dev(width);
-                let solid = dev(card_right + px(card_ink)) < 510 * ((w - 1) / 510) - 1;
-                let bottom = Corners {
-                    bottom_right: Theme::RADIUS_XL_BASE,
-                    ..Default::default()
-                };
-                shapes::paint_clipped_tile(&|_, _, _| surface, solid, bottom, bounds, window, cx);
-            },
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full();
-        // Fade above the composer's surface band (`-top-8`, `to top`): translucent, so the
-        // transcript scrolled under it shows through.
-        let surface_color = t.surface;
-        // The band's gradient is rastered into the thread page's layer. Beside a docked bottom
-        // panel that layer is one tile tall: the original shows no 510 px row wrap (one captured
-        // state: the 280 px terminal panel, gradient at y 402).
-        // ponytail: one data point for the layer height at which tiling stops.
-        let tiled = !self.docked_below;
-        // Chromium rasters the footer's layer from the floor of its device top, so a footer
-        // risen by a fraction of a device px moves the fade's dither phase down one row.
-        let rise = self.footer_rise;
-        let bottom_fade = canvas(
-            move |bounds, window, _| {
-                let scale = window.scale_factor();
-                gradient_image(
-                    &[(surface_color, 0.), (clear, 1.)],
-                    clear,
-                    (f32::from(bounds.size.width), f32::from(bounds.size.height)),
-                    (
-                        0.,
-                        f32::from(bounds.top()) - 44. + (rise * scale).ceil() / scale,
-                    ),
-                    true,
-                    tiled,
-                    scale,
-                )
-            },
-            |bounds, image, window, _| {
-                window
-                    .paint_image(bounds, bounds, Corners::default(), image, 0, false)
-                    .ok();
-            },
-        )
-        .w(px(width))
-        .h(px(32.))
-        .top_layer();
         let focus = self.focus.get_or_insert_with(|| cx.focus_handle()).clone();
         let drag_focus = focus.clone();
         let this = cx.entity().downgrade();
@@ -3751,7 +3691,6 @@ impl Render for ThreadView {
             .size_full()
             .relative()
             .overflow_hidden()
-            .bg(t.surface)
             .on_mouse_down(gpui::MouseButton::Right, cx.listener(Self::right_click))
             .child(
                 div()
@@ -3784,7 +3723,7 @@ impl Render for ThreadView {
                     )
                     // The scroller's contents are a composited layer (transparent tile).
                     .layer()
-                    .pt(px(32.))
+                    .pt(self.header_inset() + px(32.))
                     .child(
                         frame_start(&self.carets, self.scroll.clone())
                             .absolute()
@@ -3852,7 +3791,17 @@ impl Render for ThreadView {
                     .child(div().h(px(114.)))
                     .child(top_fade),
             )
-            .when(self.clip_right, |d| d.child(gpui::deferred(corners)))
+            .when(self.fills_main, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .h(self.header_inset())
+                        .block_mouse_except_scroll(),
+                )
+            })
             .when(
                 self.scroll.max_offset().y > px(0.) && !following_bottom,
                 |d| d.child(self.scroll_to_bottom(&t, cx)),
@@ -3866,8 +3815,7 @@ impl Render for ThreadView {
             })
             // The `z-20` composer band is its own cc layer; its rect (and tile grid) starts at
             // the light composer shadow's ink, 84 px above the band (80 px blur + 8 spread - 4
-            // y); the dark card has no outer shadow. Its background paints into the layer (the
-            // shadows blit onto it there), so it is a `shapes` fill, not a GPUI quad.
+            // y); the dark card has no outer shadow.
             .child(
                 div()
                     .absolute()
@@ -3882,13 +3830,7 @@ impl Render for ThreadView {
                     .when(native_approval, |d| d.cc_tiles().window_space_recording())
                     .child(
                         div()
-                            .relative()
                             .pb(px(16.))
-                            .child(shapes::decoration(shapes::Decoration {
-                                fill: Some(t.surface),
-                                ..Default::default()
-                            }))
-                            .child(bottom_fade.absolute().top(px(-32.)).left_0())
                             .child(
                                 div()
                                     .mx_auto()
@@ -4269,6 +4211,7 @@ pub fn skia_gradient(
 pub fn scroller_gradient(
     stops: &[(Hsla, f32)],
     size: (f32, f32),
+    radius: Corners<Pixels>,
     scale: f32,
     scroll: ScrollHandle,
     nested: bool,
@@ -4289,7 +4232,7 @@ pub fn scroller_gradient(
             let paint = |window: &mut Window| {
                 window.with_skia_layer(255, |window| {
                     window
-                        .paint_image(bounds, bounds, Corners::default(), image, 0, false)
+                        .paint_image(bounds, bounds, radius, image, 0, false)
                         .ok();
                 })
             };
@@ -4302,6 +4245,29 @@ pub fn scroller_gradient(
     )
     .absolute()
     .size_0()
+}
+
+fn top_fade_stops(surface: Hsla, fills_main: bool) -> (Vec<(Hsla, f32)>, f32) {
+    let fade = |a: f32| Hsla { a, ..surface };
+    let clear = gpui::transparent_black();
+    if fills_main {
+        let stops = vec![
+            (fade(0.95), 0.),
+            (fade(0.92), 30. / 58.),
+            (fade(0.6), 42. / 58.),
+            (clear, 1.),
+        ];
+        (stops, 58.)
+    } else {
+        let stops = vec![
+            (surface, 0.),
+            (fade(0.82), 0.1),
+            (fade(0.48), 0.3),
+            (fade(0.12), 0.6),
+            (clear, 1.),
+        ];
+        (stops, 40.)
+    }
 }
 
 const MAX_GRADIENT_IMAGES: usize = 16;
@@ -5595,6 +5561,115 @@ mod tests {
             .unwrap();
     }
 
+    struct Screen(AnyView);
+
+    impl Render for Screen {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(self.0.clone())
+        }
+    }
+
+    fn open_screen(
+        build: impl FnOnce(&mut Window, &mut App) -> AnyView,
+    ) -> (gpui::HeadlessAppContext, gpui::AnyWindowHandle) {
+        let mut app = gpui::HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            Arc::new(theme::Assets),
+            gpui_platform::current_headless_renderer,
+        );
+        app.update(|cx| {
+            cx.set_global(theme::Theme::dark());
+            theme::load_fonts(cx);
+        });
+        let window = app
+            .open_window(gpui::size(px(1280.), px(832.)), |window, cx| {
+                let view = build(window, cx);
+                cx.new(|_| Screen(view))
+            })
+            .unwrap()
+            .into();
+        app.run_until_parked();
+        for _ in 0..2 {
+            app.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+        }
+        (app, window)
+    }
+
+    #[test]
+    fn tool_rows_follow_the_26_1120_thread_tools_grid() {
+        let (mut app, window) = open_screen(crate::screens::thread::build_tools);
+        let mut origin = |selector: &str| {
+            app.debug_bounds(window, selector)
+                .unwrap()
+                .unwrap_or_else(|| panic!("{selector} is not drawn"))
+                .origin
+        };
+        let group = origin("tool-group");
+        let offsets = [0, 1, 2, 3].map(|i| {
+            let row = origin(&format!("tool-row-{i}"));
+            (row.x - group.x, row.y - group.y)
+        });
+        assert_eq!(
+            offsets,
+            [33., 66., 99., 132.].map(|y| (px(24.), px(y))),
+            "refs/thread-tools: 309.55 to 342.55, 375.55, 408.55 and 441.55; 466.25 to 490.25"
+        );
+    }
+
+    #[test]
+    fn transcript_starts_where_the_26_1120_captures_start_it() {
+        for (beside_panel, top, height) in [(false, 0., 832.), (true, 46., 786.)] {
+            let mut transcript = None;
+            let (mut app, window) = open_screen(|window, cx| {
+                let thread = crate::screens::thread::subtract_thread_beside_panel(
+                    window,
+                    cx,
+                    beside_panel,
+                    crate::screens::thread::CAPTURE_CLOCK,
+                );
+                transcript = Some(thread.clone());
+                let empty: AnyView = cx.new(|_| crate::EmptyMain).into();
+                let panel = beside_panel.then(|| (empty.clone(), "terminal", "Terminal".into()));
+                crate::screens::diff::panel::split_screen(empty, thread, panel, cx)
+            });
+            let bounds = app
+                .update_window(window, |_, _, cx| {
+                    transcript.unwrap().read(cx).scroll.bounds()
+                })
+                .unwrap();
+            assert_eq!(
+                (bounds.top(), bounds.size.height),
+                (px(top), px(height)),
+                "beside panel: {beside_panel}"
+            );
+        }
+    }
+
+    #[test]
+    fn lone_thread_fade_matches_the_26_1120_thread_capture() {
+        let surface: Hsla = rgb(0x181818).into();
+        let (stops, height) = top_fade_stops(surface, true);
+        let fade = gradient_image(&stops, surface, (939.5, height), (0., 0.), false, true, 2.);
+        let fade = fade.as_bytes(0).unwrap();
+        let capture = image::open(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../refs/thread/dark@1280x832.png"
+        ))
+        .unwrap()
+        .into_rgb8();
+        let (left, width) = (681, 1879);
+        let mut equal = 0;
+        for y in 4..112 {
+            for x in 1300..1720 {
+                let at = ((y * width + x - left) * 4) as usize;
+                equal += u32::from(capture.get_pixel(x, y)[0] == fade[at]);
+            }
+        }
+        let share = f64::from(equal) / f64::from(108 * 420);
+        assert!(share > 0.95, "{share} of the fade's pixels match");
+    }
+
     /// refs/thread/dark@1280x832.png, top fade at device x 1792.., rows 88..: the pixels
     /// Chromium painted for `_MainContentTopFade`.
     #[test]
@@ -5923,6 +5998,12 @@ mod tests {
         let changes = app.debug_bounds("thread-summary-changes").unwrap();
         let command = app.debug_bounds("background-process-0").unwrap();
         assert_eq!(command.top() - changes.top(), px(74.));
+        let branch = app.debug_bounds("thread-branch-icon").unwrap();
+        assert_eq!(
+            (branch.left() - changes.left(), branch.size.width),
+            (px(8.), px(16.)),
+            "refs/terminal/dark@1280x832: row [364.5, 94], branch icon [372.5, 100, 16, 16]"
+        );
     }
 
     #[gpui::test]

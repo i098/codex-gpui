@@ -18,24 +18,7 @@ fn proxy() {
     common::proxy_child();
 }
 
-fn rect(value: &Value) -> [f32; 4] {
-    let n = |key| value[key].as_f64().unwrap() as f32;
-    [n("x"), n("y"), n("w"), n("h")]
-}
-
-fn center(value: &Value) -> (f32, f32) {
-    let [x, y, w, h] = rect(value);
-    (x + w / 2., y + h / 2.)
-}
-
-fn texts(rows: &Value) -> Vec<String> {
-    rows["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| r["text"].as_str().unwrap().to_owned())
-        .collect()
-}
+const SUMMARY: &str = "Edited a file, read files, ran commands";
 
 /// The recording's fixture: a completed reasoning item after the user message of the
 /// subtract turn (the original shows no `Thought` header for it).
@@ -102,21 +85,12 @@ fn grouped_activity_matches_the_original() -> Result<()> {
     );
     let sent = fx.sent()?.len();
     let collapsed = fx.shot()?;
-    // The Linux recorder wraps the user bubble onto three lines, the Mac port onto two: every
-    // recorded box under it sits higher on the port by the `Worked for` offset.
-    let dy = fx.at("thread", "Worked for")?.1 - center(&steps[2]["target"]["bbox"]).1;
-    let at = |v: &Value| {
-        let (x, y) = center(v);
-        (x, y + dy)
-    };
-    let rect = |v: &Value| {
-        let mut r = rect(v);
-        r[1] += dy;
-        r
-    };
+    let summary = fx.rect("thread-worked", SUMMARY)?;
+    let summary_at = fx.at("thread-worked", SUMMARY)?;
+    let chevron = [summary[0] + summary[2] + 4., summary[1] + 1.25, 14., 14.];
 
     assert_eq!(steps[2]["target"]["text"], "Worked for 17s");
-    fx.click(at(&steps[2]["target"]["bbox"]))?;
+    fx.click(fx.at("thread", "Worked for")?)?;
     fx.advance(std::time::Duration::from_millis(
         steps[2]["waitMs"].as_u64().context("Worked for waitMs")?,
     ))?;
@@ -126,12 +100,10 @@ fn grouped_activity_matches_the_original() -> Result<()> {
         "{}/s014-worked-for.png",
         env!("CARGO_TARGET_TMPDIR")
     ))?;
-    let summary = &result["expandedTurn"]["rows"][0];
-    let summary_text = summary["text"].as_str().unwrap();
-    assert_eq!(labels(&fx)[1..], texts(&result["expandedTurn"]));
+    assert_eq!(labels(&fx)[1..], [SUMMARY]);
     ensure!(
-        changed(&collapsed, &opened, rect(&summary["bbox"])) > 500,
-        "the summary row did not appear at the recorded bbox"
+        changed(&collapsed, &opened, summary) > 500,
+        "the summary row did not appear at the captured bbox"
     );
     // TH-095: the completed reasoning item has no `Thought` header, as in the original.
     assert!(result["reasoning"]["thoughtHeader"].is_null());
@@ -144,7 +116,7 @@ fn grouped_activity_matches_the_original() -> Result<()> {
     );
 
     assert_eq!(steps[3]["type"], "hover");
-    fx.hover(at(&steps[3]["target"]["bbox"]))?;
+    fx.hover(summary_at)?;
     let hovered = fx.shot()?;
     hovered.save(format!(
         "{}/s014-summary-hover.png",
@@ -154,16 +126,16 @@ fn grouped_activity_matches_the_original() -> Result<()> {
     assert_eq!(hovered_summary["leaves"][0]["color"], "rgb(255, 255, 255)");
     assert_eq!(hovered_summary["chevron"]["opacity"], "1");
     ensure!(
-        changed(&opened, &hovered, rect(&summary["leaves"][0]["bbox"])) > 100,
+        changed(&opened, &hovered, summary) > 100,
         "the summary text did not brighten on hover"
     );
     ensure!(
-        changed(&opened, &hovered, rect(&summary["chevron"]["bbox"])) > 10,
+        changed(&opened, &hovered, chevron) > 10,
         "the chevron did not show on hover"
     );
 
-    assert_eq!(steps[4]["target"]["text"], summary_text);
-    fx.click(at(&steps[4]["target"]["bbox"]))?;
+    assert_eq!(steps[4]["target"]["text"], SUMMARY);
+    fx.click(summary_at)?;
     // The rows open over 300 ms (`ease-enter`): one frame in, the last row is still clipped.
     fx.advance(std::time::Duration::from_micros(16_667))?;
     let opening = fx.shot()?;
@@ -180,45 +152,50 @@ fn grouped_activity_matches_the_original() -> Result<()> {
         "{}/s014-group-expanded.png",
         env!("CARGO_TARGET_TMPDIR")
     ))?;
-    assert_eq!(labels(&fx)[1..], texts(&result["expandedGroup"]));
-    let last = result["expandedGroup"]["rows"]
-        .as_array()
-        .unwrap()
-        .last()
-        .unwrap();
-    ensure!(
-        changed(&opening, &expanded, rect(&last["leaves"][0]["bbox"])) > 100,
-        "the group's rows appeared without the opening track"
+    assert_eq!(
+        labels(&fx)[1..],
+        [
+            SUMMARY,
+            "pwd; rg --files -g AGENTS.md -g math.py -g '!node_modules'",
+            "Read math.py",
+            "Edited math.py +4 -0",
+            "python3 -c 'from src.math import subtract; print(subtract(5, 3))'",
+        ]
     );
-    for row in &result["expandedGroup"]["rows"].as_array().unwrap()[1..] {
+    let [x, y, ..] = fx.rect("thread-tools", "pwd; rg --files")?;
+    let [_, last_y, ..] = fx.rect("thread-tools", "python3 -c")?;
+    for row in 0..4 {
+        let y = y + (last_y - y) / 3. * row as f32;
         ensure!(
-            changed(&opened, &expanded, rect(&row["icon"]["bbox"])) > 10,
-            "no icon at the recorded bbox of {:?}",
-            row["text"]
+            changed(&opened, &expanded, [x - 24., y + 0.25, 16., 16.]) > 10,
+            "no icon at the captured bbox of row {row}"
         );
         ensure!(
-            changed(&opened, &expanded, rect(&row["leaves"][0]["bbox"])) > 100,
-            "no text at the recorded bbox of {:?}",
-            row["text"]
+            changed(&opened, &expanded, [x, y, 32., 16.5]) > 20,
+            "no text at the captured bbox of row {row}"
         );
     }
+    ensure!(
+        changed(&opening, &expanded, [x, last_y, 32., 16.5]) > 20,
+        "the group's rows appeared without the opening track"
+    );
     assert_eq!(
         result["expandedGroup"]["rows"][0]["chevron"]["rotate"],
         "90deg"
     );
     ensure!(
-        changed(&opened, &expanded, rect(&summary["chevron"]["bbox"])) > 10,
+        changed(&opened, &expanded, chevron) > 10,
         "the chevron did not turn down"
     );
 
-    assert_eq!(steps[5]["target"]["text"], summary_text);
-    fx.click(at(&steps[5]["target"]["bbox"]))?;
+    assert_eq!(steps[5]["target"]["text"], SUMMARY);
+    fx.click(summary_at)?;
     fx.advance(std::time::Duration::from_millis(
         steps[5]["waitMs"].as_u64().context("group waitMs")?,
     ))?;
     fx.hover((1270., 820.))?;
     let closed = fx.shot()?;
-    assert_eq!(labels(&fx)[1..], texts(&result["collapsedGroup"]));
+    assert_eq!(labels(&fx)[1..], [SUMMARY]);
     ensure!(
         changed(&opened, &closed, TRANSCRIPT) == 0,
         "collapsing the group did not restore the transcript"

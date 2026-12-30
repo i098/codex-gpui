@@ -659,8 +659,8 @@ pub fn x_fade_with(edges: impl FnOnce() -> (Pixels, Pixels) + 'static) -> impl I
 /// `SkBlendARGB32`. Paint what lies below in the enclosing GPUI layer
 /// (`Window::with_skia_layer`), over the element: in the rounded corners the element (what is
 /// under the layer) is drawn onto the layer that way, except at the `own` corners, whose
-/// element draws its px there itself ([`paint_clipped_tile`]): there the layer's pixel stays
-/// wherever the clip does not cover the px in full. Other px are left as they are. macOS only,
+/// element draws its px there itself: there the layer's pixel stays wherever the clip does not
+/// cover the px in full. Other px are left as they are. macOS only,
 /// like [`top_fade`].
 pub fn paint_rounded_clip(
     radius: Corners<Pixels>,
@@ -673,26 +673,6 @@ pub fn paint_rounded_clip(
     mask::paint_rounded_clip(radius, own, bounds, window, cx);
     #[cfg(not(target_os = "macos"))]
     let _ = (radius, own, bounds, window, cx);
-}
-
-/// A composited raster tile's premultiplied device px `px(x, y, m)` (`m`: the clip's coverage
-/// there) as viz draws them through the rounded clip of [`paint_rounded_clip`]: only the px
-/// the clip covers in part at the corners rounded in `radius`, each blitted at that coverage
-/// (`SkBlendARGB32`; a `solid` tile, which cc draws as a color quad, with the color blitter's
-/// mask blit). Paint it over what lies below the element there (an `own` corner of
-/// [`paint_rounded_clip`]). macOS only.
-pub fn paint_clipped_tile(
-    px: &dyn Fn(i32, i32, u8) -> [u8; 4],
-    solid: bool,
-    radius: Corners<Pixels>,
-    bounds: Bounds<Pixels>,
-    window: &mut Window,
-    cx: &App,
-) {
-    #[cfg(target_os = "macos")]
-    mask::paint_clipped_tile(px, solid, radius, bounds, window, cx);
-    #[cfg(not(target_os = "macos"))]
-    let _ = (px, solid, radius, bounds, window, cx);
 }
 
 /// Runs `paint` with an ancestor's anti-aliased rounded clip active for the shapes and icons
