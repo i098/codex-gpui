@@ -2226,15 +2226,14 @@ pub(crate) fn with_layer<R>(
 fn covers(clip: &Contour, bounds: Bounds<Pixels>, scale: f32) -> bool {
     let [l, t, r, b] = [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()]
         .map(|v| f32::from(v) * scale);
-    // The device px around the layer, so no anti-aliased clip edge reaches them.
-    let corners = [
+    let one_px_outside = [
         (l - 1., t - 1.),
         (r + 1., t - 1.),
         (r + 1., b + 1.),
         (l - 1., b + 1.),
     ];
     let path = clip.path();
-    corners.iter().all(|&p| path.contains(p))
+    one_px_outside.iter().all(|&p| path.contains(p))
 }
 
 /// The active [`CLIPS`] in `layer`'s space.
