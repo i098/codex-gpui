@@ -59,6 +59,7 @@ UNEVEN_BG = {"composer-arrow-up"}
 DOCKED_FOOTER = {"plus", "permissions", "mic", "voice"}
 INDEPENDENT_DEFAULTS = {"composer-tick-dark", "composer-tick-light", "computer-use-chrome", "diff-more",
                         "folder-add", "settings-default-app", "thread-mcp"}
+IMG_ELEMENTS = {"settings-default-app"}
 
 _spec = importlib.util.spec_from_file_location("icons", ROOT / "tools/extract/icons.py")
 icons = importlib.util.module_from_spec(_spec)
@@ -293,7 +294,8 @@ def main():
     current_ref = None
     names = aliases()
     for path in OUT.glob("*/*.png"):
-        if "@" in path.name or path.parent.name.partition("@")[0] not in INDEPENDENT_DEFAULTS:
+        name = path.parent.name.partition("@")[0]
+        if name not in IMG_ELEMENTS and ("@" in path.name or name not in INDEPENDENT_DEFAULTS):
             path.unlink()
 
     groups = collections.defaultdict(list)
@@ -315,7 +317,9 @@ def main():
         u["color"] = "%02x%02x%02x%02x" % (*u["rgb"], round_half_up(u["alpha"] * 255))
         groups[(u["glyph"], u["W"], u["H"], u["flip"], u["color"])].append(u)
 
-    cases, unfit, written = [], 0, 0
+    check = ROOT / "tools/icons/check.json"
+    cases = [case for case in json.loads(check.read_text()) if case["name"] in IMG_ELEMENTS]
+    unfit, written = 0, 0
     for (glyph, W, H, flip, color), occs in sorted(groups.items()):
         c = cov[(glyph, W, H, flip)]
         alpha = occs[0]["alpha"]
@@ -354,7 +358,7 @@ def main():
                                            for p in occs)))
                   for o in occs]
 
-    (ROOT / "tools/icons/check.json").write_text(json.dumps(cases, indent=0) + "\n")
+    check.write_text(json.dumps(cases, indent=0) + "\n")
     no_asset = sum(c["name"] is None for c in cases)
     print(f"{len(uses)} icon uses; {docked} runtime docked controls; "
           f"{sum(skipped.values())} skipped (background under the icon "
