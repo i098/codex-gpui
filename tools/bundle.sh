@@ -69,7 +69,7 @@ stage=$(mktemp -d "$out/stage.XXXXXX")
 app="$stage/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/codex-gpui"
-cp assets/app/AppIcon.icns "$app/Contents/Resources/"
+cp assets/app/AppIcon.icns assets/app/Assets.car "$app/Contents/Resources/"
 python3 tools/third-party-notices.py "$app/Contents/Resources/THIRD_PARTY_NOTICES.txt"
 cat >"$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -79,6 +79,7 @@ cat >"$app/Contents/Info.plist" <<PLIST
 <key>CFBundleDisplayName</key><string>$name</string>
 <key>CFBundleExecutable</key><string>codex-gpui</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundleIconName</key><string>AppIcon</string>
 <key>CFBundleIdentifier</key><string>$identifier</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleName</key><string>$name</string>

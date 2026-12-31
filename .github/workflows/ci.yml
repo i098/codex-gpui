@@ -62,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Check CI workflows and the macOS exclusion manifest
-        run: python3 -m unittest tools/test_ci_workflows.py tools/test_macos_exclusions.py tools/test_macos_guarded_tests.py tools/test_macos_other_tests.py
+        run: python3 -m unittest tools/test_ci_workflows.py tools/test_macos_exclusions.py tools/test_macos_guarded_tests.py tools/test_macos_other_tests.py tools/test_appimage.py
       - name: Check skia-safe version, Dependabot config, and cve-watch behavior
         run: |
           python3 tools/shapes/check_skia_version.py
