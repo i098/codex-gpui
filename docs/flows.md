@@ -768,7 +768,7 @@ The shared command menu offers `Commit or push` only when Commit or Push is avai
 Git availability includes staged, unstaged, and untracked changes, independent of the form's saved checkbox.
 Disabled Git rows show the original loading or unavailable reason.
 Arrow keys skip disabled rows, Enter selects a row, and Escape returns focus to the trigger.
-Opening the form or command list closes Summary.
+Opening the form or command list closes a Summary card that floats over the thread; a card that is open by default stays.
 Closing the form returns focus to the current composer.
 The menu shows the active workflow phase and cannot start a second operation.
 Opening either menu reads status through the existing host; stage, revert, commit, and push results refresh it.

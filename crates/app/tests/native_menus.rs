@@ -135,9 +135,9 @@ fn summary_menu_tracks_the_active_thread_and_toggles_from_composer_focus() -> Re
 
     assert!(available(&mut fx)?);
     fx.menu("View", "Toggle Pinned Summary")?;
-    assert!(fx.cx.update(|cx| thread.read(cx).summary_open));
+    assert!(fx.cx.update(|cx| thread.read(cx).summary_open(cx)));
     fx.menu("View", "Toggle Pinned Summary")?;
-    assert!(!fx.cx.update(|cx| thread.read(cx).summary_open));
+    assert!(!fx.cx.update(|cx| thread.read(cx).summary_open(cx)));
 
     let previous_route = fx.route();
     fx.cx.update_window(fx.window, |_, window, cx| {
@@ -152,13 +152,13 @@ fn summary_menu_tracks_the_active_thread_and_toggles_from_composer_focus() -> Re
         window.dispatch_action(Box::new(app::native_menus::TogglePinnedSummary), cx);
         window.draw(cx).clear(cx);
     })?;
-    assert!(!fx.cx.update(|cx| thread.read(cx).summary_open));
+    assert!(!fx.cx.update(|cx| thread.read(cx).summary_open(cx)));
     assert!(!available(&mut fx)?);
 
     fx.keys("cmd-n")?;
     assert!(!available(&mut fx)?);
     fx.menu("View", "Toggle Pinned Summary")?;
-    assert!(!fx.cx.update(|cx| thread.read(cx).summary_open));
+    assert!(!fx.cx.update(|cx| thread.read(cx).summary_open(cx)));
     Ok(())
 }
 

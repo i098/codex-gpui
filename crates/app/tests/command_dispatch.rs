@@ -201,7 +201,8 @@ fn layout_summary_and_skills_commands_run_their_existing_actions() -> Result<()>
     let mut fx = Fx::new()?;
     fx.keys("cmd-2")?;
     fx.wait_thread(SUBTRACT)?;
-    let summary = |fx: &mut Fx| fx.read(|root, cx| root.thread().unwrap().read(cx).summary_open);
+    let summary =
+        |fx: &mut Fx| fx.read(|root, cx| root.thread().unwrap().read(cx).summary_open(cx));
     let open = summary(&mut fx);
     command(&mut fx, "Toggle pinned summary")?;
     ensure!(summary(&mut fx) != open, "pinned summary did not toggle");

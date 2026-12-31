@@ -307,7 +307,9 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
             .update(&mut fx.cx, |root, cx| root.on_event(event, cx));
         fx.cx.run_until_parked();
     }
-    fx.click_id("toggle-summary")?;
+    if !fx.read(|root, cx| root.thread().unwrap().read(cx).summary_open(cx)) {
+        fx.click_id("toggle-summary")?;
+    }
     fx.click_id("background-process-0")?;
     ensure!(fx.read(|root, _| root.side_panel()) == Some(SidePanel::Terminal));
     Ok(())

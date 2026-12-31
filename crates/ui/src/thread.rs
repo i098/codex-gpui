@@ -38,10 +38,10 @@ use serde_json::Value;
 use theme::{ActiveTheme as _, Appearance, Theme};
 
 use crate::icon::icon;
-use crate::motion::{self, HoverFade};
+use crate::motion::{self, HoverFade, PanelSpring};
 use crate::screens::sidebar::opened_title;
 use crate::tooltip::{Side, tooltip};
-use crate::{MONO, SANS, composer::shadow, icon_button, layout_color, over, text};
+use crate::{MONO, SANS, composer::shadow, icon_button, over, text};
 use gpui::{Anchor, Edges, anchored, deferred};
 
 #[path = "thread/actions.rs"]
@@ -171,6 +171,25 @@ pub fn render_markdown(source: &str, window: &Window, theme: &Theme) -> Div {
 
 /// `--thread-content-max-width`
 const CONTENT_MAX_WIDTH: Pixels = px(768.);
+const SUMMARY_WIDTH: f32 = 300.;
+const SUMMARY_INSET: f32 = 8.;
+const SUMMARY_DOCK_WIDTH: Pixels = px(1096.);
+const SUMMARY_GUTTER_WIDTH: Pixels = px(1536.);
+
+struct SummaryPinned(bool);
+
+impl gpui::Global for SummaryPinned {}
+
+fn summary_pinned(cx: &App) -> bool {
+    cx.try_global::<SummaryPinned>()
+        .is_none_or(|pinned| pinned.0)
+}
+
+struct SummaryMotion {
+    viewport: Pixels,
+    card: PanelSpring,
+    shift: PanelSpring,
+}
 
 /// One turn's `Worked for` disclosure (`refs/interactions/ms6a.json`): the chevron rotates
 /// 0 -> 90 deg in 150 ms `ease-in-out`; the content clips its height, fades and slides 8 px
@@ -275,8 +294,9 @@ pub struct ThreadView {
     run_menu: bool,
     /// Workspace folder; its name heads the summary panel.
     cwd: String,
-    /// The `Toggle summary` panel is open.
-    pub summary_open: bool,
+    summary_floating: bool,
+    summary_motion: Option<SummaryMotion>,
+    pane_width: Pixels,
     /// A projectless chat (`projectless-thread-ids`): the summary shows `Sources`.
     projectless: bool,
     fills_main: bool,
@@ -643,8 +663,68 @@ impl ThreadView {
         self.git_actions.is_some()
     }
 
+    pub fn set_pane_width(&mut self, width: Pixels, cx: &mut Context<Self>) {
+        if self.pane_width != width {
+            self.pane_width = width;
+            if self.summary_docks() {
+                self.summary_floating = false;
+            }
+            cx.notify();
+        }
+    }
+
+    fn summary_docks(&self) -> bool {
+        self.pane_width >= SUMMARY_DOCK_WIDTH
+    }
+
+    pub fn summary_open(&self, cx: &App) -> bool {
+        if self.summary_docks() {
+            summary_pinned(cx)
+        } else {
+            self.summary_floating
+        }
+    }
+
+    fn summary_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (f32, Pixels) {
+        let now = cx.background_executor().now();
+        let viewport = window.viewport_size().width;
+        let open = self.summary_open(cx);
+        let shifts = open && self.summary_docks() && self.pane_width < SUMMARY_GUTTER_WIDTH;
+        let (card, shift) = (open as u8 as f32, shifts as u8 as f32);
+        let motion = match self.summary_motion.take() {
+            Some(mut motion) if motion.viewport == viewport && !motion::reduced(cx) => {
+                motion.card.move_to(card, now);
+                motion.shift.move_to(shift, now);
+                motion
+            }
+            _ => SummaryMotion {
+                viewport,
+                card: PanelSpring::settled(card),
+                shift: PanelSpring::settled(shift),
+            },
+        };
+        if motion.card.is_animating(now) || motion.shift.is_animating(now) {
+            window.request_animation_frame();
+        }
+        let frame = (
+            motion.card.value(now),
+            px(motion.shift.value(now) * (SUMMARY_WIDTH + SUMMARY_INSET) / 2.),
+        );
+        self.summary_motion = Some(motion);
+        frame
+    }
+
+    pub fn toggle_summary(&mut self, cx: &mut Context<Self>) {
+        if self.summary_docks() {
+            cx.set_global(SummaryPinned(!summary_pinned(cx)));
+        } else {
+            self.summary_floating ^= true;
+        }
+        cx.notify();
+    }
+
     pub fn close_summary(&mut self, cx: &mut Context<Self>) {
-        self.summary_open = false;
+        self.summary_floating = false;
         self.git_actions = None;
         cx.notify();
     }
@@ -928,7 +1008,9 @@ impl ThreadView {
             environment_actions: Vec::new(),
             run_menu: false,
             cwd: thread.cwd,
-            summary_open: false,
+            summary_floating: false,
+            summary_motion: None,
+            pane_width: px(0.),
             projectless: false,
             fills_main: false,
             docked_below: false,
@@ -2026,7 +2108,13 @@ impl ThreadView {
     }
 
     /// `Toggle summary` panel: project changes and background processes.
-    fn summary(&mut self, window: &mut Window, t: &Theme, cx: &mut Context<Self>) -> Div {
+    fn summary(
+        &mut self,
+        slide: Pixels,
+        window: &mut Window,
+        t: &Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let project = self.cwd.rsplit('/').next().unwrap_or(&self.cwd);
         let branch = self.git_branch();
         let git_project = branch.is_some() && !self.projectless;
@@ -2372,7 +2460,7 @@ impl ThreadView {
             .absolute()
             // Anchored under `Toggle summary`, 8 px from the thread's right edge.
             .top(self.header_inset() + px(8.) - ink)
-            .right(px(8.) - ink)
+            .right(px(SUMMARY_INSET) - ink - slide)
             .p(ink)
             .layer()
             // Floating UI's `translate` is rounded to device pixels (`roundByDPR`).
@@ -2380,8 +2468,9 @@ impl ThreadView {
             .child(
                 div()
                     .relative()
-                    .w(px(300.))
-                    .occlude()
+                    .w(px(SUMMARY_WIDTH))
+                    .debug_selector(|| "thread-summary".into())
+                    .when(self.summary_open(cx), |d| d.occlude())
                     .child(shapes::decoration(shapes::Decoration {
                         radius: Corners::all(Theme::RADIUS_2XL),
                         corner: shapes::Corner::Squircle,
@@ -3335,12 +3424,17 @@ impl ThreadView {
 
     /// The `Scroll to bottom` button: floats centred over the composer band's top edge while the
     /// transcript is scrolled up, and jumps to the newest turn.
-    fn scroll_to_bottom(&self, t: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+    fn scroll_to_bottom(
+        &self,
+        shift: Pixels,
+        t: &Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let scroll = self.scroll.clone();
         div()
             .absolute()
-            .left_0()
-            .right_0()
+            .left(-shift)
+            .right(shift)
             .bottom(px(114. + 8.))
             .flex()
             .justify_center()
@@ -3617,6 +3711,7 @@ impl Render for ThreadView {
                 }
             }
         };
+        let (summary_card, content_shift) = self.summary_frame(window, cx);
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let scale = window.scale_factor();
@@ -3736,7 +3831,7 @@ impl Render for ThreadView {
                         } else {
                             "Load earlier messages"
                         };
-                        div().mx_auto().max_w(CONTENT_MAX_WIDTH).pb(px(12.)).child(
+                        div().relative().left(-content_shift).mx_auto().max_w(CONTENT_MAX_WIDTH).pb(px(12.)).child(
                             recovery::retry_button("load-older", label, window, cx).on_click(
                                 cx.listener(|view, _, _, cx| {
                                     if !view.loading_older {
@@ -3748,6 +3843,8 @@ impl Render for ThreadView {
                     }))
                     .child(
                         div()
+                            .relative()
+                            .left(-content_shift)
                             .w_full()
                             .px(px(11.))
                             .child(
@@ -3786,7 +3883,10 @@ impl Render for ThreadView {
                                     .on_children_prepainted(measure),
                             ),
                     )
-                    .children(self.voice_card(window, cx))
+                    .children(
+                        self.voice_card(window, cx)
+                            .map(|card| card.relative().left(-content_shift)),
+                    )
                     // Room for the docked composer.
                     .child(div().h(px(114.)))
                     .child(top_fade),
@@ -3804,11 +3904,20 @@ impl Render for ThreadView {
             })
             .when(
                 self.scroll.max_offset().y > px(0.) && !following_bottom,
-                |d| d.child(self.scroll_to_bottom(&t, cx)),
+                |d| d.child(self.scroll_to_bottom(content_shift, &t, cx)),
             )
             // A portal in the original: its shadow spills over the titlebar and the sidebar.
-            .when(self.summary_open, |d| {
-                d.child(gpui::deferred(self.summary(window, &t, cx)))
+            .when(summary_card > 0., |d| {
+                let slide = px((1. - summary_card) * SUMMARY_WIDTH);
+                d.child(gpui::deferred(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .when(summary_card < 1., |d| {
+                            d.overflow_hidden().opacity(summary_card)
+                        })
+                        .child(self.summary(slide, window, &t, cx)),
+                ))
             })
             .when(self.git_actions.is_some(), |d| {
                 d.child(self.git_popup(window, cx))
@@ -3819,8 +3928,8 @@ impl Render for ThreadView {
             .child(
                 div()
                     .absolute()
-                    .left_0()
-                    .right_0()
+                    .left(-content_shift)
+                    .right(content_shift)
                     .bottom_0()
                     .when(t.appearance == Appearance::Light, |d| d.pt(px(84.)))
                     // The band covers the transcript: a press on it (the editor) is not a
@@ -5572,6 +5681,14 @@ mod tests {
     fn open_screen(
         build: impl FnOnce(&mut Window, &mut App) -> AnyView,
     ) -> (gpui::HeadlessAppContext, gpui::AnyWindowHandle) {
+        open_screen_at(1280., 832., build)
+    }
+
+    fn open_screen_at(
+        width: f32,
+        height: f32,
+        build: impl FnOnce(&mut Window, &mut App) -> AnyView,
+    ) -> (gpui::HeadlessAppContext, gpui::AnyWindowHandle) {
         let mut app = gpui::HeadlessAppContext::with_platform(
             textsys::text_system(),
             Arc::new(theme::Assets),
@@ -5582,7 +5699,7 @@ mod tests {
             theme::load_fonts(cx);
         });
         let window = app
-            .open_window(gpui::size(px(1280.), px(832.)), |window, cx| {
+            .open_window(gpui::size(px(width), px(height)), |window, cx| {
                 let view = build(window, cx);
                 cx.new(|_| Screen(view))
             })
@@ -5644,6 +5761,220 @@ mod tests {
                 "beside panel: {beside_panel}"
             );
         }
+    }
+
+    struct SplitThread {
+        app: gpui::HeadlessAppContext,
+        window: gpui::AnyWindowHandle,
+        thread: Entity<ThreadView>,
+    }
+
+    impl SplitThread {
+        fn open(width: f32, height: f32, beside_panel: bool) -> Self {
+            let mut opened = None;
+            let (app, window) = open_screen_at(width, height, |window, cx| {
+                let (view, thread) = split_thread(beside_panel, window, cx);
+                opened = Some(thread);
+                view
+            });
+            let thread = opened.unwrap();
+            Self {
+                app,
+                window,
+                thread,
+            }
+        }
+
+        fn draw(&mut self) {
+            self.app
+                .update_window(self.window, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+        }
+
+        fn bounds(&mut self, selector: &str) -> Option<Bounds<Pixels>> {
+            self.app.debug_bounds(self.window, selector).unwrap()
+        }
+
+        fn left(&mut self, selector: &str) -> Option<f32> {
+            self.bounds(selector).map(|bounds| bounds.left().into())
+        }
+
+        fn toggle(&mut self) {
+            let thread = self.thread.clone();
+            self.app
+                .update(|cx| thread.update(cx, |view, cx| view.toggle_summary(cx)));
+            self.draw();
+        }
+
+        fn after(&mut self, millis: u64) {
+            self.app.advance_clock(Duration::from_millis(millis));
+            self.draw();
+        }
+    }
+
+    fn split_thread(
+        beside_panel: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (AnyView, Entity<ThreadView>) {
+        let thread = crate::screens::thread::subtract_thread_beside_panel(
+            window,
+            cx,
+            beside_panel,
+            crate::screens::thread::CAPTURE_CLOCK,
+        );
+        let empty: AnyView = cx.new(|_| crate::EmptyMain).into();
+        let panel = beside_panel.then(|| (empty.clone(), "terminal", "Terminal".into()));
+        let view = crate::screens::diff::panel::split_screen(empty, thread.clone(), panel, cx);
+        (view, thread)
+    }
+
+    #[track_caller]
+    fn assert_near(actual: Option<f32>, expected: f32, within: f32, what: &str) {
+        let actual = actual.unwrap_or_else(|| panic!("{what} is not drawn"));
+        assert!(
+            (actual - expected).abs() <= within,
+            "{what}: {actual}, expected {expected}"
+        );
+    }
+
+    #[test]
+    fn title_bar_sits_where_the_26_1120_captures_show_it() {
+        type Places = &'static [(&'static str, f32, f32)];
+        let alone_1280: Places = &[
+            ("thread-title", 383., 13.),
+            ("chat-actions", 1136., 9.),
+            ("share-thread", 1170., 9.),
+            ("toggle-summary", 1204., 9.),
+        ];
+        let alone_1440: Places = &[
+            ("thread-title", 383., 13.),
+            ("chat-actions", 1296., 9.),
+            ("share-thread", 1330., 9.),
+            ("toggle-summary", 1364., 9.),
+        ];
+        let beside_1280: Places = &[
+            ("thread-title", 383., 13.),
+            ("chat-actions", 556.5, 9.),
+            ("share-thread", 590.5, 9.),
+            ("toggle-summary", 624.5, 9.),
+            ("side-tab-0", 668.5, 6.5),
+            ("strip-new-tab", 908.5, 8.5),
+            ("workspace-full-view", 1208., 9.),
+        ];
+        let beside_1440: Places = &[
+            ("thread-title", 383., 13.),
+            ("chat-actions", 672.05, 9.),
+            ("share-thread", 706.05, 9.),
+            ("toggle-summary", 740.05, 9.),
+            ("side-tab-0", 784.05, 6.5),
+            ("strip-new-tab", 1024.05, 8.5),
+            ("workspace-full-view", 1368., 9.),
+        ];
+        for (width, height, beside_panel, places) in [
+            (1280., 832., false, alone_1280),
+            (1440., 900., false, alone_1440),
+            (1280., 832., true, beside_1280),
+            (1440., 900., true, beside_1440),
+        ] {
+            let mut screen = SplitThread::open(width, height, beside_panel);
+            for (selector, left, top) in places {
+                let origin = screen
+                    .bounds(selector)
+                    .unwrap_or_else(|| panic!("{selector} is not drawn at {width}"))
+                    .origin;
+                let what = format!("{selector} at {width}, beside panel {beside_panel}");
+                assert_near(Some(origin.x.into()), *left, 0.1, &what);
+                assert_near(Some(origin.y.into()), *top, 0.1, &what);
+            }
+        }
+    }
+
+    #[test]
+    fn summary_opens_by_itself_where_26_1120_has_room_for_it() {
+        for (width, beside_panel, card, row) in [
+            (1280., false, None, 442.25),
+            (1436., false, None, 520.25),
+            (1437., false, Some(1129.), 366.75),
+            (1440., false, Some(1132.), 368.25),
+            (1876., false, Some(1568.), 586.25),
+            (1877., false, Some(1569.), 740.75),
+            (1440., true, None, 368.25),
+        ] {
+            let mut screen = SplitThread::open(width, 900., beside_panel);
+            assert_eq!(
+                screen.left("thread-summary"),
+                card,
+                "card at {width}, beside panel {beside_panel}"
+            );
+            assert_near(
+                screen.left("worked-row"),
+                row,
+                1.,
+                &format!("thread column at {width}, beside panel {beside_panel}"),
+            );
+        }
+    }
+
+    #[test]
+    fn closing_the_docked_summary_keeps_it_closed_in_the_next_thread() {
+        let mut screen = SplitThread::open(1440., 900., false);
+        let composer = screen.left("add-files").unwrap();
+        screen.toggle();
+        screen.after(1000);
+        assert_eq!(screen.left("thread-summary"), None);
+        assert_near(screen.left("worked-row"), 522.25, 1., "thread column");
+        assert_near(screen.left("add-files"), composer + 154., 0.1, "composer");
+
+        let next = screen
+            .app
+            .open_window(gpui::size(px(1440.), px(900.)), |window, cx| {
+                let (view, _) = split_thread(false, window, cx);
+                cx.new(|_| Screen(view))
+            })
+            .unwrap();
+        screen.window = next.into();
+        screen.draw();
+        assert_eq!(screen.left("thread-summary"), None);
+    }
+
+    #[test]
+    fn a_floating_summary_closes_without_unpinning_the_docked_one() {
+        let mut screen = SplitThread::open(1280., 832., false);
+        screen.toggle();
+        screen.after(1000);
+        assert_eq!(screen.left("thread-summary"), Some(972.));
+        assert_near(screen.left("worked-row"), 442.25, 1., "thread column");
+        screen.toggle();
+        screen.after(1000);
+        assert_eq!(screen.left("thread-summary"), None);
+        let thread = screen.thread.clone();
+        let open_when_wide = screen.app.update(|cx| {
+            thread.update(cx, |view, cx| {
+                view.set_pane_width(px(1099.5), cx);
+                view.summary_open(cx)
+            })
+        });
+        assert!(open_when_wide);
+    }
+
+    #[test]
+    fn summary_and_thread_move_on_the_26_1120_spring() {
+        let mut screen = SplitThread::open(1440., 900., false);
+        screen.toggle();
+        assert_near(screen.left("thread-summary"), 1132., 0.5, "card at 0 ms");
+        screen.after(100);
+        assert_near(screen.left("thread-summary"), 1371., 3., "card at 100 ms");
+        assert_near(screen.left("worked-row"), 491., 3., "thread at 100 ms");
+        screen.after(1000);
+        assert_eq!(screen.left("thread-summary"), None);
+        screen.toggle();
+        screen.after(100);
+        assert_near(screen.left("thread-summary"), 1193., 3., "card at 100 ms");
+        assert_near(screen.left("worked-row"), 399., 3., "thread at 100 ms");
+        screen.after(1000);
+        assert_eq!(screen.left("thread-summary"), Some(1132.));
+        assert_near(screen.left("worked-row"), 368.25, 1., "thread column");
     }
 
     #[test]
@@ -5970,7 +6301,7 @@ mod tests {
             for event in running_command_replay(FOLLOW_UP_AT) {
                 view.apply(&event, cx);
             }
-            view.summary_open = true;
+            view.summary_floating = true;
             view
         });
         draw_frames(cx, window, 2);

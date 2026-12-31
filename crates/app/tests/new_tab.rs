@@ -37,7 +37,7 @@ fn new_tab_page_opens_a_picked_tab() -> Result<()> {
         fx.read(|r, _| matches!(r.side_tabs(), [SidePanel::Browser(_)]))
     })?;
     // The strip's `New tab` button opens the page after the other tabs.
-    fx.click((928., 21.))?;
+    fx.click_id("strip-new-tab")?;
     fx.wait("strip new tab", |fx| {
         fx.read(|r, _| matches!(r.side_tabs(), [SidePanel::Browser(_), SidePanel::NewTab]))
     })?;
@@ -50,7 +50,7 @@ fn new_tab_page_opens_a_picked_tab() -> Result<()> {
         fx.read(|r, _| matches!(r.side_panel(), Some(SidePanel::File(_))))
     })?;
     // The strip's `New tab` button opens a fresh page in the existing `New tab` tab.
-    fx.click((1183., 22.))?;
+    fx.click_id("strip-new-tab")?;
     fx.wait("new tab after file", |fx| {
         fx.read(|r, _| r.side_panel() == Some(SidePanel::NewTab))
     })?;

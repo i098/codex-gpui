@@ -2121,11 +2121,6 @@ impl SplitScreen {
             / self.tabs.len().max(1) as f32)
             .clamp(90., 240.);
         const FADE: f32 = 16.;
-        let layout = layout_color(t);
-        let fill = match t.appearance {
-            Appearance::Dark => t.ghost_hover,
-            Appearance::Light => t.surface_elevated_secondary,
-        };
         let mut tab = |ix: usize, tab: &Tab, cx: &mut Context<Self>| {
             let Tab {
                 icon: tab_icon,
@@ -2194,41 +2189,12 @@ impl SplitScreen {
                 .when(!selected, |d| {
                     d.on_click(dispatch_action(ActivateSideTab(ix)))
                 })
-                // `_SelectedSurface`: its own squircle layer under the tab button, with a 0.5 px
-                // `border-hairline`. Chromium composites it (its rect: the ink of
-                // `0 1px 2px -1px`), so the shadow lands in the layer's transparent tiles and
-                // blends onto the titlebar once. Hovered unselected: `bg-primary-ghost-hover`,
-                // transparent border, no shadow.
                 .when(closable, |d| {
-                    d.child(
-                        div()
-                            .absolute()
-                            .left(px(-1.))
-                            .top_0()
-                            .w(px(slot_width))
-                            .h(px(34.))
-                            .layer()
-                            .child(
-                                div()
-                                    .absolute()
-                                    .left(px(1.))
-                                    .top_0()
-                                    .w(px(slot_width - 2.))
-                                    .h(px(32.))
-                                    .child(shapes::decoration(Decoration {
-                                        radius: Corners::all(Theme::RADIUS_MD),
-                                        corner: shapes::Corner::Squircle,
-                                        fill: Some(if selected { fill } else { t.ghost_hover }),
-                                        border: selected.then_some((px(0.5), t.border)),
-                                        shadows: if selected {
-                                            vec![shadow(t.shadow_sm, 1., 2., -1., false)]
-                                        } else {
-                                            vec![]
-                                        },
-                                        ..Default::default()
-                                    })),
-                            ),
-                    )
+                    d.child(shapes::decoration(Decoration {
+                        radius: Corners::all(px(8.)),
+                        fill: Some(t.ghost_hover),
+                        ..Default::default()
+                    }))
                 })
                 .child(
                     div()
@@ -2294,37 +2260,40 @@ impl SplitScreen {
             .flex()
             .items_center()
             .pl(px(8.))
-            // `border-b border-transparent`: the content box is 43 px, so the tab sits at y 5.5.
             .pb(px(1.))
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .top(px(14.))
-                    .w(px(1.))
-                    .h(px(16.))
-                    .bg(over(t.border, layout)),
-            )
+            .when(self.layout == WorkspaceLayout::Split, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .map(|d| {
+                            if content_left(cx) {
+                                d.right_0()
+                            } else {
+                                d.left_0()
+                            }
+                        })
+                        .top_0()
+                        .bottom_0()
+                        .w(px(1.))
+                        .bg(t.border),
+                )
+            })
             .children(self.tabs.iter().enumerate().map(|(ix, t)| {
-                // Each slot clips its tab shadow.
                 div()
                     .h_full()
                     .flex()
                     .items_center()
                     .w(px(slot_width))
                     .pr(px(2.))
-                    .overflow_hidden()
                     .child(tab(ix, t, cx))
             }))
             .child(
-                div().pl(px(6.)).child(
-                    strip_button("diff-new-tab", t.text_tertiary, None)
-                        .id("strip-new-tab")
-                        .debug_selector(|| "strip-new-tab".into())
-                        .role(gpui::Role::Button)
-                        .aria_label("New tab")
-                        .on_click(dispatch_action(OpenNewSideTab)),
-                ),
+                strip_button("diff-new-tab", t.text, None)
+                    .id("strip-new-tab")
+                    .debug_selector(|| "strip-new-tab".into())
+                    .role(gpui::Role::Button)
+                    .aria_label("New tab")
+                    .on_click(dispatch_action(OpenNewSideTab)),
             )
             .child(self.layout_controls(t))
     }
@@ -2342,12 +2311,12 @@ impl SplitScreen {
         };
         div()
             .absolute()
-            .top(px(8.))
-            .right(px(8.))
+            .top(px(9.))
+            .right(px(10.))
             .flex()
             .gap(px(6.))
             .child(
-                strip_button(glyph, t.text_tertiary, full.then_some(t.text_alpha_5))
+                strip_button(glyph, t.text, full.then_some(t.ghost_hover))
                     .id("workspace-full-view")
                     .debug_selector(|| "workspace-full-view".into())
                     .role(gpui::Role::Button)
@@ -2359,7 +2328,7 @@ impl SplitScreen {
                     .on_click(dispatch_action(crate::ShowWorkspaceTabView)),
             )
             .child(
-                strip_button("diff-hide-tabs", t.text, Some(t.text_alpha_5))
+                strip_button("diff-hide-tabs", t.text, Some(t.ghost_hover))
                     .id("workspace-step-layout")
                     .role(gpui::Role::Button)
                     .aria_label(step_label)
@@ -2382,19 +2351,8 @@ impl SplitScreen {
             .flex()
             .items_center()
             .justify_center()
-            .child(
-                icon("tab-count", 16., t.text_tertiary)
-                    .absolute()
-                    .top_0()
-                    .left_0(),
-            )
-            .child(text(
-                self.tabs.len().to_string(),
-                8.,
-                8.,
-                600.,
-                t.text_tertiary,
-            ));
+            .child(icon("tab-count", 16., t.text).absolute().top_0().left_0())
+            .child(text(self.tabs.len().to_string(), 8., 8., 600., t.text));
         let show = crate::icon_button("compact-show-tabs", count, &t)
             .tab_index(0)
             .aria_label("Show tabs")
@@ -2403,7 +2361,7 @@ impl SplitScreen {
         div()
             .absolute()
             .right(px(8.))
-            .top(px(8.))
+            .top(px(9.))
             .flex()
             .gap(px(6.))
             .child(
@@ -2416,13 +2374,9 @@ impl SplitScreen {
                     .bg(over(t.border, layout_color(&t))),
             )
             .child(
-                crate::icon_button(
-                    "compact-full-view",
-                    icon("diff-full-view", 16., t.text_tertiary),
-                    &t,
-                )
-                .aria_label("Enter full view")
-                .on_click(dispatch_action(crate::ShowWorkspaceTabView)),
+                crate::icon_button("compact-full-view", icon("diff-full-view", 16., t.text), &t)
+                    .aria_label("Enter full view")
+                    .on_click(dispatch_action(crate::ShowWorkspaceTabView)),
             )
             .child(crate::focus::ring(
                 show,
@@ -2445,21 +2399,12 @@ fn strip_button(name: &str, color: Hsla, fill: Option<Hsla>) -> Div {
         .justify_center()
         .when_some(fill, |d, fill| {
             d.child(shapes::decoration(Decoration {
-                radius: Corners::all(px(12.5)),
-                corner: shapes::Corner::Squircle,
+                radius: Corners::all(px(14.)),
                 fill: Some(fill),
                 ..Default::default()
             }))
         })
         .child(icon(name, 16., color))
-        // shortcut: the squircle fill's AA edge differs from Chromium's at 1280 (refs/diff);
-        // a fitted ref patch of the whole button paints there and nothing elsewhere.
-        .child(
-            div().absolute().left_0().top_0().child(
-                crate::icon::icon_sized("diff-strip-button", 28., 28., color)
-                    .runtime_unless_positioned(),
-            ),
-        )
 }
 
 /// Click handler dispatching `action`.
@@ -2505,7 +2450,7 @@ impl Render for SplitMain {
             .clone()
             .downcast::<ThreadView>()
             .ok()
-            .is_some_and(|thread| thread.read(cx).summary_open);
+            .is_some_and(|thread| thread.read(cx).summary_open(cx));
         let resizer_focus = crate::focus::handle("panel-resize", -1, window, cx)
             .read(cx)
             .handle
@@ -2623,13 +2568,22 @@ impl Render for SplitScreen {
         let open = self.shell.read(cx).sidebar_open;
         let chat = self.layout == WorkspaceLayout::Chat;
         if let Some(thread) = &self.thread {
-            thread.update(cx, |view, cx| view.set_fills_main(chat, cx));
+            let main = window.viewport_size().width - main_left - crate::main_hairline(window);
+            let pane = if chat {
+                main
+            } else {
+                main - panel_width(window, cx)
+            };
+            thread.update(cx, |view, cx| {
+                view.set_fills_main(chat, cx);
+                view.set_pane_width(pane, cx);
+            });
         }
         // A visible panel's tab strip brings its own `New tab`; a hidden one at compact width
         // shows its own controls instead.
         let compact =
             chat && !self.tabs.is_empty() && window.viewport_size().width <= SIDE_PANEL_BREAKPOINT;
-        let new_tab = self.thread.is_some() && chat && !compact;
+        let new_tab = self.thread.is_some() && chat && self.tabs.is_empty();
         self.shell.update(cx, |shell, cx| {
             if shell.new_tab != new_tab {
                 shell.new_tab = new_tab;
@@ -2693,42 +2647,46 @@ impl Render for SplitScreen {
                     ))
                 },
             )
-            // Without a panel the shell's `New tab` group follows the header behind a divider.
-            .when(open && left.is_none() && !compact, |d| {
-                let t = cx.theme();
-                d.child(
-                    div()
-                        .absolute()
-                        .top(px(14.))
-                        .right(px(46.))
-                        .w(px(1.))
-                        .h(px(16.))
-                        .bg(over(t.border, layout_color(t))),
-                )
-            })
             .when(chat && !self.tabs.is_empty() && !compact, |d| {
                 d.child(
                     div()
                         .id("workspace-show-tabs")
+                        .debug_selector(|| "workspace-show-tabs".into())
                         .role(gpui::Role::Button)
                         .aria_label("Show tabs")
                         .focusable()
                         .tab_index(0)
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .absolute()
-                        .top(px(8.))
+                        .top(px(7.))
                         .right(px(8.))
-                        .size(px(28.))
+                        .size(px(32.))
                         .flex()
                         .items_center()
                         .justify_center()
                         .on_click(dispatch_action(crate::StepWorkspaceLayout))
                         .on_key_down(dispatch_key(crate::StepWorkspaceLayout))
                         .focus_visible(|style| style.border_2().border_color(rgb(0x3a83f7)))
-                        .child(icon("diff-hide-tabs", 16., cx.theme().text_tertiary)),
+                        .child(
+                            icon("sidebar-hidden", 16., cx.theme().text)
+                                .flip_x()
+                                .own_layer(Some(gpui::Point::default())),
+                        ),
                 )
             })
             .when(compact, |d| d.child(self.compact_controls(window, cx)))
+            .when(left.is_some(), |d| {
+                let hairline = crate::main_hairline(window);
+                d.child(
+                    div()
+                        .absolute()
+                        .top(Theme::TITLEBAR_HEIGHT - hairline)
+                        .left(main_left)
+                        .right_0()
+                        .h(hairline)
+                        .bg(cx.theme().border),
+                )
+            })
             .when_some(left, |d, left| {
                 d.child(
                     // In the composited `group/titlebar`, like the thread's header: the
@@ -4907,6 +4865,39 @@ mod tests {
                 .unwrap();
             assert_eq!(row.left(), px(367.5), "{row:?}");
         }
+    }
+
+    #[test]
+    fn hidden_tabs_leave_one_show_tabs_button_where_26_1120_shows_it() {
+        let mut app = gpui::HeadlessAppContext::with_platform(
+            textsys::text_system(),
+            Arc::new(theme::Assets),
+            || Ok(None),
+        );
+        app.update(|cx| cx.set_global(Theme::dark()));
+        let window = app
+            .open_window(gpui::size(px(1280.), px(832.)), |window, cx| {
+                crate::screens::diff::build(window, cx)
+                    .downcast::<SplitScreen>()
+                    .ok()
+                    .unwrap()
+            })
+            .unwrap();
+        app.update_window(window.into(), |view, window, cx| {
+            let screen = view.downcast::<SplitScreen>().ok().unwrap();
+            screen.update(cx, |screen, _| screen.layout = WorkspaceLayout::Chat);
+            window.draw(cx).clear(cx);
+            assert!(!screen.read(cx).shell.read(cx).new_tab);
+        })
+        .unwrap();
+        let button = app
+            .debug_bounds(window.into(), "workspace-show-tabs")
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            button,
+            gpui::bounds(gpui::point(px(1240.), px(7.)), gpui::size(px(32.), px(32.)))
+        );
     }
 
     #[test]

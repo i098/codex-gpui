@@ -179,6 +179,11 @@ pub const RAIL_WIDTH: Pixels = px(52.);
 /// width still offsets the main content.
 const MAIN_HAIRLINE: Pixels = px(0.5);
 
+pub(crate) fn main_hairline(window: &Window) -> Pixels {
+    let scale = window.scale_factor();
+    px((f32::from(MAIN_HAIRLINE) * scale).floor().max(1.) / scale)
+}
+
 /// An authored length `v` in Blink's LayoutUnits (1/64 device px, truncated) at scale `s`.
 fn layout_unit(v: Pixels, s: f32) -> Pixels {
     px((f32::from(v) * s * 64.).trunc() / 64. / s)
@@ -2659,8 +2664,7 @@ impl Render for Shell {
         let docked = self.layout_progress(now);
         let open = docked > 0.1;
         let main_left = RAIL_WIDTH + (self.sidebar_width - RAIL_WIDTH) * docked;
-        let scale = window.scale_factor();
-        let hairline_width = px((f32::from(MAIN_HAIRLINE) * scale).floor().max(1.) / scale);
+        let hairline_width = main_hairline(window);
         let edge = composer::shadow(t.border, 0., 0., hairline_width.into(), true);
         let ring = shapes::Decoration {
             radius: left_corners,
@@ -2826,7 +2830,7 @@ impl Render for Shell {
                                 .top_0()
                                 .bottom_0()
                                 .when(!cfg!(target_os = "macos"), |d| d.top(px(9.)).bottom(px(9.)))
-                                .w(px(1. / scale))
+                                .w(px(1. / window.scale_factor()))
                                 .child(shapes::decoration(shapes::Decoration {
                                     fill: Some(t.border),
                                     fill_layer: self.page_sidebar,

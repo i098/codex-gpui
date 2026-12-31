@@ -71,7 +71,7 @@ fn open_form(fx: &mut Fx) -> Result<()> {
 }
 
 fn header_menu(fx: &mut Fx) -> Result<()> {
-    if !fx.read(|root, cx| root.thread().unwrap().read(cx).summary_open) {
+    if !fx.read(|root, cx| root.thread().unwrap().read(cx).summary_open(cx)) {
         fx.click((1217., 22.))?;
     }
     fx.click((1242., 106.))?;
@@ -240,7 +240,7 @@ fn commit_branch_and_push_use_real_repositories() -> Result<()> {
         .save(scratch.join("original-state-new-branch.png"))?;
     fx.keys("escape")?;
     ensure!(fx.composer_focused()?);
-    ensure!(!fx.read(|root, cx| root.thread().unwrap().read(cx).summary_open));
+    ensure!(!fx.read(|root, cx| root.thread().unwrap().read(cx).summary_open(cx)));
     git(root, &["checkout", "-q", "--", "a.txt"])?;
 
     // `Commit`: staged, unstaged and untracked files, with a typed message.

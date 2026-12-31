@@ -113,10 +113,7 @@ pub(crate) fn actions(root: Div, owner: &crate::Root, cx: &mut Context<crate::Ro
     let root = if active_thread(owner, cx).is_some() {
         root.on_action(cx.listener(|this, _: &TogglePinnedSummary, _, cx| {
             if let Some(thread) = active_thread(this, cx) {
-                thread.update(cx, |view, cx| {
-                    view.summary_open = !view.summary_open;
-                    cx.notify();
-                });
+                thread.update(cx, |view, cx| view.toggle_summary(cx));
             }
         }))
     } else {

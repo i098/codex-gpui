@@ -32,6 +32,9 @@ The native menu lives in `crates/app/src/native_menus.rs`.
 Edit supports plain-text Paste and Match Style and selection-only Delete, including undo.
 View contains Find; Help opens the Codex changelog, troubleshooting guide, and service status page.
 View > Toggle Pinned Summary opens and closes the current thread summary.
+A chat pane of 1,096 px or more keeps the card open by default. The thread and the composer move 154 px left to make room for it. From 1,536 px the card fits beside the centered thread, so nothing moves.
+Closing the card there closes it for every thread until the app quits. In a narrower pane the card opens over the thread, only on request.
+The card and the thread move on the 300 ms panel spring; a window resize and reduced motion move them at once.
 Home, sign-in, and pending thread loads keep this command disabled.
 The `native_menus` and `s013` tests check the edit actions and Find navigation on macOS.
 View > Toggle navigation panel opens or closes the active Changes tree or workspace file tree.

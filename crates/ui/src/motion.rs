@@ -11,7 +11,7 @@ use gpui::{
     App, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, RenderOnce,
     Rgba, SpringConfig, SpringState, StatefulInteractiveElement, Styled, Window, div,
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use theme::{ActiveTheme as _, Appearance};
 
 pub const BASIC: Duration = Duration::from_millis(150);
@@ -41,6 +41,10 @@ pub const SPRING_300: SpringConfig = SpringConfig::new(799.16, 50.885, 1.0);
 /// [`SPRING_300`] released at rest from `from` toward `target`, `elapsed` later.
 /// Motion ends a duration-resolved spring at its duration and snaps to the target.
 pub fn spring_300(from: f32, target: f32, elapsed: Duration) -> f32 {
+    spring(SPRING_300, from, target, elapsed)
+}
+
+fn spring(config: SpringConfig, from: f32, target: f32, elapsed: Duration) -> f32 {
     if elapsed >= RELAXED {
         return target;
     }
@@ -48,9 +52,52 @@ pub fn spring_300(from: f32, target: f32, elapsed: Duration) -> f32 {
         position: from,
         velocity: 0.0,
     };
-    SPRING_300
-        .step(start, target, elapsed.as_secs_f32())
-        .position
+    config.step(start, target, elapsed.as_secs_f32()).position
+}
+
+const SPRING_PANEL: SpringConfig = SpringConfig::new(889.17, 59.041, 1.0);
+
+#[derive(Clone, Copy)]
+pub(crate) struct PanelSpring {
+    from: f32,
+    target: f32,
+    started: Option<Instant>,
+}
+
+impl PanelSpring {
+    pub fn settled(value: f32) -> Self {
+        Self {
+            from: value,
+            target: value,
+            started: None,
+        }
+    }
+
+    pub fn move_to(&mut self, target: f32, now: Instant) {
+        if target != self.target {
+            *self = Self {
+                from: self.value(now),
+                target,
+                started: Some(now),
+            };
+        }
+    }
+
+    pub fn value(&self, now: Instant) -> f32 {
+        self.started.map_or(self.target, |started| {
+            spring(
+                SPRING_PANEL,
+                self.from,
+                self.target,
+                now.saturating_duration_since(started),
+            )
+        })
+    }
+
+    pub fn is_animating(&self, now: Instant) -> bool {
+        self.started
+            .is_some_and(|started| now.saturating_duration_since(started) < RELAXED)
+    }
 }
 
 /// CSS cubic-bezier easing on normalized time, clamped to 0..=1.

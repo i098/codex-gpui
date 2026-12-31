@@ -25,6 +25,7 @@ Each release has a section below; `tools/version.sh MAJOR.MINOR.PATCH` adds it.
 - Settings follows Codex 26.1120: select your name above Account to open Profile. The App, Data & Privacy and Integrations groups follow Account. General has one flat list with a subtitle, and switches are black and white (#1638).
 
 ### Fixed
+- On a wide window the Summary card of a thread opens by itself and moves the thread left to make room, and closing it keeps it closed in every thread. The thread title, the title bar icons, the panel dividers and the open side panel tab match Codex 26.1120 in both themes.
 - In full view with the sidebar closed, side panel tabs start after the Back and Forward buttons instead of over them.
 - Draw keyboard focus rings as a 2 px outer outline on transparent composer pills instead of filling behind them, and stop the model picker overflow wrapper from clipping the ring.
 - Keep Summary clicks off the thread buttons below, show the project and branch in Git chats, and align Changes paths, tabs and dark thread colors with Codex 26.1120 (#1639, #1640).

@@ -1565,7 +1565,7 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
     ensure!(
         fx.read(|r, cx| {
             let view = r.thread().expect("open thread").read(cx);
-            view.summary_open
+            view.summary_open(cx)
                 && matches!(
                     view.background_terminals().as_slice(),
                     [(command, "2\n")]

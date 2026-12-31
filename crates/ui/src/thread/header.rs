@@ -237,8 +237,7 @@ impl ThreadView {
             .absolute()
             .top_0()
             .left(Theme::SIDEBAR_WIDTH)
-            // The page end inset (4 px), then the `-ms-1.5` slot of the titlebar end group.
-            .right(px(47.))
+            .right(px(40.))
             // Its composited `group/titlebar` layer is the caller's (`diff::split_screen`).
             .child(self.header(side_pane || !self.title.is_empty(), cx))
     }
@@ -251,28 +250,8 @@ impl ThreadView {
             .flex()
             .items_center()
             .justify_between()
-            .gap(px(8.))
-            .pl(px(8.))
-            .pr(px(6.))
-            .when(show_identity, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(px(14.))
-                        .w(px(1.))
-                        .h(px(16.))
-                        .bg(over(t.border, layout_color(t)))
-                        // The quad is part of the layer's recorded bounds.
-                        .child(
-                            canvas(
-                                |bounds, window, _| shapes::record_painted(bounds, window),
-                                |_, (), _, _| {},
-                            )
-                            .size_full(),
-                        ),
-                )
-            })
+            .gap(px(10.))
+            .px(px(8.))
             .child(
                 div()
                     .flex_1()
@@ -293,11 +272,12 @@ impl ThreadView {
                         .child(
                             div()
                                 .min_w_0()
-                                .ml(px(-2.))
-                                .px(px(8.))
+                                .ml(px(-4.))
+                                .px(px(7.))
                                 .overflow_hidden()
                                 .child(
-                                    text(self.header_title(), 14., 24., 500., t.text)
+                                    text(self.header_title(), 13., 20., 510., t.text)
+                                        .debug_selector(|| "thread-title".into())
                                         .text_ellipsis(),
                                 ),
                         )
@@ -336,51 +316,43 @@ impl ThreadView {
                         d.child(self.run_control(cx))
                     })
                     .child(
-                        icon_button(
-                            "chat-actions",
-                            icon("thread-chat-actions", 16., t.text_tertiary),
-                            t,
-                        )
-                        .debug_selector(|| "chat-actions".into())
-                        .when(self.chat_actions.is_some(), |d| d.bg(t.ghost_hover))
-                        .when_some(self.chat_actions_trigger.as_ref(), |d, focus| {
-                            d.track_focus(focus)
-                        })
-                        .on_hover(cx.listener(|view, hovered: &bool, _, _| {
-                            view.chat_actions_hovered = *hovered;
-                        }))
-                        .on_click(cx.listener(|view, _, window, cx| {
-                            if view.chat_actions.is_some() {
-                                view.close_chat_actions(window, cx);
-                            } else {
-                                view.chat_actions_trigger
-                                    .get_or_insert_with(|| cx.focus_handle());
-                                let focus = cx.focus_handle();
-                                focus.focus(window, cx);
-                                view.chat_actions = Some(focus);
-                                cx.notify();
-                            }
-                        }))
-                        .when(self.chat_actions.is_some(), |d| {
-                            d.child(self.actions_popup(cx))
-                        }),
+                        icon_button("chat-actions", icon("thread-chat-actions", 16., t.text), t)
+                            .debug_selector(|| "chat-actions".into())
+                            .when(self.chat_actions.is_some(), |d| d.bg(t.ghost_hover))
+                            .when_some(self.chat_actions_trigger.as_ref(), |d, focus| {
+                                d.track_focus(focus)
+                            })
+                            .on_hover(cx.listener(|view, hovered: &bool, _, _| {
+                                view.chat_actions_hovered = *hovered;
+                            }))
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                if view.chat_actions.is_some() {
+                                    view.close_chat_actions(window, cx);
+                                } else {
+                                    view.chat_actions_trigger
+                                        .get_or_insert_with(|| cx.focus_handle());
+                                    let focus = cx.focus_handle();
+                                    focus.focus(window, cx);
+                                    view.chat_actions = Some(focus);
+                                    cx.notify();
+                                }
+                            }))
+                            .when(self.chat_actions.is_some(), |d| {
+                                d.child(self.actions_popup(cx))
+                            }),
                     )
                     .child(tooltip(
-                        icon_button(
-                            "share-thread",
-                            icon("thread-share", 16., t.text_tertiary),
-                            t,
-                        )
-                        .on_click(|_, window, cx| {
-                            window.dispatch_action(Box::new(ShareThread), cx)
-                        }),
+                        icon_button("share-thread", icon("thread-share", 16., t.text), t)
+                            .debug_selector(|| "share-thread".into())
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(Box::new(ShareThread), cx)
+                            }),
                         "Share",
                         None,
                         Side::Bottom,
                     ))
                     .child(tooltip(
-                        if self.summary_open {
-                            // Pressed: `bg-text/10` squircle, primary icon.
+                        if self.summary_open(cx) {
                             div()
                                 .id("toggle-summary")
                                 .relative()
@@ -392,25 +364,22 @@ impl ThreadView {
                                     cx.stop_propagation()
                                 })
                                 .child(shapes::decoration(shapes::Decoration {
-                                    radius: Corners::all(px(12.5)),
-                                    corner: shapes::Corner::Squircle,
+                                    radius: Corners::all(px(14.)),
                                     // Translucent in the titlebar's transparent layer.
-                                    fill: Some(t.text_alpha_10),
+                                    fill: Some(t.ghost_hover),
                                     ..Default::default()
                                 }))
                                 .child(icon("thread-summary", 16., t.text).runtime())
                         } else {
                             icon_button(
                                 "toggle-summary",
-                                icon("thread-summary", 16., t.text_tertiary)
-                                    .runtime_unless_positioned(),
+                                icon("thread-summary", 16., t.text).runtime_unless_positioned(),
                                 t,
                             )
                         }
                         .debug_selector(|| "toggle-summary".into())
                         .on_click(cx.listener(|view, _, _, cx| {
-                            view.summary_open ^= true;
-                            cx.notify();
+                            view.toggle_summary(cx);
                         })),
                         "Toggle summary",
                         None,

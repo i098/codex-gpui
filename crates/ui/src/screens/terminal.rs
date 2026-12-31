@@ -9,7 +9,7 @@ use gpui::{
     div, font, prelude::FluentBuilder as _, px,
 };
 use serde_json::{Value, json};
-use theme::ActiveTheme as _;
+use theme::{ActiveTheme as _, Theme};
 
 pub mod buffer;
 pub mod surface;
@@ -252,7 +252,10 @@ pub fn build(window: &mut Window, cx: &mut App) -> AnyView {
             })),
             cx,
         );
-        view.summary_open = true;
+        view.set_pane_width(window.viewport_size().width - Theme::SIDEBAR_WIDTH, cx);
+        if !view.summary_open(cx) {
+            view.toggle_summary(cx);
+        }
         view.footer_rise = footer_rise;
     });
     let view = thread.read(cx);
