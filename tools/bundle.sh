@@ -69,7 +69,6 @@ stage=$(mktemp -d "$out/stage.XXXXXX")
 app="$stage/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/codex-gpui"
-# macOS 26 draws the icon from Assets.car; older releases read AppIcon.icns.
 cp assets/app/AppIcon.icns assets/app/Assets.car "$app/Contents/Resources/"
 python3 tools/third-party-notices.py "$app/Contents/Resources/THIRD_PARTY_NOTICES.txt"
 cat >"$app/Contents/Info.plist" <<PLIST

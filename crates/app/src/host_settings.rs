@@ -24,7 +24,7 @@ struct State {
 /// Applies the host preferences the app itself enforces.
 ///
 /// `reduced-motion-preference`: `on` stills decorative motion; `system` and `off` leave it on,
-/// as the host reads no OS preference. `dock-icon-preference` (macOS): see [`dock_icon`].
+/// as the host reads no OS preference.
 /// Without a stored value the app keeps its state.
 pub(crate) fn apply(cx: &mut gpui::App) {
     let Some(values) = cx
@@ -50,9 +50,6 @@ pub(crate) fn apply(cx: &mut gpui::App) {
     }
 }
 
-/// The picture that replaces the bundle icon in the Dock. `codex-system` is the bundle icon
-/// itself, so that macOS picks its light, dark or tinted look. `app-default` is the ChatGPT
-/// icon; the key keeps the original's name for it so that stored choices still hold.
 fn dock_icon(preference: &str, dark: bool) -> Option<&'static str> {
     match (preference, dark) {
         ("app-default", _) => Some("dock/app-default.png"),
@@ -156,8 +153,6 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    // COG-284's accepted plan: the Codex cloud is the built-in icon, and the ChatGPT choice
-    // still shows the ChatGPT picture.
     #[test]
     fn codex_dock_choice_keeps_the_bundle_icon_and_chatgpt_replaces_it() {
         for dark in [false, true] {

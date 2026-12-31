@@ -19,7 +19,6 @@ Categories=Development;
 DESKTOP
 printf '#!/bin/sh\nexec "$APPDIR/usr/bin/codex-gpui" "$@"\n' >"$dir/AppRun"
 chmod +x "$dir/AppRun"
-# The 512x512 PNG inside the macOS icon (icns type ic09) is the Linux icon.
 python3 - assets/app/AppIcon.icns "$dir/codex-gpui.png" <<'PY'
 import struct, sys
 data = open(sys.argv[1], 'rb').read()

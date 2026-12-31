@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class AppImageIconTest(unittest.TestCase):
-    # COG-284's accepted plan: the AppImage takes the 512 pixel picture, not the first one.
     def test_appimage_carries_the_512_pixel_icon(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
