@@ -1,12 +1,11 @@
 name: parity-mac
-# Pixel-parity gate on the Mac mini runner. Dispatch manually from the Actions tab (`pr`, `screen`,
-# `changed`) or let the nightly schedule run all screens. It is not a required check on PRs.
+# Pixel-parity gate on GitHub's hosted macOS arm64 runner. Dispatch manually from the Actions tab
+# (`pr`, `screen`, `changed`) or let the nightly schedule run all screens. It is not a required
+# check on PRs.
 #
-# Tracked macOS Blaze blockers (COG-20):
-# - Ensure `blaze` and Xcode Metal toolchain are present on `macmini-arm64` before enabling as a
-#   required check. Do not add a `cargo` fallback here.
-# - Runner disk space is tracked in #1499 (observed at 3.6 GiB free); `Prepare scratch` enforces
-#   `min_free_gb` = 12 GiB after clearing stale `/tmp/cgx-parity.*` directories.
+# The job builds `parity` with cargo on the fresh runner.
+# Runner disk space is tracked in #1499; `Prepare scratch` enforces `min_free_gb` = 12 GiB after
+# clearing stale `/tmp/cgx-parity.*` directories.
 on:
   workflow_dispatch:
     inputs:
@@ -23,23 +22,22 @@ on:
     # Nightly full-screen gate (07:00 UTC).
     - cron: '0 7 * * *'
 concurrency:
-  group: parity-mac
+  group: parity-mac-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   runners:
     uses: ./.github/workflows/runners.yml
   parity:
     needs: runners
-    runs-on: ${{ fromJSON(needs.runners.outputs.mac-mini) }}
+    runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || 'main' }}
+          ref: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || github.sha }}
       # All scratch lives in one /tmp directory that the last step deletes. A run that dies before
-      # that step leaves its directory behind, and the next run then fills the remaining disk. The
-      # `parity-mac` concurrency group allows one run at a time, so no live run owns a /tmp/cgx-parity.*
-      # directory: report the space, remove the leftovers, and fail fast if free space is below 12 GiB.
+      # that step leaves its directory behind; report the space, remove the leftovers, and fail fast
+      # if free space is below 12 GiB.
       - name: Prepare scratch
         run: |
           min_free_gb=12
@@ -87,7 +85,7 @@ jobs:
           fi
           # The default macOS shell has no pipefail, so read the exit code from PIPESTATUS.
           set +e
-          blaze run -p parity -- "${parity_args[@]}" \
+          cargo run --locked -p parity -- "${parity_args[@]}" \
             2>&1 | tee "$SCRATCH/out/parity.log"
           rc=${PIPESTATUS[0]}
           set -e
