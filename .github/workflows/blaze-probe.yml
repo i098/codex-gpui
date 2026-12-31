@@ -1,0 +1,47 @@
+name: blaze-probe
+on:
+  workflow_dispatch:
+concurrency:
+  group: blaze-probe-run-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  runners:
+    uses: ./.github/workflows/runners.yml
+  probe:
+    needs: runners
+    runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Probe blaze 0.20261222.2 native compiler
+        run: |
+          set +e
+          curl -fsSL https://blaze-releases.ix.dev/install.sh | sh -s -- --version 0.20261222.2 --minimal
+          export PATH="$HOME/.blaze/bin:$PATH"
+          blaze --version
+          eval "$(python3 - <<'PY'
+import tomllib
+c = tomllib.load(open(".cargo/config.toml", "rb"))
+for k, v in c.get("env", {}).items():
+    print(f'export {k}="{v}"')
+PY
+)"
+          env | grep -E 'SKIA|BLAZE' | sort
+          scratch=$(mktemp -d /tmp/cgx-blaze.XXXXXXXX)
+          echo "SCRATCH=$scratch"
+          echo "=== native build"
+          start=$(date +%s)
+          blaze --new build . --bin parity -o "$scratch/parity" 2>&1 | tee "$scratch/build.log" | tail -120
+          rc=${PIPESTATUS[0]}
+          echo "=== NATIVE BUILD RC=$rc in $(( $(date +%s) - start ))s"
+          ls -la "$scratch"
+          if [ -x "$scratch/parity" ]; then
+            echo "=== run binary lists"
+            "$scratch/parity" --refs refs --out "$scratch/out-list" --list 2>&1 | tail -20
+            echo "=== LIST RC=${PIPESTATUS[0]}"
+            echo "=== run binary home gate"
+            "$scratch/parity" --refs refs --out "$scratch/out-home" --gate --screen home 2>&1 | tail -40
+            echo "=== HOME GATE RC=${PIPESTATUS[0]}"
+            ls -la "$scratch/out-home" 2>/dev/null | head
+          fi
+          rm -rf "$scratch"
