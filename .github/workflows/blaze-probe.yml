@@ -1,6 +1,7 @@
 name: blaze-probe
 on:
   workflow_dispatch:
+  push:
 concurrency:
   group: blaze-probe-run-${{ github.run_id }}
   cancel-in-progress: false
