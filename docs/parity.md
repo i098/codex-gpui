@@ -8,7 +8,7 @@ Parity runs as a 3-stage cached pipeline so day-to-day checks stay fast on Linux
 
 1. **Stage 1 — Original renderer captures (`refs/`):** All 60 registered captures come from macOS Codex `26.1120.50957` (SF Pro, no `BlinkMacSystemFont` in `nodes` or `texts`, and no `Update available` button). In `files-find/dark@1280x832`, Find in file selects the first `the` in `notes.txt` (`1 / 5 results`). The original selection toolbar shows `Add to chat` and `Edit` below that match, overlapping the next two lines. `python3 tools/test_ref_versions.py` checks for this state. Non-screen directories keep their existing macOS captures: `refs/error-shell/{crash-page,loader}` come from macOS Codex `26.1007` (commit `5688bd8c`, via `tools/route1/exp-recovery.mjs`), and `refs/pull-requests/{open-all,merged-detail}` come from macOS live GitHub PR captures (commit `f0188072`, no `spec.json`). `refs/` is the default reference directory. `crates/parity/manifest.json` wires all 29 screens (wired=29, unwired=0; 60 PNGs), so `parity --all` runs every `refs/` capture. `python3 tools/check_ref_versions.py` checks `crates/parity/manifest.json` against `refs/`, rejects `patch-*` crops and `paint_patches` calls, rejects legacy reference readers, and caps positioned `@<x>_<y>.png` icons at the shrink-only limit in `tools/ref_versions_allowlist.json`.
 2. **Stage 2 — Fast Linux manifest run (`agents`):** The single `parity` manifest binary runs on Linux with `WgpuHeadlessRenderer` + Mesa Lavapipe (`--mode fast`), performing layout, text, state, and diff-region checks across the registered screens without waiting on macOS.
-3. **Stage 3 — macOS Metal pixel gate:** On macOS (`macmini-arm64`), `parity` renders with `MetalHeadlessRenderer` + `textsys` + Skia (`--mode gate --gate`), enforcing 0 px outside text boxes and <= 0.5% inside text boxes. It runs on changed screens (`--changed <ref>` / `--screen <name>`) and runs all screens nightly (`--all --gate`).
+3. **Stage 3 — macOS Metal pixel gate:** On macOS (GitHub-hosted `macos-15` arm64), `parity` renders with `MetalHeadlessRenderer` + `textsys` + Skia (`--mode gate --gate`), enforcing 0 px outside text boxes and <= 0.5% inside text boxes. It runs on changed screens (`--changed <ref>` / `--screen <name>`) and runs all screens nightly (`--all --gate`).
 
 Run the `parity` binary directly with `blaze`:
 
@@ -36,7 +36,7 @@ Gate thresholds:
 - `--gate` exits with code 1 if any case fails.
 - The report is in `target/parity/` (`report.html`, `report.json`, and the ref, port and diff PNGs).
 
-The `parity-mac` workflow runs Stage 3 on the Mac mini runner (`macmini-arm64`) for a PR head, a screen subset, or changed screens relative to a git ref, and also runs all screens nightly (`cron: '0 7 * * *'`). It uploads the report as an artifact and prints the `Parity gate:` numbers in its summary. It is not a required check.
+The `parity-mac` workflow runs Stage 3 on GitHub's hosted macOS arm64 runner (`macos-15`), building `parity` with `cargo`, for a PR head, a screen subset, or changed screens relative to a git ref, and also runs all screens nightly (`cron: '0 7 * * *'`). It uploads the report as an artifact and prints the `Parity gate:` numbers in its summary. It is not a required check.
 
 `tools/parity/publish.sh <out_dir>` uploads a report to the public R2 evidence bucket.
 It prints a Markdown table for a PR body.
