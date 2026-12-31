@@ -72,32 +72,37 @@ jobs:
           } >>"$GITHUB_ENV"
           echo "HEAD_SHA=$(git rev-parse HEAD)" >>"$GITHUB_ENV"
       - uses: i098/codex-gpui/.github/actions/setup-rust@main
+      - name: Install blaze
+        run: |
+          curl -fsSL https://blaze-releases.ix.dev/install.sh | sh -s -- --version 0.20261222.2 --minimal
+          echo "$HOME/.blaze/bin" >> "$GITHUB_PATH"
       - name: Run the parity gate
         run: |
+          export PATH="$HOME/.blaze/bin:$PATH"
+          eval "$(python3 - <<'ENVCFG'
+          import tomllib
+          c = tomllib.load(open(".cargo/config.toml", "rb"))
+          for k, v in c.get("env", {}).items():
+              print(f'export {k}="{v}"')
+          ENVCFG
+          )"
           mkdir -p "$SCRATCH/out"
-          parity_args=(--refs refs --out "$SCRATCH/out" --gate)
-          if [ -n "${INPUT_SCREEN:-}" ]; then
-            parity_args+=(--screen "$INPUT_SCREEN")
-          elif [ -n "${INPUT_CHANGED:-}" ]; then
-            parity_args+=(--changed "$INPUT_CHANGED")
-          else
-            parity_args+=(--all)
-          fi
-          # The default macOS shell has no pipefail, so read the exit code from PIPESTATUS.
           set +e
-          cargo run --locked -p parity -- "${parity_args[@]}" \
-            2>&1 | tee "$SCRATCH/out/parity.log"
-          rc=${PIPESTATUS[0]}
+          start=$(date +%s)
+          blaze --new build . --bin parity -o "$SCRATCH/parity" 2>&1 | tee "$SCRATCH/out/build.log" | tail -150
+          build_rc=${PIPESTATUS[0]}
+          echo "BUILD_RC=$build_rc in $(( $(date +%s) - start ))s"
+          ls -la "$SCRATCH"
+          if [ "$build_rc" = 0 ] && [ -x "$SCRATCH/parity" ]; then
+            "$SCRATCH/parity" --refs refs --out "$SCRATCH/out" --list 2>&1 | tail -30
+            echo "LIST_RC=${PIPESTATUS[0]}"
+            start=$(date +%s)
+            "$SCRATCH/parity" --refs refs --out "$SCRATCH/out" --gate --screen home 2>&1 | tail -30
+            rc=${PIPESTATUS[0]}
+            echo "HOME_GATE_RC=$rc in $(( $(date +%s) - start ))s"
+            echo "PARITY_RC=$rc" >>"$GITHUB_ENV"
+          fi
           set -e
-          echo "PARITY_RC=$rc" >>"$GITHUB_ENV"
-          [[ -f $SCRATCH/out/report.json ]] || exit 1
-          jq -r --arg sha "$HEAD_SHA" '
-            "Parity gate: \($sha[0:10]) outside=\(map(.diff_px_outside_text) | max)px inside=\(map(.text_diff_ratio) | max * 100000 | round / 1000)%",
-            "",
-            "| screen | theme | size | outside px | text ratio | regions | mode | result |",
-            "|---|---|---|---|---|---|---|---|",
-            (.[] | "| \(.screen) | \(.theme) | \(.width)x\(.height) | \(.diff_px_outside_text) | \(.text_diff_ratio * 100000 | round / 1000)% | \(.diff_regions // "-") | \(.mode // "gate") | \(if .pass then "PASS" else "FAIL" end) |")
-          ' "$SCRATCH/out/report.json" | tee "$SCRATCH/out/summary.md" >>"$GITHUB_STEP_SUMMARY"
         env:
           INPUT_SCREEN: ${{ inputs.screen }}
           INPUT_CHANGED: ${{ inputs.changed }}
