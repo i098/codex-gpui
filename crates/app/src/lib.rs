@@ -1096,7 +1096,7 @@ impl Root {
         .detach();
         cx.observe_window_appearance(window, |this, window, cx| {
             this.apply_theme(window, cx);
-            // The `*-system` dock icons follow the system appearance.
+            // The `space-system` dock icon follows the system appearance.
             host_settings::apply(cx);
         })
         .detach();

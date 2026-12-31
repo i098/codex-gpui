@@ -19,12 +19,18 @@ Categories=Development;
 DESKTOP
 printf '#!/bin/sh\nexec "$APPDIR/usr/bin/codex-gpui" "$@"\n' >"$dir/AppRun"
 chmod +x "$dir/AppRun"
-# The icon is the first PNG chunk inside AppIcon.icns.
+# The 512x512 PNG inside the macOS icon (icns type ic09) is the Linux icon.
 python3 - assets/app/AppIcon.icns "$dir/codex-gpui.png" <<'PY'
-import sys
+import struct, sys
 data = open(sys.argv[1], 'rb').read()
-start = data.index(b'\x89PNG\r\n\x1a\n')
-end = data.index(b'IEND', start) + 8
-open(sys.argv[2], 'wb').write(data[start:end])
+i = 8
+while i < len(data):
+    kind, size = data[i:i + 4], struct.unpack('>I', data[i + 4:i + 8])[0]
+    if kind == b'ic09':
+        open(sys.argv[2], 'wb').write(data[i + 8:i + size])
+        break
+    i += size
+else:
+    sys.exit('AppIcon.icns has no 512x512 PNG')
 PY
 ARCH=x86_64 appimagetool "$dir" "$out"
