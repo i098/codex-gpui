@@ -27,7 +27,6 @@ fn options_popover(t: &Theme, width: f32, content: impl FnOnce(Div) -> Div) -> D
         .child(
             div()
                 .relative()
-                .m(px(1.))
                 .w(px(width))
                 .flex()
                 .flex_col()
