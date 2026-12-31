@@ -61,14 +61,17 @@ Sparkle dialogs show check progress, no-update results, and update errors.
 Run `cargo test -p app --lib updater` on macOS for the feed and managed-policy checks.
 Run `cargo test -p app --test app_tests -- updater:: --test-threads=1` for native rail visibility and input checks.
 
-The app icon is the original icon from `ChatGPT.app/Contents/Resources/Assets.car`.
-To make `assets/app/AppIcon.icns` again, run this on the Mac:
+The app icon is `assets/app/AppIcon.icon`, a Codex cloud with a light, a dark and a tinted look; edit it in Icon Composer.
+macOS 26 and later choose the look from the system icon style, and the app runs no code for it.
+After an edit, compile it to the committed `assets/app/Assets.car` on macOS 26 or later with Xcode 26 or later:
 
 ```sh
-swiftc -O assets/app/icon.swift -o /tmp/icon
-/tmp/icon Assets.car /tmp/AppIcon.iconset
-iconutil -c icns /tmp/AppIcon.iconset -o assets/app/AppIcon.icns
+tools/app-icon.sh
 ```
+
+`assets/app/AppIcon.icns` holds the light look for older macOS, the About window, and the Windows and Linux packages.
+Export it from Icon Composer after a change to the light look.
+Settings ▸ Appearance ▸ Dock icon can show the ChatGPT or Space icon instead while the app runs.
 
 ### Versions and releases
 

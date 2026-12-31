@@ -24,8 +24,7 @@ struct State {
 /// Applies the host preferences the app itself enforces.
 ///
 /// `reduced-motion-preference`: `on` stills decorative motion; `system` and `off` leave it on,
-/// as the host reads no OS preference. `dock-icon-preference` (macOS): `codex-system` and
-/// `space-system` follow the system appearance, `app-default` restores the bundle icon.
+/// as the host reads no OS preference.
 /// Without a stored value the app keeps its state.
 pub(crate) fn apply(cx: &mut gpui::App) {
     let Some(values) = cx
@@ -46,15 +45,17 @@ pub(crate) fn apply(cx: &mut gpui::App) {
             cx.window_appearance(),
             gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
         );
-        let name = match (dock, dark) {
-            ("codex-system", true) => Some("dock/codex-dark.png"),
-            ("codex-system", false) => Some("dock/codex-light.png"),
-            ("space-system", true) => Some("dock/space-dark.png"),
-            ("space-system", false) => Some("dock/space-light.png"),
-            _ => None,
-        };
-        let png = name.and_then(theme::Assets::get);
+        let png = dock_icon(dock, dark).and_then(theme::Assets::get);
         cx.set_dock_icon(png.as_ref().map(|file| file.data.as_ref()));
+    }
+}
+
+fn dock_icon(preference: &str, dark: bool) -> Option<&'static str> {
+    match (preference, dark) {
+        ("app-default", _) => Some("dock/app-default.png"),
+        ("space-system", true) => Some("dock/space-dark.png"),
+        ("space-system", false) => Some("dock/space-light.png"),
+        _ => None,
     }
 }
 
@@ -151,6 +152,15 @@ impl Settings {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn codex_dock_choice_keeps_the_bundle_icon_and_chatgpt_replaces_it() {
+        for dark in [false, true] {
+            assert_eq!(dock_icon("codex-system", dark), None);
+            let chatgpt = dock_icon("app-default", dark).expect("a ChatGPT picture");
+            assert!(theme::Assets::get(chatgpt).is_some());
+        }
+    }
 
     #[test]
     fn cloned_settings_preserve_concurrent_updates_and_failed_write_state() -> Result<()> {

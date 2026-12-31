@@ -1179,7 +1179,7 @@ impl SettingsPane {
         ];
         if cfg!(target_os = "macos") {
             keys.push((SMOOTHING, json!(true)));
-            keys.push((DOCK_ICON, json!("app-default")));
+            keys.push((DOCK_ICON, json!("codex-system")));
         }
         keys
     }
@@ -1194,7 +1194,7 @@ impl SettingsPane {
         let current = self
             .page
             .read(cx)
-            .choice(DOCK_ICON, "app-default")
+            .choice(DOCK_ICON, "codex-system")
             .to_owned();
         let dark = matches!(
             window.appearance(),
