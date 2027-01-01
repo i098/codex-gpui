@@ -2014,7 +2014,6 @@ dependencies = [
 [[package]]
 name = "derive_refineable"
 version = "0.1.0"
-source = "git+https://github.com/zed-industries/zed?rev=3e145061d861ed32bb6a08dad7b03f2b5e455ad8#3e145061d861ed32bb6a08dad7b03f2b5e455ad8"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3196,7 +3195,6 @@ dependencies = [
 [[package]]
 name = "gpui_macros"
 version = "0.1.0"
-source = "git+https://github.com/zed-industries/zed?rev=3e145061d861ed32bb6a08dad7b03f2b5e455ad8#3e145061d861ed32bb6a08dad7b03f2b5e455ad8"
 dependencies = [
  "heck 0.5.0",
  "proc-macro2",
@@ -5926,7 +5924,6 @@ dependencies = [
 [[package]]
 name = "proptest-macro"
 version = "0.5.0"
-source = "git+https://github.com/proptest-rs/proptest?rev=3dca198a8fef1b32e3a66f1e1897c955b4dc5b5b#3dca198a8fef1b32e3a66f1e1897c955b4dc5b5b"
 dependencies = [
  "convert_case 0.11.0",
  "proc-macro2",
@@ -7136,8 +7133,6 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 [[package]]
 name = "skia-bindings"
 version = "0.153.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb325787c91b3f6c34a7c6f2b8a2297b20292d733ca53a08c233e5028aec49af"
 dependencies = [
  "bindgen",
  "cc",
@@ -9972,7 +9967,6 @@ dependencies = [
 [[package]]
 name = "ztracing_macro"
 version = "0.1.0"
-source = "git+https://github.com/zed-industries/zed?rev=3e145061d861ed32bb6a08dad7b03f2b5e455ad8#3e145061d861ed32bb6a08dad7b03f2b5e455ad8"
 
 [[package]]
 name = "zune-core"

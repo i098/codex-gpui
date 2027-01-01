@@ -1,0 +1,24 @@
+# zed `crates/gpui_macros` at rev 3e145061d861ed32bb6a08dad7b03f2b5e455ad8.
+# Kept as a path crate because blaze 0.20261202 looks up proc-macro modules by package folder,
+# which fails for macro crates that come from a git dependency.
+[package]
+name = "gpui_macros"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[features]
+inspector = []
+
+[lib]
+path = "src/gpui_macros.rs"
+proc-macro = true
+doctest = false
+test = false
+
+[dependencies]
+heck = "0.5"
+proc-macro2 = "1.0.93"
+quote = "1.0.9"
+syn = { version = "2.0", default-features = true, features = ["full", "extra-traits", "visit-mut"] }

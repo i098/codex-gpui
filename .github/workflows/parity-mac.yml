@@ -10,37 +10,29 @@ jobs:
   probe:
     needs: runners
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - name: Probe absolute tools and network in build script
+      - name: Probe blaze build with prebuilt Skia assets
         run: |
-          set +e
+          set -euo pipefail
           curl -fsSL https://blaze-releases.ix.dev/install.sh | sh -s -- --version 0.20261202.1 --minimal
           export PATH="$HOME/.blaze/bin:$PATH"
-          d=$(mktemp -d /tmp/cgx-bs.XXXXXXXX)
-          mkdir -p "$d/src"
-          cat > "$d/Cargo.toml" <<'TOML'
-          [package]
-          name = "bstest"
-          version = "0.1.0"
-          edition = "2024"
-          TOML
-          cat > "$d/build.rs" <<'RS'
-          use std::net::TcpStream;
-          fn main() {
-              let out = std::env::var("OUT_DIR").unwrap();
-              let curl = std::process::Command::new("/usr/bin/curl")
-                  .args(["-fsS", "--max-time", "10", "https://example.com", "-o", &format!("{out}/x")])
-                  .status();
-              let tar = std::process::Command::new("/usr/bin/tar").arg("--version").status();
-              let sh = std::process::Command::new("/bin/sh").args(["-c", "echo hi"]).status();
-              let tcp = TcpStream::connect(("93.184.216.34", 80)).map(|_| "ok").unwrap_or("fail");
-              println!("cargo:rustc-env=BSTEST_SEEN=CURL={curl:?};TAR={tar:?};SH={sh:?};TCP={tcp}");
-          }
-          RS
-          echo 'fn main() { println!("{}", env!("BSTEST_SEEN")); }' > "$d/src/main.rs"
-          cd "$d"
-          blaze run 2>&1 | tail -20
-          echo "RC=${PIPESTATUS[0]}"
-          rm -rf "$d"
+          mkdir -p crates/skia-hairline-sys/prebuilt
+          hairline_url=$(sed -n 's/^SKIA_HAIRLINE_BINARIES_URL = "\(.*\)"/\1/p' .cargo/config.toml)
+          hairline_sha=$(sed -n 's/^SKIA_HAIRLINE_PACKAGE_SHA256 = "\(.*\)"/\1/p' .cargo/config.toml)
+          curl -fsSL "$hairline_url" -o /tmp/skia-hairline.tar.gz
+          echo "$hairline_sha  /tmp/skia-hairline.tar.gz" | shasum -a 256 -c -
+          tar -xzf /tmp/skia-hairline.tar.gz -C crates/skia-hairline-sys/prebuilt
+          base_url=$(sed -n 's/^SKIA_BINARIES_URL = "\(.*\)"/\1/p' .cargo/config.toml)
+          tag=$(grep -A1 'name = "skia-bindings"' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
+          key=$(sed -n 's/.*"sha1": "\([0-9a-f]\{20\}\).*/\1/p' vendor/skia-bindings/.cargo_vcs_info.json)
+          binaries_url=$(printf '%s' "$base_url" | sed "s/{tag}/$tag/g; s/{key}/$key-aarch64-apple-darwin/g")
+          echo "skia binaries: $binaries_url"
+          curl -fsSL "$binaries_url" -o vendor/skia-bindings/skia-binaries.tar.gz
+          set +e
+          start=$(date +%s)
+          blaze run -p parity --features gpui_platform/runtime_shaders -- --list > /tmp/log 2>&1
+          rc=$?
+          echo "=== RUN RC=$rc in $(( $(date +%s) - start ))s"
+          tail -100 /tmp/log
