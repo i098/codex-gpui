@@ -35,4 +35,14 @@ jobs:
           blaze run -p parity -- --list > /tmp/log 2>&1
           rc=$?
           echo "=== RUN RC=$rc in $(( $(date +%s) - start ))s"
-          tail -100 /tmp/log
+          cp /tmp/log probe.log
+          echo "=== LOG LINES $(wc -l < /tmp/log)"
+          sed -n '1,220p' /tmp/log
+          echo "=== LOG TAIL"
+          tail -60 /tmp/log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-log-${{ github.run_id }}
+          path: probe.log
+          retention-days: 3
