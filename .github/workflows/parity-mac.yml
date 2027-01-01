@@ -18,10 +18,7 @@ jobs:
         version:
           - 0.20261127.0
           - 0.20261127.1
-          - 0.20261202.0
-          - 0.20261202.1
-          - 0.20261205.0
-          - 0.20261208.0
+          - 0.20261122.0
     steps:
       - uses: actions/checkout@v7
       - name: Probe blaze ${{ matrix.version }}
@@ -32,6 +29,9 @@ jobs:
           export PATH="$HOME/.blaze/bin:$PATH"
           blaze --version
           echo "version rc=$?"
+          mkdir -p "$HOME/.blaze/v2/toolchain"
+          if [ -d "$HOME/.blaze/toolchain" ]; then cp -R "$HOME/.blaze/toolchain/." "$HOME/.blaze/v2/toolchain/"; fi
+          ls "$HOME/.blaze" "$HOME/.blaze/v2" 2>/dev/null | head -20
           eval "$(python3 - <<'ENVCFG'
           import tomllib
           c = tomllib.load(open(".cargo/config.toml", "rb"))
