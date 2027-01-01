@@ -10,42 +10,44 @@ jobs:
   probe:
     needs: runners
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        mode: [plain, allow]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Probe blaze 0.20261105.4 twice ${{ matrix.mode }}
+      - name: Probe build-script env and network on blaze 0.20261202.1
         run: |
           set +e
-          curl -fsSL https://blaze-releases.ix.dev/install.sh | sh -s -- --version 0.20261105.4 --minimal
-          echo "install rc=$?"
+          curl -fsSL https://blaze-releases.ix.dev/install.sh | sh -s -- --version 0.20261202.1 --minimal
           export PATH="$HOME/.blaze/bin:$PATH"
           blaze --version
-          echo "version rc=$?"
-          eval "$(python3 - <<'ENVCFG'
-          import tomllib
-          c = tomllib.load(open(".cargo/config.toml", "rb"))
-          for k, v in c.get("env", {}).items():
-              print(f'export {k}="{v}"')
-          ENVCFG
-          )"
-          scratch=$(mktemp -d /tmp/cgx-blaze.XXXXXXXX)
-          echo "SCRATCH=$scratch"
-          flags=""
-          if [ "${{ matrix.mode }}" = "allow" ]; then flags="--allow-unsafe"; fi
-          for n in 1 2; do
-            start=$(date +%s)
-            blaze run -p parity $flags -- --list > "$scratch/log$n" 2>&1
-            rc=$?
-            echo "=== RUN$n RC=$rc in $(( $(date +%s) - start ))s"
-            wc -l "$scratch/log$n"
-            grep -a -c "unsafe-blocked" "$scratch/log$n"
-            tail -40 "$scratch/log$n"
-            echo "--- cache"
-            find "$HOME/.cache/blaze" -maxdepth 4 -type d 2>/dev/null | head -10
+          d=$(mktemp -d /tmp/cgx-bs.XXXXXXXX)
+          mkdir -p "$d/src"
+          cat > "$d/Cargo.toml" <<'TOML'
+          [package]
+          name = "bstest"
+          version = "0.1.0"
+          edition = "2024"
+          TOML
+          cat > "$d/build.rs" <<'RS'
+          fn main() {
+              let foo = std::env::var("FOO").ok();
+              println!("cargo:warning=FOO={foo:?}");
+              let out = std::env::var("OUT_DIR").unwrap();
+              let st = std::process::Command::new("curl")
+                  .args(["-fsS", "--max-time", "10", "https://example.com", "-o", &format!("{out}/x")])
+                  .status();
+              println!("cargo:warning=CURL={st:?}");
+          }
+          RS
+          echo 'pub fn x() {}' > "$d/src/lib.rs"
+          cd "$d"
+          for mode in plain grant allowgrant; do
+            extra=""
+            if [ "$mode" = "grant" ]; then extra="--grant net"; fi
+            if [ "$mode" = "allowgrant" ]; then extra="--allow-unsafe --grant net"; fi
+            echo "=== MODE=$mode extra=$extra"
+            FOO=bar blaze run $extra 2>&1 | tail -25
+            echo "RC=${PIPESTATUS[0]}"
+            rm -rf target "$d/.blaze" 2>/dev/null
+            rm -rf "$HOME/.cache/blaze" 2>/dev/null
           done
-          rm -rf "$scratch"
+          rm -rf "$d"
