@@ -444,8 +444,8 @@ fn background_depth_retains_selection_scrollback_and_completed_output() -> Resul
         "thread/status/changed",
         payload["threadIdle"]["params"].clone(),
     );
-    fx.click((1217., 22.))?;
-    fx.click((1078., 179.7))?;
+    fx.open_summary()?;
+    fx.click_id("background-process-0")?;
     ensure!(fx.read(|root, _| root.side_panel() == Some(SidePanel::Terminal)));
     let append = |fx: &mut Fx, part: usize| {
         emit(

@@ -35,9 +35,7 @@ fn summary_plan_row_opens_plan_tab() -> Result<()> {
     if let Some(out) = &shots {
         std::fs::create_dir_all(out)?;
     }
-    // `Toggle summary`, 63 px from the right edge, then the `Plan` row.
-    let w = fx.size.0;
-    fx.click((w - 63., 22.))?;
+    fx.open_summary()?;
     if let Some(out) = &shots {
         fx.shot()?.save(format!("{out}/1-summary.png"))?;
     }

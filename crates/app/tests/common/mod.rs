@@ -670,6 +670,17 @@ impl Fx {
         self.hover(center)
     }
 
+    pub fn open_summary(&mut self) -> Result<()> {
+        let open = self.read(|root, cx| {
+            root.thread()
+                .is_some_and(|thread| thread.read(cx).summary_open(cx))
+        });
+        if !open {
+            self.click_id("toggle-summary")?;
+        }
+        self.advance(ui::motion::RELAXED)
+    }
+
     pub fn right_click(&mut self, at: (f32, f32)) -> Result<()> {
         self.press(at, MouseButton::Right)
     }

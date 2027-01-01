@@ -5766,7 +5766,7 @@ mod tests {
     struct SplitThread {
         app: gpui::HeadlessAppContext,
         window: gpui::AnyWindowHandle,
-        thread: Entity<ThreadView>,
+        thread: gpui::Entity<ThreadView>,
     }
 
     impl SplitThread {
@@ -5816,7 +5816,7 @@ mod tests {
         beside_panel: bool,
         window: &mut Window,
         cx: &mut App,
-    ) -> (AnyView, Entity<ThreadView>) {
+    ) -> (AnyView, gpui::Entity<ThreadView>) {
         let thread = crate::screens::thread::subtract_thread_beside_panel(
             window,
             cx,

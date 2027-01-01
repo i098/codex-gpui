@@ -1558,7 +1558,7 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
             "Terminal event {index}: running/unread/attention {observed:?}, expected {expected:?}"
         );
     }
-    fx.click_id("toggle-summary")?;
+    fx.open_summary()?;
     let command = fx.center_id("background-process-0")?;
     let before = fx.read(|r, cx| r.sidebar().read(cx).unread.clone());
     fx.click(command)?;

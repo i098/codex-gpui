@@ -49,7 +49,7 @@ fn failed_pr_creation_retains_the_description_and_local_changes() -> Result<()> 
         .update(&mut fx.cx, |root, cx| root.set_host(host, cx));
     fx.keys("cmd-1")?;
     fx.wait_thread(GREETING)?;
-    fx.click((1217., 22.))?;
+    fx.open_summary()?;
     fx.click((1242., 106.))?;
     fx.wait("Git menu loaded", |fx| {
         fx.read(|root, cx| {

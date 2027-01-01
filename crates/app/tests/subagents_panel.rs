@@ -55,8 +55,7 @@ fn summary_subagents_open_the_subagents_tab() -> Result<()> {
     }
     fx.cx.run_until_parked();
     let proof = Path::new(env!("CARGO_TARGET_TMPDIR"));
-    // `Toggle summary`, 63 px from the right edge.
-    fx.click((fx.size.0 - 63., 22.))?;
+    fx.open_summary()?;
     fx.shot()?.save(proof.join("subagents-summary.png"))?;
     fx.action(Box::new(ui::OpenSubagentsPanel))?;
     ensure!(

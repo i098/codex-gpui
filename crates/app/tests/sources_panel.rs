@@ -27,9 +27,7 @@ fn summary_sources_open_sources_tab() -> Result<()> {
     if let Some(out) = &shots {
         std::fs::create_dir_all(out)?;
     }
-    // `Toggle summary`, 63 px from the right edge.
-    let w = fx.size.0;
-    fx.click((w - 63., 22.))?;
+    fx.open_summary()?;
     if let Some(out) = &shots {
         fx.shot()?.save(format!("{out}/1-summary.png"))?;
     }

@@ -138,6 +138,7 @@ fn panel_tabs_replay() -> Result<()> {
                 } else if step["at"].is_object() {
                     point(&step["at"])?
                 } else if step["target"]["text"] == TERMINAL {
+                    fx.advance(ui::motion::RELAXED)?;
                     // The original ran in a Git checkout; a non-Git one adds the summary's
                     // `Outputs` section above the row, so the click goes where the port draws it.
                     let row = fx

@@ -71,9 +71,7 @@ fn open_form(fx: &mut Fx) -> Result<()> {
 }
 
 fn header_menu(fx: &mut Fx) -> Result<()> {
-    if !fx.read(|root, cx| root.thread().unwrap().read(cx).summary_open(cx)) {
-        fx.click((1217., 22.))?;
-    }
+    fx.open_summary()?;
     fx.click((1242., 106.))?;
     fx.wait("Git header status", |fx| {
         fx.read(|root, cx| {
@@ -192,7 +190,7 @@ fn commit_branch_and_push_use_real_repositories() -> Result<()> {
     let remote_head = |branch: &str| git(remote, &["rev-parse", &format!("refs/heads/{branch}")]);
     let base = remote_head("main")?;
 
-    fx.click((1217., 22.))?;
+    fx.open_summary()?;
     fx.shot()?.save(scratch.join("after-summary-header.png"))?;
     fx.keys("cmd-k")?;
     fx.type_text("Commit or push")?;
@@ -560,7 +558,7 @@ fn queued_git_actions_preserve_the_subtract_checkout() -> Result<()> {
         .update(&mut fx.cx, |root, cx| root.set_host(host.clone(), cx));
     fx.keys("cmd-2")?;
     fx.wait_thread(common::SUBTRACT)?;
-    fx.click((1217., 22.))?;
+    fx.open_summary()?;
     fx.hover((1242., 106.))?;
     fx.shot()?
         .save(scratch.join("comparison-entry-hover.png"))?;
@@ -652,6 +650,7 @@ fn queued_git_actions_preserve_the_subtract_checkout() -> Result<()> {
         Ok(())
     };
     dispatch_keys(&mut fx, "cmd-enter")?;
+    fx.cx.update(|cx| cx.set_reduce_motion(true));
     dispatch_click(&mut fx, 1217., 22.)?;
     fx.cx
         .capture_screenshot(fx.window)?
