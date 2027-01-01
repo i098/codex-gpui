@@ -67,8 +67,8 @@ jobs:
           gh release create "$TAG" --title "Codex GPUI $version" --notes-file notes.md --verify-tag
   macos:
     needs: [runners, release]
-    # Self-hosted Apple-silicon runner; GitHub-hosted macOS runners are not available to this repository.
-    runs-on: ${{ fromJSON(needs.runners.outputs.mac-mini) }}
+    # GitHub-hosted macos-26 runner; each job gets a fresh VM, so the signing keys never outlive it.
+    runs-on: ${{ fromJSON(needs.runners.outputs.mac-release) }}
     env:
       RELEASE_DIR: /tmp/codex-gpui-release-${{ github.run_id }}
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
@@ -98,6 +98,14 @@ jobs:
       - uses: i098/codex-gpui/.github/actions/setup-rust@main
         with:
           targets: aarch64-apple-darwin
+      # Xcode 26 ships the Metal compiler as a separate component, which gpui_apple's build script needs.
+      # setup-rust's check succeeds on a placeholder, so running the compiler decides.
+      - name: Check the Metal compiler
+        run: |
+          if ! xcrun -sdk macosx metal --version; then
+              xcodebuild -downloadComponent MetalToolchain
+              xcrun -sdk macosx metal --version
+          fi
       - name: Fetch Sparkle
         if: ${{ env.SPARKLE_ED_PRIVATE_KEY != '' }}
         run: |
