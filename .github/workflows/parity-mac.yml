@@ -105,13 +105,14 @@ jobs:
           fi
           # The default macOS shell has no pipefail, so read the exit code from PIPESTATUS.
           set +e
-          sudo chown -R 0:0 "$HOME/.blaze"
-          sudo chmod 700 "$HOME/.blaze"
-          sudo -E env HOME="$HOME" PATH="$PATH" bash -c 'set -e; ulimit -s 65536; echo "stack limit: $(ulimit -s) KiB" >&2; exec blaze run --workers 1 -p parity -- "$@"' _ "${parity_args[@]}" \
+          blaze_path=$(command -v blaze)
+          /usr/bin/lldb --batch \
+            -k "thread backtrace -c 80" \
+            -o "run" \
+            -- "$blaze_path" check --workers 1 -p parity \
             2>&1 | tee "$SCRATCH/out/parity.log"
           rc=${PIPESTATUS[0]}
           set -e
-          sudo chown -R "$(id -u):$(id -g)" "$SCRATCH" "$HOME/.blaze" 2>/dev/null || true
           echo "PARITY_RC=$rc" >>"$GITHUB_ENV"
           [[ -f $SCRATCH/out/report.json ]] || exit 1
           jq -r --arg sha "$HEAD_SHA" '
