@@ -5,7 +5,7 @@ default-members = ["crates/*"]
 # Vendored gpui (Blink pixel snapping) and gpui_apple (Skia glyph blend); used through
 # [patch], not members. Vendored rrule 0.14.0 (original recurrence limits) is a path dependency.
 # The macOS platform is a member so its native payload tests can run.
-exclude = ["crates/textsys/gpui", "crates/textsys/gpui_apple", "vendor/rrule", "vendor/tungstenite", "vendor/skia-bindings", "vendor/gpui_macros", "vendor/derive_refineable", "vendor/ztracing_macro", "vendor/proptest-macro"]
+exclude = ["crates/textsys/gpui", "crates/textsys/gpui_apple", "vendor/rrule", "vendor/tungstenite", "vendor/skia-bindings", "vendor/wry", "vendor/gpui_macros", "vendor/derive_refineable", "vendor/ztracing_macro", "vendor/proptest-macro"]
 
 [workspace.package]
 # The app version: tools/version.sh prints it and bumps it.
@@ -27,6 +27,7 @@ async-process = { git = "https://github.com/zed-industries/async-process.git", r
 async-task = { git = "https://github.com/zed-industries/async-task.git", rev = "015845a19fc31752c02367567d3b8900a406f9da" }
 calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
 skia-bindings = { path = "vendor/skia-bindings" }
+wry = { path = "vendor/wry" }
 
 # Chromium-exact layout snapping and glyph blending (see crates/textsys).
 [patch."https://github.com/zed-industries/zed"]

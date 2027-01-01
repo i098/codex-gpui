@@ -33,17 +33,26 @@ jobs:
           binaries_url=$(printf '%s' "$base_url" | sed "s/{tag}/$tag/g; s/{key}/$key-aarch64-apple-darwin/g")
           echo "skia binaries: $binaries_url"
           curl -fsSL "$binaries_url" -o vendor/skia-bindings/skia-binaries.tar.gz
+          mkdir -p probe-out
           set +e
           echo "=== START $(date -u +%H:%M:%S)" > probe.log
           start=$(date +%s)
-          blaze run -p parity -- --list 2>&1 | tee -a probe.log
+          blaze run --workers 1 -p parity -- --list 2>&1 | tee -a probe.log
           rc=${PIPESTATUS[0]}
           echo "=== RUN RC=$rc in $(( $(date +%s) - start ))s" | tee -a probe.log
+          if [ "$rc" = 0 ]; then
+            start=$(date +%s)
+            blaze run --workers 1 -p parity -- --refs refs --out probe-out --screen home --gate 2>&1 | tee -a probe.log
+            rc2=${PIPESTATUS[0]}
+            echo "=== SCREEN RC=$rc2 in $(( $(date +%s) - start ))s" | tee -a probe.log
+          fi
           echo "=== LOG LINES $(wc -l < probe.log)"
           tail -80 probe.log
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: probe-log-${{ github.run_id }}
-          path: probe.log
+          path: |
+            probe.log
+            probe-out
           retention-days: 3
