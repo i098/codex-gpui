@@ -13,6 +13,9 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
+      - uses: i098/codex-gpui/.github/actions/setup-rust@main
+      - name: Fetch cargo sources
+        run: cargo fetch --locked
       - name: Probe blaze build with prebuilt Skia assets
         run: |
           set -euo pipefail
