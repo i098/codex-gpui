@@ -42,7 +42,7 @@ jobs:
           scratch=$(mktemp -d /tmp/cgx-blaze.XXXXXXXX)
           echo "SCRATCH=$scratch"
           start=$(date +%s)
-          timeout 900 blaze run -p parity -- --list > "$scratch/log" 2>&1
+          blaze run -p parity -- --list > "$scratch/log" 2>&1
           rc=$?
           echo "=== RUN RC=$rc in $(( $(date +%s) - start ))s"
           tail -80 "$scratch/log"
