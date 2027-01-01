@@ -140,9 +140,9 @@ fn capture_cell() -> Result<()> {
         ("diff", "rest" | "menu") => {
             fx.click(fx.at("home", "Add a subtract")?)?;
             fx.wait_thread(SUBTRACT)?;
-            let (x, y) = fx.at("thread", "View changes")?;
-            fx.click((x + (width as f32 - 1280.) / 2., y))?;
+            fx.click_id("view-changes")?;
             ensure!(fx.read(|root, _| root.side_panel()) == Some(SidePanel::Changes));
+            fx.advance(ui::motion::RELAXED)?;
             let screen = if state == "menu" {
                 fx.click((width as f32 - 88., 68.))?;
                 "diff-menu"
@@ -310,7 +310,7 @@ fn open_terminal(fx: &mut Fx) -> Result<()> {
     fx.open_summary()?;
     fx.click_id("background-process-0")?;
     ensure!(fx.read(|root, _| root.side_panel()) == Some(SidePanel::Terminal));
-    Ok(())
+    fx.advance(ui::motion::RELAXED)
 }
 
 fn reference_row_top(spec: &Value, title: &str) -> Result<f64> {

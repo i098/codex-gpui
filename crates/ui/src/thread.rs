@@ -187,6 +187,7 @@ fn summary_pinned(cx: &App) -> bool {
 
 struct SummaryMotion {
     viewport: Pixels,
+    fills_main: bool,
     card: PanelSpring,
     shift: PanelSpring,
 }
@@ -694,11 +695,17 @@ impl ThreadView {
         let motion = match self.summary_motion.take() {
             Some(mut motion) if motion.viewport == viewport && !motion::reduced(cx) => {
                 motion.card.move_to(card, now);
-                motion.shift.move_to(shift, now);
+                if motion.fills_main == self.fills_main {
+                    motion.shift.move_to(shift, now);
+                } else {
+                    motion.fills_main = self.fills_main;
+                    motion.shift = PanelSpring::settled(shift);
+                }
                 motion
             }
             _ => SummaryMotion {
                 viewport,
+                fills_main: self.fills_main,
                 card: PanelSpring::settled(card),
                 shift: PanelSpring::settled(shift),
             },
@@ -5806,6 +5813,20 @@ mod tests {
             self.draw();
         }
 
+        fn open_panel(&mut self) {
+            let thread = self.thread.clone();
+            self.app
+                .update_window(self.window, |root, _, cx| {
+                    let view = split_around(thread, true, cx);
+                    root.downcast::<Screen>().unwrap().update(cx, |screen, cx| {
+                        screen.0 = view;
+                        cx.notify();
+                    });
+                })
+                .unwrap();
+            self.draw();
+        }
+
         fn after(&mut self, millis: u64) {
             self.app.advance_clock(Duration::from_millis(millis));
             self.draw();
@@ -5823,10 +5844,14 @@ mod tests {
             beside_panel,
             crate::screens::thread::CAPTURE_CLOCK,
         );
+        let view = split_around(thread.clone(), beside_panel, cx);
+        (view, thread)
+    }
+
+    fn split_around(thread: gpui::Entity<ThreadView>, beside_panel: bool, cx: &mut App) -> AnyView {
         let empty: AnyView = cx.new(|_| crate::EmptyMain).into();
         let panel = beside_panel.then(|| (empty.clone(), "terminal", "Terminal".into()));
-        let view = crate::screens::diff::panel::split_screen(empty, thread.clone(), panel, cx);
-        (view, thread)
+        crate::screens::diff::panel::split_screen(empty, thread, panel, cx)
     }
 
     #[track_caller]
@@ -5975,6 +6000,19 @@ mod tests {
         screen.after(1000);
         assert_eq!(screen.left("thread-summary"), Some(1132.));
         assert_near(screen.left("worked-row"), 368.25, 1., "thread column");
+    }
+
+    #[test]
+    fn a_side_panel_slides_the_docked_summary_away_and_leaves_the_thread_in_place() {
+        let mut screen = SplitThread::open(1440., 900., false);
+        screen.open_panel();
+        assert_near(screen.left("worked-row"), 368.25, 1., "thread at 0 ms");
+        let card = screen.left("thread-summary").unwrap();
+        screen.after(100);
+        assert!(screen.left("thread-summary").unwrap() > card + 200.);
+        screen.after(1000);
+        assert_eq!(screen.left("thread-summary"), None);
+        assert_near(screen.left("worked-row"), 368.25, 1., "thread at rest");
     }
 
     #[test]
