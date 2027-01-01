@@ -32,7 +32,7 @@ jobs:
           curl -fsSL "$binaries_url" -o vendor/skia-bindings/skia-binaries.tar.gz
           set +e
           start=$(date +%s)
-          blaze run -p parity --features gpui_platform/runtime_shaders -- --list > /tmp/log 2>&1
+          blaze run -p parity -- --list > /tmp/log 2>&1
           rc=$?
           echo "=== RUN RC=$rc in $(( $(date +%s) - start ))s"
           tail -100 /tmp/log
