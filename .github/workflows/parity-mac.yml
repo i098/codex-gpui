@@ -10,7 +10,7 @@ jobs:
   probe:
     needs: runners
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
-    timeout-minutes: 45
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
       - name: Probe blaze build with prebuilt Skia assets
@@ -31,15 +31,13 @@ jobs:
           echo "skia binaries: $binaries_url"
           curl -fsSL "$binaries_url" -o vendor/skia-bindings/skia-binaries.tar.gz
           set +e
+          echo "=== START $(date -u +%H:%M:%S)" > probe.log
           start=$(date +%s)
-          blaze run -p parity -- --list > /tmp/log 2>&1
-          rc=$?
-          echo "=== RUN RC=$rc in $(( $(date +%s) - start ))s"
-          cp /tmp/log probe.log
-          echo "=== LOG LINES $(wc -l < /tmp/log)"
-          sed -n '1,220p' /tmp/log
-          echo "=== LOG TAIL"
-          tail -60 /tmp/log
+          blaze run -p parity -- --list 2>&1 | tee -a probe.log
+          rc=${PIPESTATUS[0]}
+          echo "=== RUN RC=$rc in $(( $(date +%s) - start ))s" | tee -a probe.log
+          echo "=== LOG LINES $(wc -l < probe.log)"
+          tail -80 probe.log
       - uses: actions/upload-artifact@v7
         if: always()
         with:
