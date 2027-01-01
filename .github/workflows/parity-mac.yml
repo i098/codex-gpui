@@ -38,7 +38,7 @@ jobs:
               println!("cargo:warning=CURL={st:?}");
           }
           RS
-          echo 'pub fn x() {}' > "$d/src/lib.rs"
+          echo 'fn main() { println!("ok"); }' > "$d/src/main.rs"
           cd "$d"
           for mode in plain grant allowgrant; do
             extra=""
