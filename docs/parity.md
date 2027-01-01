@@ -116,29 +116,52 @@ With `BENCH_SHOT=<dir>`, it saves every 20th frame, so that you can compare the 
 
 All 29 manifest entries are wired (0 unwired), covering 60 reference PNGs; `parity --all` executes every `refs/` directory.
 
+The table records the newest finished hosted parity run: [run 53054525149](https://github.com/i098/codex-gpui/actions/runs/53054525149) on commit `727a22b3`.
+It compared 60 cases across 29 screens: 18 cases pass on 6 screens (home, sidebar, composer, settings, composer-rest and composer-typed), and 42 cases differ across 23 screens (thread, diff, automations, terminal, mobile, chat-options, chat-options-organize, chat-options-sort, diff-menu, files-find, files-markdown, files-open, files-tabs, mobile-continuation, mode-menu, plugins, profile-menu, screenshot, skills, thread-approval, thread-code, thread-tools and thread-worked).
+
 Each cell shows the different pixels outside the text boxes, then the different-pixel ratio inside the text boxes.
-A case passes at `0 / ≤0.500%`.
-The 9 originally wired screens pass all 36 of their cases.
+A case passes at `0 / ≤0.500%`; a cell outside that limit is marked **fail**.
+`—` means the screen has no reference at that size.
 
 | Screen | Theme | 1280x832 | 1440x900 |
 |---|---|---|---|
-| home | dark | 0 / 0.377% | 0 / 0.377% |
-| home | light | 0 / 0.098% | 0 / 0.098% |
-| sidebar | dark | 0 / 0.320% | 0 / 0.316% |
-| sidebar | light | 0 / 0.153% | 0 / 0.152% |
-| thread | dark | 0 / 0.443% | 0 / 0.438% |
-| thread | light | 0 / 0.444% | 0 / 0.439% |
-| composer | dark | 0 / 0.332% | 0 / 0.332% |
-| composer | light | 0 / 0.250% | 0 / 0.250% |
-| diff | dark | 0 / 0.360% | 0 / 0.467% |
-| diff | light | 0 / 0.281% | 0 / 0.388% |
-| settings | dark | 0 / 0.088% | 0 / 0.080% |
-| settings | light | 0 / 0.117% | 0 / 0.107% |
-| automations | dark | 0 / 0.279% | 0 / 0.279% |
-| automations | light | 0 / 0.148% | 0 / 0.148% |
-| terminal | dark | 0 / 0.179% | 0 / 0.261% |
-| terminal | light | 0 / 0.171% | 0 / 0.249% |
-| mobile | dark | 0 / 0.468% | 0 / 0.468% |
-| mobile | light | 0 / 0.467% | 0 / 0.467% |
-
-
+| automations | dark | 295 / 0.067% **fail** | 295 / 0.067% **fail** |
+| automations | light | 299 / 0.067% **fail** | 299 / 0.067% **fail** |
+| chat-options | dark | 9278 / 0.721% **fail** | — |
+| chat-options-organize | dark | 17200 / 1.085% **fail** | — |
+| chat-options-sort | dark | 16655 / 0.970% **fail** | — |
+| composer | dark | 0 / 0.000% | 0 / 0.000% |
+| composer | light | 0 / 0.000% | 0 / 0.000% |
+| composer-rest | dark | 0 / 0.000% | — |
+| composer-typed | dark | 0 / 0.000% | — |
+| diff | dark | 443136 / 17.078% **fail** | 477315 / 20.602% **fail** |
+| diff | light | 454489 / 18.578% **fail** | 486993 / 21.259% **fail** |
+| diff-menu | dark | 276236 / 3.548% **fail** | — |
+| files-find | dark | 23995 / 2.395% **fail** | — |
+| files-markdown | dark | 76956 / 16.680% **fail** | — |
+| files-open | dark | 84330 / 8.117% **fail** | — |
+| files-tabs | dark | 206832 / 12.270% **fail** | — |
+| home | dark | 0 / 0.000% | 0 / 0.000% |
+| home | light | 0 / 0.000% | 0 / 0.000% |
+| mobile | dark | 44702 / 0.257% **fail** | 50075 / 0.257% **fail** |
+| mobile | light | 44666 / 0.256% **fail** | 49815 / 0.256% **fail** |
+| mobile-continuation | dark | 37337 / 0.334% **fail** | — |
+| mode-menu | dark | 10921 / 5.286% **fail** | — |
+| plugins | dark | 58014 / 28.469% **fail** | — |
+| profile-menu | dark | 16787 / 2.546% **fail** | — |
+| profile-menu | light | 32391 / 2.553% **fail** | — |
+| screenshot | dark | 1543 / 9.912% **fail** | 1388 / 0.937% **fail** |
+| screenshot | light | 1583 / 9.902% **fail** | 1569 / 9.902% **fail** |
+| settings | dark | 0 / 0.046% | 0 / 0.043% |
+| settings | light | 0 / 0.070% | 0 / 0.066% |
+| sidebar | dark | 0 / 0.007% | 0 / 0.007% |
+| sidebar | light | 0 / 0.000% | 0 / 0.000% |
+| skills | dark | 105265 / 13.869% **fail** | — |
+| terminal | dark | 11578 / 5.451% **fail** | 173020 / 15.588% **fail** |
+| terminal | light | 28842 / 9.185% **fail** | 108917 / 21.494% **fail** |
+| thread | dark | 9128 / 3.847% **fail** | 381746 / 50.898% **fail** |
+| thread | light | 37491 / 16.882% **fail** | 363814 / 44.355% **fail** |
+| thread-approval | dark | 33285 / 16.699% **fail** | — |
+| thread-code | dark | 70244 / 24.475% **fail** | — |
+| thread-tools | dark | 36781 / 12.577% **fail** | — |
+| thread-worked | dark | 9139 / 3.399% **fail** | — |
