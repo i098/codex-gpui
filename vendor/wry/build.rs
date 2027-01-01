@@ -12,7 +12,7 @@ fn main() {
   #[cfg(target_os = "macos")]
   {
     if std::env::var("CARGO_CFG_DEBUG_ASSERTIONS").is_ok() {
-      let major = std::process::Command::new("sw_vers")
+      let major = std::process::Command::new("/usr/bin/sw_vers")
         .arg("-productVersion")
         .output()
         .ok()

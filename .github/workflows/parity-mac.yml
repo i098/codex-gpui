@@ -33,6 +33,12 @@ jobs:
           binaries_url=$(printf '%s' "$base_url" | sed "s/{tag}/$tag/g; s/{key}/$key-aarch64-apple-darwin/g")
           echo "skia binaries: $binaries_url"
           curl -fsSL "$binaries_url" -o vendor/skia-bindings/skia-binaries.tar.gz
+          if [ -L /workspace ]; then
+            sudo rm /workspace
+          fi
+          if [ ! -e /workspace ]; then
+            sudo ln -s "$PWD" /workspace
+          fi
           mkdir -p probe-out
           set +e
           echo "=== START $(date -u +%H:%M:%S)" > probe.log
