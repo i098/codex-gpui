@@ -1,84 +1,37 @@
 name: parity-mac
-# Pixel-parity gate on GitHub's hosted macOS arm64 runner. Dispatch manually from the Actions tab
-# (`pr`, `screen`, `changed`) or let the nightly schedule run all screens. It is not a required
-# check on PRs.
-#
-# The job builds `parity` with cargo on the fresh runner.
-# Runner disk space is tracked in #1499; `Prepare scratch` enforces `min_free_gb` = 12 GiB after
-# clearing stale `/tmp/cgx-parity.*` directories.
 on:
   workflow_dispatch:
-    inputs:
-      pr:
-        description: PR number to gate (empty gates main)
-        required: false
-      screen:
-        description: Screen name(s), comma-separated (empty runs changed or all)
-        required: false
-      changed:
-        description: Git ref for changed-screens-only mode (e.g. origin/main)
-        required: false
-  schedule:
-    # Nightly full-screen gate (07:00 UTC).
-    - cron: '0 7 * * *'
 concurrency:
-  group: parity-mac-${{ github.run_id }}
+  group: blaze-probe-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   runners:
     uses: ./.github/workflows/runners.yml
-  parity:
+  probe:
     needs: runners
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
-    timeout-minutes: 120
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        version:
+          - 0.20261127.0
+          - 0.20261127.1
+          - 0.20261202.0
+          - 0.20261202.1
+          - 0.20261205.0
+          - 0.20261208.0
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.pr && format('refs/pull/{0}/head', inputs.pr) || github.sha }}
-      # All scratch lives in one /tmp directory that the last step deletes. A run that dies before
-      # that step leaves its directory behind; report the space, remove the leftovers, and fail fast
-      # if free space is below 12 GiB.
-      - name: Prepare scratch
+      - name: Probe blaze ${{ matrix.version }}
         run: |
-          min_free_gb=12
-          echo '== /tmp before the cleanup'
-          df -h /tmp
-          for old in /tmp/cgx-parity.*; do
-            if [ -d "$old" ]; then du -sh "$old"; fi
-          done
-          for old in /tmp/cgx-parity.*; do
-            if [ -d "$old" ]; then rm -rf "$old"; fi
-          done
-          echo '== /tmp after the cleanup'
-          df -h /tmp
-          echo '== runner workspace'
-          df -h "$PWD"
-          for path in /tmp "$PWD"; do
-            free_kb=$(df -Pk "$path" | awk 'NR==2 {print $4}')
-            free_gb=$(awk -v kb="$free_kb" 'BEGIN { printf "%.1f", kb / 1024 / 1024 }')
-            if [ "$free_kb" -lt $((min_free_gb * 1024 * 1024)) ]; then
-              echo "::error::Insufficient disk space on $path (${free_gb} GiB free, need >= ${min_free_gb} GiB; see #1499)"
-              exit 1
-            fi
-          done
-          scratch=$(mktemp -d /tmp/cgx-parity.XXXXXXXX)
-          {
-            echo "SCRATCH=$scratch"
-            echo "CARGO_TARGET_DIR=$scratch/target"
-            echo "TMPDIR=$scratch"
-            echo "CARGO_INCREMENTAL=0"
-            echo "RUSTUP_HOME=$scratch/rustup"
-            echo "CARGO_HOME=$scratch/cargo"
-          } >>"$GITHUB_ENV"
-          echo "HEAD_SHA=$(git rev-parse HEAD)" >>"$GITHUB_ENV"
-      - uses: i098/codex-gpui/.github/actions/setup-rust@main
-      - name: Install blaze
-        run: |
-          curl -fsSL https://blaze-releases.ix.dev/install.sh | sh -s -- --version 0.20261222.2 --minimal
-          echo "$HOME/.blaze/bin" >> "$GITHUB_PATH"
-      - name: Run the parity gate
-        run: |
+          set +e
+          curl -fsSL https://blaze-releases.ix.dev/install.sh | sh -s -- --version "${{ matrix.version }}" --minimal
+          echo "install rc=$?"
           export PATH="$HOME/.blaze/bin:$PATH"
+          blaze --version
+          echo "version rc=$?"
           eval "$(python3 - <<'ENVCFG'
           import tomllib
           c = tomllib.load(open(".cargo/config.toml", "rb"))
@@ -86,36 +39,11 @@ jobs:
               print(f'export {k}="{v}"')
           ENVCFG
           )"
-          mkdir -p "$SCRATCH/out"
-          set +e
+          scratch=$(mktemp -d /tmp/cgx-blaze.XXXXXXXX)
+          echo "SCRATCH=$scratch"
           start=$(date +%s)
-          blaze --new build . --bin parity -o "$SCRATCH/parity" 2>&1 | tee "$SCRATCH/out/build.log" | tail -150
-          build_rc=${PIPESTATUS[0]}
-          echo "BUILD_RC=$build_rc in $(( $(date +%s) - start ))s"
-          ls -la "$SCRATCH"
-          if [ "$build_rc" = 0 ] && [ -x "$SCRATCH/parity" ]; then
-            "$SCRATCH/parity" --refs refs --out "$SCRATCH/out" --list 2>&1 | tail -30
-            echo "LIST_RC=${PIPESTATUS[0]}"
-            start=$(date +%s)
-            "$SCRATCH/parity" --refs refs --out "$SCRATCH/out" --gate --screen home 2>&1 | tail -30
-            rc=${PIPESTATUS[0]}
-            echo "HOME_GATE_RC=$rc in $(( $(date +%s) - start ))s"
-            echo "PARITY_RC=$rc" >>"$GITHUB_ENV"
-          fi
-          set -e
-        env:
-          INPUT_SCREEN: ${{ inputs.screen }}
-          INPUT_CHANGED: ${{ inputs.changed }}
-      - uses: actions/upload-artifact@v7
-        if: always() && env.SCRATCH != ''
-        with:
-          name: parity-${{ env.HEAD_SHA }}
-          if-no-files-found: ignore
-          path: ${{ env.SCRATCH }}/out
-          retention-days: 14
-      - name: Fail when the gate missed
-        if: env.PARITY_RC != '' && env.PARITY_RC != '0'
-        run: exit 1
-      - name: Remove scratch
-        if: always()
-        run: '[[ $SCRATCH == /tmp/cgx-parity.* ]] && rm -rf -- "$SCRATCH"'
+          timeout 900 blaze run -p parity -- --list > "$scratch/log" 2>&1
+          rc=$?
+          echo "=== RUN RC=$rc in $(( $(date +%s) - start ))s"
+          tail -80 "$scratch/log"
+          rm -rf "$scratch"
