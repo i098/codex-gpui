@@ -1,9 +1,9 @@
 name: parity-mac
-# Pixel-parity gate on GitHub's hosted macOS arm64 runner. Dispatch manually from the Actions tab
-# (`pr`, `screen`, `changed`) or let the nightly schedule run all screens. It is not a required
-# check on PRs.
+
+# Stage 3 (macOS Metal pixel gate) of the parity pipeline.
+# See docs/parity.md: https://github.com/i098/codex-gpui/blob/main/docs/parity.md
 #
-# The job builds `parity` with cargo on the fresh runner.
+# The job builds `parity` with blaze 0.20261202.1 on the fresh runner.
 # Runner disk space is tracked in #1499; `Prepare scratch` enforces `min_free_gb` = 12 GiB after
 # clearing stale `/tmp/cgx-parity.*` directories.
 on:
@@ -30,7 +30,7 @@ jobs:
   parity:
     needs: runners
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
         with:
@@ -72,6 +72,26 @@ jobs:
           } >>"$GITHUB_ENV"
           echo "HEAD_SHA=$(git rev-parse HEAD)" >>"$GITHUB_ENV"
       - uses: i098/codex-gpui/.github/actions/setup-rust@main
+      - name: Fetch cargo sources
+        run: cargo fetch --locked
+      - name: Install blaze
+        run: |
+          curl -fsSL https://blaze-releases.ix.dev/install.sh | sh -s -- --version 0.20261202.1 --minimal
+          echo "$HOME/.blaze/bin" >>"$GITHUB_PATH"
+      - name: Fetch prebuilt Skia assets
+        run: |
+          set -euo pipefail
+          mkdir -p crates/skia-hairline-sys/prebuilt
+          hairline_url=$(sed -n 's/^SKIA_HAIRLINE_BINARIES_URL = "\(.*\)"/\1/p' .cargo/config.toml)
+          hairline_sha=$(sed -n 's/^SKIA_HAIRLINE_PACKAGE_SHA256 = "\(.*\)"/\1/p' .cargo/config.toml)
+          curl -fsSL "$hairline_url" -o "$SCRATCH/skia-hairline.tar.gz"
+          echo "$hairline_sha  $SCRATCH/skia-hairline.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$SCRATCH/skia-hairline.tar.gz" -C crates/skia-hairline-sys/prebuilt
+          base_url=$(sed -n 's/^SKIA_BINARIES_URL = "\(.*\)"/\1/p' .cargo/config.toml)
+          tag=$(grep -A1 'name = "skia-bindings"' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')
+          key=$(sed -n 's/.*"sha1": "\([0-9a-f]\{20\}\).*/\1/p' vendor/skia-bindings/.cargo_vcs_info.json)
+          binaries_url=$(printf '%s' "$base_url" | sed "s/{tag}/$tag/g; s/{key}/$key-aarch64-apple-darwin/g")
+          curl -fsSL "$binaries_url" -o vendor/skia-bindings/skia-binaries.tar.gz
       - name: Run the parity gate
         run: |
           mkdir -p "$SCRATCH/out"
@@ -85,10 +105,13 @@ jobs:
           fi
           # The default macOS shell has no pipefail, so read the exit code from PIPESTATUS.
           set +e
-          cargo run --locked -p parity -- "${parity_args[@]}" \
+          sudo chown -R 0:0 "$HOME/.blaze"
+          sudo chmod 700 "$HOME/.blaze"
+          sudo -E env HOME="$HOME" PATH="$PATH" bash -c 'set -e; ulimit -s 65536; echo "stack limit: $(ulimit -s) KiB" >&2; exec blaze run --workers 1 -p parity -- "$@"' _ "${parity_args[@]}" \
             2>&1 | tee "$SCRATCH/out/parity.log"
           rc=${PIPESTATUS[0]}
           set -e
+          sudo chown -R "$(id -u):$(id -g)" "$SCRATCH" "$HOME/.blaze" 2>/dev/null || true
           echo "PARITY_RC=$rc" >>"$GITHUB_ENV"
           [[ -f $SCRATCH/out/report.json ]] || exit 1
           jq -r --arg sha "$HEAD_SHA" '

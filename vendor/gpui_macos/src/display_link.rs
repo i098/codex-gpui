@@ -365,20 +365,66 @@ mod sys {
 
     use anyhow::Result;
     use core_graphics::display::CGDirectDisplayID;
-    use foreign_types::{ForeignType, foreign_type};
+    use foreign_types::{ForeignType, ForeignTypeRef, Opaque};
     use std::{
         ffi::c_void,
         fmt::{self, Debug, Formatter},
+        ptr::NonNull,
     };
 
     #[derive(Debug)]
     pub enum CVDisplayLink {}
 
-    foreign_type! {
-        pub unsafe type DisplayLink {
-            type CType = CVDisplayLink;
-            fn drop = CVDisplayLinkRelease;
-            fn clone = CVDisplayLinkRetain;
+    #[repr(transparent)]
+    pub struct DisplayLink(NonNull<CVDisplayLink>);
+
+    pub struct DisplayLinkRef(Opaque);
+
+    unsafe impl ForeignType for DisplayLink {
+        type CType = CVDisplayLink;
+        type Ref = DisplayLinkRef;
+
+        unsafe fn from_ptr(ptr: *mut CVDisplayLink) -> DisplayLink {
+            DisplayLink(NonNull::new_unchecked(ptr))
+        }
+
+        fn as_ptr(&self) -> *mut CVDisplayLink {
+            self.0.as_ptr()
+        }
+    }
+
+    unsafe impl ForeignTypeRef for DisplayLinkRef {
+        type CType = CVDisplayLink;
+    }
+
+    impl core::ops::Deref for DisplayLink {
+        type Target = DisplayLinkRef;
+
+        fn deref(&self) -> &DisplayLinkRef {
+            unsafe { ForeignTypeRef::from_ptr(self.as_ptr()) }
+        }
+    }
+
+    impl core::ops::DerefMut for DisplayLink {
+        fn deref_mut(&mut self) -> &mut DisplayLinkRef {
+            unsafe { ForeignTypeRef::from_ptr_mut(self.as_ptr()) }
+        }
+    }
+
+    impl Drop for DisplayLink {
+        fn drop(&mut self) {
+            unsafe {
+                CVDisplayLinkRelease(self.as_ptr());
+            }
+        }
+    }
+
+    impl Clone for DisplayLink {
+        fn clone(&self) -> DisplayLink {
+            unsafe {
+                let ptr = CVDisplayLinkRetain(self.as_ptr());
+                DisplayLink::from_ptr(ptr)
+            }
         }
     }
 

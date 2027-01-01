@@ -99,14 +99,11 @@ impl Theme {
     pub const FONT_WEIGHT_UI: FontWeight = FontWeight(430.);
 }
 
-/// Serves `assets/` (icons/*.svg, fonts/*.ttf), embedded in the binary.
-#[derive(rust_embed::RustEmbed)]
-#[folder = "../../assets"]
-pub struct Assets;
+include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
-        Ok(Self::get(path).map(|file| file.data))
+        Ok(Self::get(path))
     }
 
     fn list(&self, path: &str) -> anyhow::Result<Vec<SharedString>> {
@@ -122,7 +119,6 @@ pub fn load_fonts(cx: &mut App) {
     let fonts = Assets::iter()
         .filter(|p| p.starts_with("fonts/"))
         .filter_map(|p| Assets::get(&p))
-        .map(|file| file.data)
         .collect();
     if let Err(err) = cx.text_system().add_fonts(fonts) {
         eprintln!("theme: failed to register bundled fonts, using system fonts: {err}");

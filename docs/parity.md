@@ -36,7 +36,7 @@ Gate thresholds:
 - `--gate` exits with code 1 if any case fails.
 - The report is in `target/parity/` (`report.html`, `report.json`, and the ref, port and diff PNGs).
 
-The `parity-mac` workflow runs Stage 3 on GitHub's hosted macOS arm64 runner (`macos-15`), building `parity` with `cargo`, for a PR head, a screen subset, or changed screens relative to a git ref, and also runs all screens nightly (`cron: '0 7 * * *'`). It uploads the report as an artifact and prints the `Parity gate:` numbers in its summary. It is not a required check.
+The `parity-mac` workflow runs Stage 3 on GitHub's hosted macOS arm64 runner (`macos-15`), building `parity` with `blaze` 0.20261202.1, for a PR head, a screen subset, or changed screens relative to a git ref, and also runs all screens nightly (`cron: '0 7 * * *'`). It uploads the report as an artifact and prints the `Parity gate:` numbers in its summary. It is not a required check.
 
 `tools/parity/publish.sh <out_dir>` uploads a report to the public R2 evidence bucket.
 It prints a Markdown table for a PR body.

@@ -45,7 +45,6 @@ bitflags = { version = "2.6.0" }
 collections = { git = "https://github.com/zed-industries/zed", rev = "3e145061d861ed32bb6a08dad7b03f2b5e455ad8" }
 bench_metrics = { git = "https://github.com/zed-industries/zed", rev = "3e145061d861ed32bb6a08dad7b03f2b5e455ad8", optional = true }
 criterion = { version = "0.8.2", features = ["html_reports"], optional = true }
-ctor = { version = "1.0.12" }
 derive_more = { version = "2.1", features = ["deref", "deref_mut", "from_str", "add", "add_assign", "mul", "mul_assign", "not"] }
 etagere = { version = "0.2" }
 futures = { version = "0.3.34" }

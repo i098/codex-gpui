@@ -21,7 +21,6 @@ use cocoa::{
     },
 };
 use core_foundation::{base::CFRelease, runloop::CFRunLoopRun, string::CFStringRef};
-use ctor::ctor;
 use dispatch2::DispatchQueue;
 use futures::channel::oneshot;
 use gpui::{
@@ -75,7 +74,14 @@ const MAC_PLATFORM_IVAR: &str = "platform";
 static mut APP_CLASS: *const Class = ptr::null();
 static mut APP_DELEGATE_CLASS: *const Class = ptr::null();
 
-#[ctor(unsafe)]
+unsafe extern "C" fn build_classes_ctor() {
+    unsafe { build_classes() }
+}
+
+#[used]
+#[link_section = "__DATA,__mod_init_func"]
+static BUILD_CLASSES_CTOR: unsafe extern "C" fn() = build_classes_ctor;
+
 unsafe fn build_classes() {
     unsafe {
         APP_CLASS = {
