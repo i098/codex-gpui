@@ -10,17 +10,23 @@ jobs:
   probe:
     needs: runners
     runs-on: ${{ fromJSON(needs.runners.outputs.mac-ci) }}
-    timeout-minutes: 30
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        mode: [plain, grant]
     steps:
       - uses: actions/checkout@v7
-      - name: Probe build-script env and network on blaze 0.20261202.1
+      - name: Probe build-script env and network ${{ matrix.mode }}
         run: |
           set +e
           curl -fsSL https://blaze-releases.ix.dev/install.sh | sh -s -- --version 0.20261202.1 --minimal
           export PATH="$HOME/.blaze/bin:$PATH"
           blaze --version
           d=$(mktemp -d /tmp/cgx-bs.XXXXXXXX)
-          mkdir -p "$d/src"
+          mkdir -p "$d/src" "$d/.cargo"
+          printf '[env]\nCFG_VAR = "from-config"\n' > "$d/.cargo/config.toml"
           cat > "$d/Cargo.toml" <<'TOML'
           [package]
           name = "bstest"
@@ -30,24 +36,19 @@ jobs:
           cat > "$d/build.rs" <<'RS'
           fn main() {
               let foo = std::env::var("FOO").ok();
-              println!("cargo:warning=FOO={foo:?}");
+              let cfg = std::env::var("CFG_VAR").ok();
               let out = std::env::var("OUT_DIR").unwrap();
               let st = std::process::Command::new("curl")
                   .args(["-fsS", "--max-time", "10", "https://example.com", "-o", &format!("{out}/x")])
                   .status();
-              println!("cargo:warning=CURL={st:?}");
+              println!("cargo:rustc-env=BSTEST_SEEN=FOO={foo:?};CFG={cfg:?};CURL={st:?}");
           }
           RS
-          echo 'fn main() { println!("ok"); }' > "$d/src/main.rs"
+          echo 'fn main() { println!("{}", env!("BSTEST_SEEN")); }' > "$d/src/main.rs"
           cd "$d"
-          for mode in plain grant allowgrant; do
-            extra=""
-            if [ "$mode" = "grant" ]; then extra="--grant net"; fi
-            if [ "$mode" = "allowgrant" ]; then extra="--allow-unsafe --grant net"; fi
-            echo "=== MODE=$mode extra=$extra"
-            FOO=bar blaze run $extra 2>&1 | tail -25
-            echo "RC=${PIPESTATUS[0]}"
-            rm -rf target "$d/.blaze" 2>/dev/null
-            rm -rf "$HOME/.cache/blaze" 2>/dev/null
-          done
+          extra=""
+          if [ "${{ matrix.mode }}" = "grant" ]; then extra="--grant net"; fi
+          echo "=== MODE=${{ matrix.mode }} extra=$extra"
+          FOO=bar blaze run $extra 2>&1 | tail -20
+          echo "RC=${PIPESTATUS[0]}"
           rm -rf "$d"
