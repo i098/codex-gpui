@@ -1,0 +1,32 @@
+name: title-bar-check
+on:
+  push:
+    branches: ['tmp/check-title-bar-linux']
+permissions:
+  contents: read
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_PROFILE_DEV_STRIP: symbols
+  CARGO_PROFILE_TEST_STRIP: symbols
+  CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+  CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+  CARGO_INCREMENTAL: "0"
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+jobs:
+  repeat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-rust
+        with: { apt-packages: mesa-vulkan-drivers xvfb, sccache: true }
+      - run: .github/scripts/host-build-cache.sh
+      - uses: taiki-e/install-action@nextest
+      - name: Ten passes in a row, no retries
+        run: |
+          cargo nextest run -p ui --no-run
+          for i in $(seq 10); do
+            cargo nextest run -p ui --retries 0 -E 'test(/summary_and_thread_move_on_the_26_1120_spring$/) or test(/a_side_panel_slides_the_docked_summary_away_and_leaves_the_thread_in_place$/) or test(/closing_the_docked_summary_keeps_it_closed_in_the_next_thread$/) or test(/a_floating_summary_closes_without_unpinning_the_docked_one$/)' 2>&1 | grep -E "Summary|FAIL"
+            [ "${PIPESTATUS[0]}" = 0 ] || exit 1
+          done
