@@ -43,7 +43,7 @@ block2 = "0.6.2"
 # libjpeg's raw YUV planes, as Chromium's ImageDecoder decodes PDF page JPEGs.
 mozjpeg = { version = "0.10.13", default-features = false }
 objc2 = "0.6.5"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-graphics", "NSPasteboard", "NSMenu", "NSMenuItem", "NSCell", "NSImage", "NSImageRep", "NSPDFImageRep", "NSBitmapImageRep", "NSGraphics", "NSGraphicsContext", "NSView", "NSWindow", "NSEvent", "NSAppearance"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "objc2-core-graphics", "NSPasteboard", "NSMenu", "NSMenuItem", "NSCell", "NSImage", "NSImageRep", "NSPDFImageRep", "NSBitmapImageRep", "NSGraphics", "NSGraphicsContext", "NSView", "NSWindow", "NSEvent", "NSAppearance", "NSSpeechSynthesizer", "NSSpellChecker"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSString", "NSData", "NSDate", "NSSet", "NSGeometry", "NSError", "NSDictionary", "NSFileManager", "NSPathUtilities", "NSURL", "NSURLResponse"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFData"] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGDataProvider", "CGPDFArray", "CGPDFDictionary", "CGPDFDocument", "CGPDFObject", "CGPDFPage", "CGPDFStream"] }

@@ -74,7 +74,7 @@ impl VisualTestAppContext {
         let http_client = http_client::FakeHttpClient::with_404_response();
 
         let mut app = App::new_app(platform.clone(), asset_source, http_client);
-        app.borrow_mut().mode = GpuiMode::test();
+        app.borrow_app_mut().mode = GpuiMode::test();
 
         Self {
             app,
@@ -106,7 +106,7 @@ impl VisualTestAppContext {
             size,
         };
 
-        let mut cx = self.app.borrow_mut();
+        let mut cx = self.app.borrow_app_mut();
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -162,13 +162,13 @@ impl VisualTestAppContext {
 
     /// Updates the app state.
     pub fn update<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> R {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         f(&mut app)
     }
 
     /// Reads from the app state.
     pub fn read<R>(&self, f: impl FnOnce(&App) -> R) -> R {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         f(&app)
     }
 
@@ -177,7 +177,7 @@ impl VisualTestAppContext {
     where
         F: FnOnce(AnyView, &mut Window, &mut App) -> T,
     {
-        let mut lock = self.app.borrow_mut();
+        let mut lock = self.app.borrow_app_mut();
         lock.update_window(window, f)
     }
 
@@ -192,25 +192,25 @@ impl VisualTestAppContext {
 
     /// Checks if a global of type G exists.
     pub fn has_global<G: Global>(&self) -> bool {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.has_global::<G>()
     }
 
     /// Reads a global value.
     pub fn read_global<G: Global, R>(&self, f: impl FnOnce(&G, &App) -> R) -> R {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         f(app.global::<G>(), &app)
     }
 
     /// Sets a global value.
     pub fn set_global<G: Global>(&mut self, global: G) {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.set_global(global);
     }
 
     /// Updates a global value.
     pub fn update_global<G: Global, R>(&mut self, f: impl FnOnce(&mut G, &mut App) -> R) -> R {
-        let mut lock = self.app.borrow_mut();
+        let mut lock = self.app.borrow_app_mut();
         lock.update(|cx| {
             let mut global = cx.lease_global::<G>();
             let result = f(&mut global, cx);
@@ -359,7 +359,7 @@ impl VisualTestAppContext {
         let start = web_time::Instant::now();
         loop {
             {
-                let app = self.app.borrow();
+                let app = self.app.borrow_app();
                 if predicate(entity.read(&app)) {
                     return Ok(());
                 }
@@ -396,12 +396,12 @@ impl VisualTestAppContext {
 
 impl AppContext for VisualTestAppContext {
     fn new<T: 'static>(&mut self, build_entity: impl FnOnce(&mut Context<T>) -> T) -> Entity<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.new(build_entity)
     }
 
     fn reserve_entity<T: 'static>(&mut self) -> crate::Reservation<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.reserve_entity()
     }
 
@@ -410,7 +410,7 @@ impl AppContext for VisualTestAppContext {
         reservation: crate::Reservation<T>,
         build_entity: impl FnOnce(&mut Context<T>) -> T,
     ) -> Entity<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.insert_entity(reservation, build_entity)
     }
 
@@ -419,7 +419,7 @@ impl AppContext for VisualTestAppContext {
         handle: &Entity<T>,
         update: impl FnOnce(&mut T, &mut Context<T>) -> R,
     ) -> R {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.update_entity(handle, update)
     }
 
@@ -434,7 +434,7 @@ impl AppContext for VisualTestAppContext {
     where
         T: 'static,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_entity(handle, read)
     }
 
@@ -442,7 +442,7 @@ impl AppContext for VisualTestAppContext {
     where
         F: FnOnce(AnyView, &mut Window, &mut App) -> T,
     {
-        let mut lock = self.app.borrow_mut();
+        let mut lock = self.app.borrow_app_mut();
         lock.update_window(window, f)
     }
 
@@ -451,7 +451,7 @@ impl AppContext for VisualTestAppContext {
         entity_id: EntityId,
         f: impl FnOnce(&mut Window, &mut App) -> R,
     ) -> Option<R> {
-        let mut lock = self.app.borrow_mut();
+        let mut lock = self.app.borrow_app_mut();
         lock.with_window(entity_id, f)
     }
 
@@ -463,7 +463,7 @@ impl AppContext for VisualTestAppContext {
     where
         T: 'static,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_window(window, read)
     }
 
@@ -478,7 +478,7 @@ impl AppContext for VisualTestAppContext {
     where
         G: Global,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         callback(app.global::<G>(), &app)
     }
 }

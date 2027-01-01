@@ -2645,7 +2645,7 @@ impl Root {
         }).detach();
     }
 
-    fn open_create_pr(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_create_pr(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.git_busy.is_some() || self.has_dialog() {
             return;
         }
@@ -2757,7 +2757,7 @@ impl Root {
         .detach();
     }
 
-    fn open_handoff(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_handoff(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.git_busy.is_some() || self.has_dialog() {
             return;
         }
@@ -2800,7 +2800,7 @@ impl Root {
         .detach();
     }
 
-    fn move_thread_checkout(
+    pub(crate) fn move_thread_checkout(
         &mut self,
         destination: Option<(String, String, bool)>,
         restore: bool,
@@ -2956,7 +2956,12 @@ impl Root {
     }
 
     /// Both original header actions open the form, including a push with no local changes.
-    fn open_git_form(&mut self, kind: DialogKind, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_git_form(
+        &mut self,
+        kind: DialogKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(thread) = self.thread.clone() else {
             return;
         };
@@ -3308,7 +3313,7 @@ impl Root {
         }
     }
 
-    fn confirm_revert(
+    pub(crate) fn confirm_revert(
         &mut self,
         panel: Entity<DiffPanel>,
         cwd: &str,
@@ -3372,7 +3377,7 @@ impl Root {
         }
     }
 
-    fn load_automations(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn load_automations(&mut self, cx: &mut Context<Self>) {
         self.refresh_automation_unreads(cx);
         let host = self.host.clone();
         let request = self.automation_request("list-automations", None);
@@ -4514,7 +4519,12 @@ impl Root {
         );
     }
 
-    fn open_dialog(&mut self, kind: DialogKind, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_dialog(
+        &mut self,
+        kind: DialogKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let dialog = cx.new(|cx| Dialog::new(kind, cx));
         self.show_dialog(dialog, window, cx);
     }
@@ -4563,7 +4573,12 @@ impl Root {
         .detach();
     }
 
-    fn edit_automation(&mut self, id: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn edit_automation(
+        &mut self,
+        id: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.has_dialog() {
             return;
         }
@@ -4581,7 +4596,7 @@ impl Root {
         self.show_automation_editor(item, None, window, cx);
     }
 
-    fn show_automation_editor(
+    pub(crate) fn show_automation_editor(
         &mut self,
         item: Option<Value>,
         origin: Option<(String, String)>,
@@ -4689,7 +4704,7 @@ impl Root {
     }
 
     /// Writes the editor's draft; a failed write keeps the editor open with its draft.
-    fn save_automation(
+    pub(crate) fn save_automation(
         &mut self,
         editor: &Entity<automations::editor::Editor>,
         (endpoint, body): (&'static str, Value),
@@ -4730,7 +4745,7 @@ impl Root {
 
     /// Closes the editor, stores the saved task, and shows it or its originating card; a
     /// card's side panel tab stays open on the saved task.
-    fn automation_saved(
+    pub(crate) fn automation_saved(
         &mut self,
         item: Value,
         origin: Option<(String, String)>,
@@ -4894,7 +4909,12 @@ impl Root {
         window.focus(&trigger, cx);
     }
 
-    fn show_dialog(&mut self, dialog: Entity<Dialog>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_dialog(
+        &mut self,
+        dialog: Entity<Dialog>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.has_dialog() {
             return;
         }
@@ -5235,7 +5255,7 @@ impl Root {
     /// `⌘W` (an accelerator of `closeTab`): Electron main closes the focused window's active
     /// shell tab when it can (`close-active-app-shell-tab`; the main focus area counts as the
     /// right panel), else the window.
-    fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.has_dialog()
             || self
                 .cloud_modal
@@ -5261,7 +5281,7 @@ impl Root {
     }
 
     /// An accelerator that only `closeWindow` has: no tab routing, the window closes.
-    fn close_whole_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close_whole_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.dialog.is_some() {
             return;
         }
@@ -5717,7 +5737,12 @@ impl Root {
         self.set_side(SidePanel::ArtifactSession(key), window, cx);
     }
 
-    fn show_thread(&mut self, thread: Thread, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_thread(
+        &mut self,
+        thread: Thread,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.signed_out() {
             return;
         }
@@ -6252,7 +6277,7 @@ impl Root {
 
     /// A queued row's button or menu pick in the composer of conversation `side`. A side
     /// chat's Delete has no `⌘Z` undo: undo returns to the chat route.
-    fn queue_action(
+    pub(crate) fn queue_action(
         &mut self,
         side: Option<usize>,
         action: &QueueAction,
@@ -6687,7 +6712,12 @@ impl Root {
     /// the submission back where it stood (`thread/queue/add`, [`restore_place`]) and toasts
     /// `Failed to open side chat`. A submission the server already took only refreshes the
     /// tray.
-    fn open_side_chat(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_side_chat(
+        &mut self,
+        id: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.queue_pending {
             return;
         }
@@ -6799,7 +6829,7 @@ impl Root {
 
     /// Shows the forked `thread` as side chat `title` in a new, selected side panel tab with
     /// its own composer, focused. Returns its [`SideChat::key`].
-    fn add_side_chat(
+    pub(crate) fn add_side_chat(
         &mut self,
         thread: Thread,
         settings: host::run_now::heartbeat::RendererState,
@@ -7896,7 +7926,7 @@ impl Root {
             .is_some_and(|editor| editor.read(cx).saving() || editor.read(cx).dirty(cx))
     }
 
-    fn confirm_instructions_leave(
+    pub(crate) fn confirm_instructions_leave(
         &mut self,
         target: SettingsLeave,
         window: &mut Window,
@@ -7916,7 +7946,11 @@ impl Root {
         self.open_dialog(DialogKind::DiscardInstructions, window, cx);
     }
 
-    fn finish_instructions_leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn finish_instructions_leave(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(target) = self.pending_settings_leave.take() else {
             return;
         };

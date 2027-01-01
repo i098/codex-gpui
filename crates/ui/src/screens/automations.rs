@@ -25,7 +25,6 @@ use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    path::Path,
 };
 use theme::{ActiveTheme as _, Theme};
 
@@ -479,7 +478,7 @@ pub struct Suggestion {
 /// The recorded answer of the first `tools/route1/oracle.json` entry whose key contains
 /// `key`: a host fetch body (`bodyJsonString`) or a ChatGPT backend body (`__response.body`).
 fn oracle(key: &str) -> Value {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/route1/oracle.json");
+    let path = crate::fixture::repository_path("tools/route1/oracle.json");
     let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let all: serde_json::Map<String, Value> = serde_json::from_str(&text).expect("oracle JSON");
     let entry = all

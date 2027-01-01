@@ -581,13 +581,13 @@ impl<'a, 'measurement> BenchAppContext<'a, 'measurement> {
 
     /// Updates the app and flushes synchronous GPUI effects afterward.
     pub fn update<R>(&mut self, update: impl FnOnce(&mut App) -> R) -> R {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.update(update)
     }
 
     /// Reads app state.
     pub fn read<R>(&self, read: impl FnOnce(&App) -> R) -> R {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         read(&app)
     }
 
@@ -909,7 +909,7 @@ impl<'a, 'measurement> BenchAppContext<'a, 'measurement> {
                         return false;
                     }
                     // Animation callbacks alone must not keep a stopped session alive.
-                    let app = cx.app.borrow();
+                    let app = cx.app.borrow_app();
                     let window = app
                         .windows
                         .get(window.window_id())
@@ -963,7 +963,7 @@ impl<'a, 'measurement> BenchAppContext<'a, 'measurement> {
 
     fn dispatch_pending_frames(&self, mut should_continue: impl FnMut() -> bool) -> bool {
         let pending: Vec<_> = {
-            let mut app = self.app.borrow_mut();
+            let mut app = self.app.borrow_app_mut();
             app.windows
                 .values_mut()
                 .filter_map(|window| {
@@ -988,7 +988,7 @@ impl<'a, 'measurement> BenchAppContext<'a, 'measurement> {
             // An earlier callback may have closed another window in the batch.
             let is_open = self
                 .app
-                .borrow()
+                .borrow_app()
                 .windows
                 .get(handle.window_id())
                 .and_then(Option::as_deref)
@@ -1006,11 +1006,11 @@ impl<'a, 'measurement> BenchAppContext<'a, 'measurement> {
     /// foreground animation rather than the inactive-window frame throttle.
     pub fn add_empty_window(&mut self) -> BenchWindowContext<'a, 'measurement> {
         let bounds = {
-            let app = self.app.borrow();
+            let app = self.app.borrow_app();
             Bounds::maximized(None, &app)
         };
         let window = {
-            let mut app = self.app.borrow_mut();
+            let mut app = self.app.borrow_app_mut();
             let window: AnyWindowHandle = app
                 .open_window(
                     WindowOptions {
@@ -1087,12 +1087,12 @@ impl<'a, 'measurement> BenchAppContext<'a, 'measurement> {
 
 impl AppContext for BenchAppContext<'_, '_> {
     fn new<T: 'static>(&mut self, build_entity: impl FnOnce(&mut Context<T>) -> T) -> Entity<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.new(build_entity)
     }
 
     fn reserve_entity<T: 'static>(&mut self) -> Reservation<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.reserve_entity()
     }
 
@@ -1101,7 +1101,7 @@ impl AppContext for BenchAppContext<'_, '_> {
         reservation: Reservation<T>,
         build_entity: impl FnOnce(&mut Context<T>) -> T,
     ) -> Entity<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.insert_entity(reservation, build_entity)
     }
 
@@ -1110,7 +1110,7 @@ impl AppContext for BenchAppContext<'_, '_> {
         handle: &Entity<T>,
         update: impl FnOnce(&mut T, &mut Context<T>) -> R,
     ) -> R {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.update_entity(handle, update)
     }
 
@@ -1125,7 +1125,7 @@ impl AppContext for BenchAppContext<'_, '_> {
     where
         T: 'static,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_entity(handle, read)
     }
 
@@ -1133,7 +1133,7 @@ impl AppContext for BenchAppContext<'_, '_> {
     where
         F: FnOnce(AnyView, &mut Window, &mut App) -> T,
     {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.update_window(window, update)
     }
 
@@ -1142,7 +1142,7 @@ impl AppContext for BenchAppContext<'_, '_> {
         entity_id: EntityId,
         update: impl FnOnce(&mut Window, &mut App) -> R,
     ) -> Option<R> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.with_window(entity_id, update)
     }
 
@@ -1154,7 +1154,7 @@ impl AppContext for BenchAppContext<'_, '_> {
     where
         T: 'static,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_window(window, read)
     }
 
@@ -1169,7 +1169,7 @@ impl AppContext for BenchAppContext<'_, '_> {
     where
         G: Global,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_global(callback)
     }
 }
@@ -1310,7 +1310,7 @@ impl VisualContext for BenchWindowContext<'_, '_> {
         let entity = entity.clone();
         self.cx
             .app
-            .borrow_mut()
+            .borrow_app_mut()
             .with_window(entity.entity_id(), |window, app| {
                 entity.update(app, |entity, cx| update(entity, window, cx))
             })

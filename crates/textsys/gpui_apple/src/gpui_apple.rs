@@ -11,7 +11,6 @@ mod metal_atlas;
 pub mod metal_renderer;
 pub mod thermal;
 
-
 pub use dispatcher::{AppleActivity, AppleDispatcher};
 /// Chromium-exact text (crates/textsys) for every GPUI app on this checkout.
 #[cfg(feature = "font-kit")]

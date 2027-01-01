@@ -3,15 +3,36 @@
 
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use std::{collections::HashMap, fs, path::Path};
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+};
+
+fn repository_root() -> PathBuf {
+    let compiled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    if compiled.join("fixtures/readback.jsonl").is_file() {
+        return compiled;
+    }
+    std::env::current_dir()
+        .ok()
+        .and_then(|cwd| {
+            cwd.ancestors()
+                .find(|root| root.join("fixtures/readback.jsonl").is_file())
+                .map(Path::to_path_buf)
+        })
+        .unwrap_or(compiled)
+}
+
+pub(crate) fn repository_path(relative: &str) -> PathBuf {
+    repository_root().join(relative)
+}
 
 /// Result of the `nth` (0-based) `method` request in `fixtures/<file>` (e.g. `readback.jsonl`,
 /// `sessions/subtract.jsonl`), decoded as `T`. Panics on a missing fixture: parity screens
 /// cannot render without it.
 pub fn response<T: DeserializeOwned>(file: &str, method: &str, nth: usize) -> T {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures")
-        .join(file);
+    let path = repository_path("fixtures").join(file);
     let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let mut ids = Vec::new();
     let mut results = HashMap::new();

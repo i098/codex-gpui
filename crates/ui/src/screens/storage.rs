@@ -377,7 +377,7 @@ impl StoragePage {
             .unwrap_or_else(|| self.toaster.clone())
     }
 
-    fn refresh(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.scanning {
             return;
         }
@@ -424,7 +424,7 @@ impl StoragePage {
         cx.notify();
     }
 
-    fn apply_measurement(&mut self, event: Measurement, cx: &mut Context<Self>) {
+    pub(crate) fn apply_measurement(&mut self, event: Measurement, cx: &mut Context<Self>) {
         match event {
             Measurement::Supported(supported) => self.cleanup_supported = supported,
             Measurement::Progress(mut usage, completed) => {

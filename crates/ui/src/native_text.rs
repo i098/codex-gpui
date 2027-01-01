@@ -65,14 +65,17 @@ pub fn stop_speaking(cx: &mut App) {
 }
 
 #[cfg(target_os = "macos")]
+#[allow(deprecated)]
 mod native {
     use super::*;
-    use objc2::{class, msg_send, rc::autoreleasepool, runtime::AnyObject};
-    use objc2_foundation::{NSRange, NSString};
+    use objc2::AnyThread as _;
+    use objc2::rc::Retained;
+    use objc2_app_kit::{NSSpeechSynthesizer, NSSpellChecker};
+    use objc2_foundation::{NSInteger, NSString};
 
     #[derive(Default)]
     struct Speech {
-        synthesizer: Option<objc2::rc::Retained<AnyObject>>,
+        synthesizer: Option<Retained<NSSpeechSynthesizer>>,
         monitor: Option<gpui::Task<()>>,
     }
     impl gpui::Global for Speech {}
@@ -80,13 +83,12 @@ mod native {
     pub(super) fn is_speaking(cx: &App) -> bool {
         cx.try_global::<Speech>()
             .and_then(|state| state.synthesizer.as_ref())
-            .is_some_and(|synthesizer| unsafe { msg_send![&**synthesizer, isSpeaking] })
+            .is_some_and(|synthesizer| synthesizer.isSpeaking())
     }
 
-    fn synthesizer() -> anyhow::Result<objc2::rc::Retained<AnyObject>> {
+    fn synthesizer() -> anyhow::Result<Retained<NSSpeechSynthesizer>> {
         use anyhow::Context as _;
-        let object: *mut AnyObject = unsafe { msg_send![class!(NSSpeechSynthesizer), new] };
-        unsafe { objc2::rc::Retained::from_raw(object) }
+        NSSpeechSynthesizer::initWithVoice(NSSpeechSynthesizer::alloc(), None)
             .context("The native speech synthesizer is unavailable")
     }
 
@@ -100,13 +102,10 @@ mod native {
             state.synthesizer = Some(synthesizer()?);
         }
         let synthesizer = state.synthesizer.as_ref().expect("speech synthesizer");
-        let started: bool = unsafe {
-            let _: () = msg_send![&**synthesizer, stopSpeaking];
-            msg_send![&**synthesizer, startSpeakingString: &*NSString::from_str(text)]
-        };
+        synthesizer.stopSpeaking();
+        let started = synthesizer.startSpeakingString(&NSString::from_str(text));
         anyhow::ensure!(started, "The native speech synthesizer could not start");
         cx.refresh_windows();
-        // NSSpeechSynthesizer has no GPUI completion event; poll only while speaking.
         let monitor = cx.spawn(async |cx| {
             loop {
                 cx.background_executor()
@@ -127,62 +126,57 @@ mod native {
             let state = cx.global_mut::<Speech>();
             state.monitor = None;
             if let Some(synthesizer) = &state.synthesizer {
-                unsafe {
-                    let _: () = msg_send![&**synthesizer, stopSpeaking];
-                }
+                synthesizer.stopSpeaking();
             }
             cx.refresh_windows();
         }
     }
 
     pub(super) fn misspelling(text: &str, offset: usize) -> Option<Spelling> {
-        autoreleasepool(|_| unsafe {
-            let checker: *mut AnyObject = msg_send![class!(NSSpellChecker), sharedSpellChecker];
-            let text = NSString::from_str(text);
-            let length = text.length();
-            if offset > length {
+        let checker = NSSpellChecker::sharedSpellChecker();
+        let text = NSString::from_str(text);
+        let length = text.length();
+        if offset > length {
+            return None;
+        }
+        let mut start = 0usize;
+        while start < length {
+            let range = unsafe {
+                checker
+                    .checkSpellingOfString_startingAt_language_wrap_inSpellDocumentWithTag_wordCount(
+                        &text,
+                        start as NSInteger,
+                        None,
+                        false,
+                        0,
+                        std::ptr::null_mut(),
+                    )
+            };
+            let end = range.location.checked_add(range.length)?;
+            if range.length == 0 || end > length || end <= start || offset < range.location {
                 return None;
             }
-            let mut start = 0usize;
-            while start < length {
-                let range: NSRange = msg_send![checker,
-                    checkSpellingOfString: &*text,
-                    startingAt: start as isize,
-                    language: std::ptr::null::<AnyObject>(),
-                    wrap: false,
-                    inSpellDocumentWithTag: 0isize,
-                    wordCount: std::ptr::null_mut::<isize>()
-                ];
-                let end = range.location.checked_add(range.length)?;
-                if range.length == 0 || end > length || end <= start || offset < range.location {
-                    return None;
-                }
-                if offset <= end {
-                    let guesses: *mut AnyObject = msg_send![checker,
-                        guessesForWordRange: range,
-                        inString: &*text,
-                        language: std::ptr::null::<AnyObject>(),
-                        inSpellDocumentWithTag: 0isize
-                    ];
-                    let count: usize = if guesses.is_null() {
-                        0
-                    } else {
-                        msg_send![guesses, count]
-                    };
-                    let mut values = Vec::with_capacity(count);
+            if offset <= end {
+                let guesses = checker.guessesForWordRange_inString_language_inSpellDocumentWithTag(
+                    range, &text, None, 0,
+                );
+                let mut values = Vec::new();
+                if let Some(guesses) = guesses {
+                    let count = guesses.count();
+                    values.reserve(count);
                     for index in 0..count {
-                        let guess: &NSString = msg_send![guesses, objectAtIndex: index];
+                        let guess = guesses.objectAtIndex(index);
                         values.push(guess.to_string());
                     }
-                    return Some(Spelling {
-                        range_utf16: range.location..end,
-                        guesses: values,
-                    });
                 }
-                start = end;
+                return Some(Spelling {
+                    range_utf16: range.location..end,
+                    guesses: values,
+                });
             }
-            None
-        })
+            start = end;
+        }
+        None
     }
 
     #[cfg(not(test))]
@@ -190,10 +184,8 @@ mod native {
         if word.is_empty() {
             return;
         }
-        autoreleasepool(|_| unsafe {
-            let checker: *mut AnyObject = msg_send![class!(NSSpellChecker), sharedSpellChecker];
-            let _: () = msg_send![checker, learnWord: &*NSString::from_str(word)];
-        });
+        let checker = NSSpellChecker::sharedSpellChecker();
+        checker.learnWord(&NSString::from_str(word));
     }
 
     #[cfg(test)]
@@ -206,9 +198,7 @@ mod native {
         let cx = gpui::TestAppContext::single();
         cx.update(|cx| {
             let synthesizer = synthesizer().expect("native speech service");
-            unsafe {
-                let _: () = msg_send![&*synthesizer, setVolume: 0.0f32];
-            }
+            synthesizer.setVolume(0.0);
             cx.set_global(Speech {
                 synthesizer: Some(synthesizer),
                 monitor: None,

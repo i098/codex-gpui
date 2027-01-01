@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "vendor/gpui_macos"]
+members = ["crates/*", "crates/textsys/gpui_apple", "vendor/gpui_macos", "vendor/gpui_platform"]
 default-members = ["crates/*"]
-# Vendored gpui (Blink pixel snapping) and gpui_apple (Skia glyph blend); used through
-# [patch], not members. Vendored rrule 0.14.0 (original recurrence limits) is a path dependency.
+# Vendored gpui (Blink pixel snapping) is used through [patch], not a member. Vendored rrule
+# 0.14.0 (original recurrence limits) is a path dependency.
 # The macOS platform is a member so its native payload tests can run.
-exclude = ["crates/textsys/gpui", "crates/textsys/gpui_apple", "vendor/rrule", "vendor/tungstenite"]
+exclude = ["crates/textsys/gpui", "vendor/rrule", "vendor/tungstenite", "vendor/skia-bindings", "vendor/wry", "vendor/gpui_macros", "vendor/derive_refineable", "vendor/ztracing_macro", "vendor/proptest-macro", "vendor/metal", "vendor/foreign-types-macros"]
 
 [workspace.package]
 # The app version: tools/version.sh prints it and bumps it.
@@ -26,12 +26,63 @@ gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "3e145061
 async-process = { git = "https://github.com/zed-industries/async-process.git", rev = "0b6d6713570af61806e1e5cb40e0f757cb93fd9d" }
 async-task = { git = "https://github.com/zed-industries/async-task.git", rev = "015845a19fc31752c02367567d3b8900a406f9da" }
 calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
+skia-bindings = { path = "vendor/skia-bindings" }
+metal = { path = "vendor/metal" }
+foreign-types-macros = { path = "vendor/foreign-types-macros" }
+wry = { path = "vendor/wry" }
 
 # Chromium-exact layout snapping and glyph blending (see crates/textsys).
 [patch."https://github.com/zed-industries/zed"]
 gpui = { path = "crates/textsys/gpui" }
 gpui_apple = { path = "crates/textsys/gpui_apple" }
 gpui_macos = { path = "vendor/gpui_macos" }
+gpui_platform = { path = "vendor/gpui_platform" }
+gpui_macros = { path = "vendor/gpui_macros" }
+derive_refineable = { path = "vendor/derive_refineable" }
+ztracing_macro = { path = "vendor/ztracing_macro" }
+
+[patch."https://github.com/proptest-rs/proptest"]
+proptest-macro = { path = "vendor/proptest-macro" }
+
+[workspace.metadata.blaze.unsafe-scripts]
+"derive_more-impl@2.1.1" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"derive_refineable@0.1.0" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"displaydoc@0.2.7" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"enumn@0.1.14" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"foreign-types-macros@0.2.4" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"futures-macro@0.3.34" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"gpui@0.2.2" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"gpui_apple@0.1.0" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"gpui_macros@0.1.0" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"harfbuzz-sys@0.8.0" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"mozjpeg-sys@2.2.3" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"objc2-exception-helper@0.1.1" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"pathfinder_simd@0.5.6" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"pin-project-internal@1.1.13" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"profiling-procmacros@1.0.18" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"proptest-macro@0.5.0" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"ref-cast-impl@1.0.27" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"ring@0.17.14" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"schemars_derive@1.2.3" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"serde_derive@1.0.229" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"skia-bindings@0.153.3" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"strum_macros@0.28.0" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"thiserror-impl@1.0.69" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"thiserror-impl@2.0.21" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"time-macros@0.2.32" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"tracing-attributes@0.1.31" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"tree-sitter@0.27.2" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"tree-sitter-go@0.25.0" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"tree-sitter-java@0.23.5" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"tree-sitter-javascript@0.25.0" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"tree-sitter-python@0.25.0" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"tree-sitter-rust@0.24.2" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"tree-sitter-typescript@0.23.2" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"wry@0.58.2" = { reason = "native build script for a workspace dependency; version pinned in Cargo.lock", kind = "build-script" }
+"yoke-derive@0.8.4" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"zerocopy-derive@0.8.63" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"zerofrom-derive@0.1.8" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
+"zerovec-derive@0.11.6" = { reason = "proc macro for a workspace dependency; version pinned in Cargo.lock", kind = "proc-macro" }
 
 [profile.dev]
 debug = "limited"

@@ -362,7 +362,8 @@ pub(crate) fn init_app_menus(platform: &dyn Platform, cx: &App) {
         let cx = cx.to_async();
         move || {
             if let Some(app) = cx.app.upgrade() {
-                app.borrow_mut().update(|cx| cx.clear_pending_keystrokes());
+                app.borrow_app_mut()
+                    .update(|cx| cx.clear_pending_keystrokes());
             }
         }
     }));
@@ -372,7 +373,10 @@ pub(crate) fn init_app_menus(platform: &dyn Platform, cx: &App) {
         move |action| {
             cx.app
                 .upgrade()
-                .map(|app| app.borrow_mut().update(|cx| cx.is_action_available(action)))
+                .map(|app| {
+                    app.borrow_app_mut()
+                        .update(|cx| cx.is_action_available(action))
+                })
                 .unwrap_or(false)
         }
     }));
@@ -381,7 +385,7 @@ pub(crate) fn init_app_menus(platform: &dyn Platform, cx: &App) {
         let cx = cx.to_async();
         move |action| {
             if let Some(app) = cx.app.upgrade() {
-                app.borrow_mut().update(|cx| cx.dispatch_action(action));
+                app.borrow_app_mut().update(|cx| cx.dispatch_action(action));
             }
         }
     }));

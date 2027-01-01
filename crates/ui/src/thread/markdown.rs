@@ -263,7 +263,7 @@ impl<'a> Markdown<'a> {
         }
     }
 
-    fn blocks(&mut self, style: Typography, depth: usize) -> (Div, bool) {
+    pub(crate) fn blocks(&mut self, style: Typography, depth: usize) -> (Div, bool) {
         let mut column = div().flex().flex_col();
         let mut first = true;
         let mut bottom: f32 = 0.;
@@ -622,7 +622,7 @@ impl<'a> Markdown<'a> {
         row
     }
 
-    fn list(&mut self, mut number: Option<u64>, style: Typography, depth: usize) -> Div {
+    pub(crate) fn list(&mut self, mut number: Option<u64>, style: Typography, depth: usize) -> Div {
         let mut list = div().flex().flex_col();
         while matches!(self.events.peek(), Some(Event::Start(Tag::Item))) {
             self.events.next();

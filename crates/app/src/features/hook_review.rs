@@ -74,7 +74,7 @@ fn hooks_to_review(listed: &Value, cwd: &str) -> Vec<Value> {
 }
 
 impl Root {
-    fn ensure_hook_review_watcher(&self, cx: &mut Context<Self>) {
+    pub(crate) fn ensure_hook_review_watcher(&self, cx: &mut Context<Self>) {
         if self.bridge.is_acp() {
             return;
         }
@@ -140,7 +140,7 @@ impl Root {
         self.refresh_hook_review_with_prompt(cwd, composer, false, cx);
     }
 
-    fn refresh_hook_review_with_prompt(
+    pub(crate) fn refresh_hook_review_with_prompt(
         &mut self,
         cwd: String,
         composer: Entity<ui::composer::Composer>,

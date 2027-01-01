@@ -38,42 +38,56 @@ fn main() {
         "the Skia hairline package supports Apple silicon only"
     );
 
-    let url = env::var("SKIA_HAIRLINE_BINARIES_URL").expect("set the versioned Skia package URL");
-    let expected_hash =
-        env::var("SKIA_HAIRLINE_PACKAGE_SHA256").expect("set the versioned Skia package SHA-256");
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"));
-    let archive = out.join(format!("skia-hairline-{version}.tar.gz"));
-    let mut curl = Command::new("curl");
-    output(
-        curl.args([
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--location",
-            "--output",
-        ])
-        .arg(&archive)
-        .arg(url),
-    );
-    let mut openssl = Command::new("openssl");
-    let digest = output(openssl.args(["dgst", "-sha256", "-r"]).arg(&archive));
-    let actual_hash = digest.split_whitespace().next().expect("SHA-256 output");
-    assert_eq!(
-        actual_hash, expected_hash,
-        "versioned Skia package hash mismatch"
-    );
-
-    let listing = output(Command::new("tar").arg("-tzf").arg(&archive));
-    let mut files: Vec<_> = listing.lines().collect();
-    files.sort_unstable();
-    assert_eq!(files, ["libskia_hairline.a", "manifest.json"]);
-    output(
-        Command::new("tar")
-            .arg("-xzf")
+    let prebuilt =
+        PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo sets CARGO_MANIFEST_DIR"))
+            .join("prebuilt");
+    if prebuilt.join("libskia_hairline.a").is_file() && prebuilt.join("manifest.json").is_file() {
+        fs::copy(
+            prebuilt.join("libskia_hairline.a"),
+            out.join("libskia_hairline.a"),
+        )
+        .expect("copy prebuilt Skia hairline library");
+        fs::copy(prebuilt.join("manifest.json"), out.join("manifest.json"))
+            .expect("copy prebuilt Skia hairline manifest");
+    } else {
+        let url =
+            env::var("SKIA_HAIRLINE_BINARIES_URL").expect("set the versioned Skia package URL");
+        let expected_hash = env::var("SKIA_HAIRLINE_PACKAGE_SHA256")
+            .expect("set the versioned Skia package SHA-256");
+        let archive = out.join(format!("skia-hairline-{version}.tar.gz"));
+        let mut curl = Command::new("curl");
+        output(
+            curl.args([
+                "--fail",
+                "--silent",
+                "--show-error",
+                "--location",
+                "--output",
+            ])
             .arg(&archive)
-            .arg("-C")
-            .arg(&out),
-    );
+            .arg(url),
+        );
+        let mut openssl = Command::new("openssl");
+        let digest = output(openssl.args(["dgst", "-sha256", "-r"]).arg(&archive));
+        let actual_hash = digest.split_whitespace().next().expect("SHA-256 output");
+        assert_eq!(
+            actual_hash, expected_hash,
+            "versioned Skia package hash mismatch"
+        );
+
+        let listing = output(Command::new("tar").arg("-tzf").arg(&archive));
+        let mut files: Vec<_> = listing.lines().collect();
+        files.sort_unstable();
+        assert_eq!(files, ["libskia_hairline.a", "manifest.json"]);
+        output(
+            Command::new("tar")
+                .arg("-xzf")
+                .arg(&archive)
+                .arg("-C")
+                .arg(&out),
+        );
+    }
 
     let manifest = fs::read_to_string(out.join("manifest.json")).expect("package manifest");
     for identity in [

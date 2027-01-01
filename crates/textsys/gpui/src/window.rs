@@ -8420,7 +8420,7 @@ mod tests {
         };
         use scheduler::Instant;
 
-        cx.app.borrow_mut().mode = crate::app::GpuiMode::Production;
+        cx.app.borrow_app_mut().mode = crate::app::GpuiMode::Production;
         let window = cx.add_window(|_, _| EmptyView);
         let platform_window = cx.test_window(window.into());
         platform_window.simulate_frame_request(RequestFrameOptions::default());
@@ -8476,14 +8476,14 @@ mod tests {
         use scheduler::Instant;
 
         // Test mode draws during effect flushing, bypassing platform frame throttling.
-        cx.app.borrow_mut().mode = crate::app::GpuiMode::Production;
+        cx.app.borrow_app_mut().mode = crate::app::GpuiMode::Production;
         let (journal, _guard) = journal::install_test_foreground_journal(256, 4);
         let mut collector = journal.collector();
         for initially_dirty in [true, false] {
             // Keep the throttle closed without depending on short wall-clock deadlines.
             let window = cx
                 .app
-                .borrow_mut()
+                .borrow_app_mut()
                 .open_window(
                     WindowOptions {
                         inactive_frame_interval: Some(Duration::from_secs(3600)),

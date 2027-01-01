@@ -90,7 +90,7 @@ impl HeadlessAppContext {
         let text_system = Arc::new(TextSystem::new(platform_text_system));
         let http_client = http_client::FakeHttpClient::with_404_response();
         let app = App::new_app(platform.clone(), asset_source, http_client);
-        app.borrow_mut().mode = GpuiMode::test();
+        app.borrow_app_mut().mode = GpuiMode::test();
 
         Self {
             app,
@@ -115,7 +115,7 @@ impl HeadlessAppContext {
             size,
         };
 
-        let mut cx = self.app.borrow_mut();
+        let mut cx = self.app.borrow_app_mut();
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -212,7 +212,7 @@ impl HeadlessAppContext {
 
     /// Updates app state.
     pub fn update<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> R {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         f(&mut app)
     }
 
@@ -222,7 +222,7 @@ impl HeadlessAppContext {
         window: AnyWindowHandle,
         f: impl FnOnce(AnyView, &mut Window, &mut App) -> R,
     ) -> Result<R> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.update_window(window, f)
     }
 
@@ -244,7 +244,7 @@ impl HeadlessAppContext {
     /// Requires that the context was created with a renderer factory that
     /// returns `Some` via [`HeadlessAppContext::with_platform`].
     pub fn capture_screenshot(&mut self, window: AnyWindowHandle) -> Result<RgbaImage> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.update_window(window, |_, window, _| window.render_to_image())?
     }
 
@@ -256,7 +256,7 @@ impl HeadlessAppContext {
     /// The platform side of an open window.
     pub fn test_window(&mut self, window: AnyWindowHandle) -> TestWindow {
         self.app
-            .borrow_mut()
+            .borrow_app_mut()
             .windows
             .get_mut(window.id)
             .and_then(|w| w.as_deref_mut())
@@ -284,18 +284,18 @@ impl Drop for HeadlessAppContext {
     fn drop(&mut self) {
         // Shut down the app so windows are closed and entity handles are
         // released before the LeakDetector runs.
-        self.app.borrow_mut().shutdown();
+        self.app.borrow_app_mut().shutdown();
     }
 }
 
 impl AppContext for HeadlessAppContext {
     fn new<T: 'static>(&mut self, build_entity: impl FnOnce(&mut Context<T>) -> T) -> Entity<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.new(build_entity)
     }
 
     fn reserve_entity<T: 'static>(&mut self) -> Reservation<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.reserve_entity()
     }
 
@@ -304,7 +304,7 @@ impl AppContext for HeadlessAppContext {
         reservation: Reservation<T>,
         build_entity: impl FnOnce(&mut Context<T>) -> T,
     ) -> Entity<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.insert_entity(reservation, build_entity)
     }
 
@@ -313,7 +313,7 @@ impl AppContext for HeadlessAppContext {
         handle: &Entity<T>,
         update: impl FnOnce(&mut T, &mut Context<T>) -> R,
     ) -> R {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.update_entity(handle, update)
     }
 
@@ -328,7 +328,7 @@ impl AppContext for HeadlessAppContext {
     where
         T: 'static,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_entity(handle, read)
     }
 
@@ -336,7 +336,7 @@ impl AppContext for HeadlessAppContext {
     where
         F: FnOnce(AnyView, &mut Window, &mut App) -> T,
     {
-        let mut lock = self.app.borrow_mut();
+        let mut lock = self.app.borrow_app_mut();
         lock.update_window(window, f)
     }
 
@@ -345,7 +345,7 @@ impl AppContext for HeadlessAppContext {
         entity_id: EntityId,
         f: impl FnOnce(&mut Window, &mut App) -> R,
     ) -> Option<R> {
-        let mut lock = self.app.borrow_mut();
+        let mut lock = self.app.borrow_app_mut();
         lock.with_window(entity_id, f)
     }
 
@@ -357,7 +357,7 @@ impl AppContext for HeadlessAppContext {
     where
         T: 'static,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_window(window, read)
     }
 
@@ -372,7 +372,7 @@ impl AppContext for HeadlessAppContext {
     where
         G: Global,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_global(callback)
     }
 }

@@ -224,7 +224,7 @@ impl ComputerHistory {
     }
 
     /// Advances the example every 14 s, paused under reduced motion.
-    fn schedule_example(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn schedule_example(&mut self, cx: &mut Context<Self>) {
         if crate::motion::reduced(cx) {
             self.carousel = None;
             return;
@@ -237,7 +237,7 @@ impl ComputerHistory {
         }));
     }
 
-    fn step_example(&mut self, by: usize, cx: &mut Context<Self>) {
+    pub(crate) fn step_example(&mut self, by: usize, cx: &mut Context<Self>) {
         self.example = (self.example + by) % EXAMPLES.len();
         self.schedule_example(cx);
         cx.notify();

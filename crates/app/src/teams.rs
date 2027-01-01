@@ -306,7 +306,7 @@ fn snapshot(host: &dyn Host) -> Result<(bool, bool, Vec<Team>)> {
 }
 
 impl Root {
-    fn teams_action(&mut self, action: Action, cx: &mut Context<Self>) {
+    pub(crate) fn teams_action(&mut self, action: Action, cx: &mut Context<Self>) {
         let host = self.host.clone();
         match action {
             Action::Refresh => {
@@ -422,7 +422,7 @@ impl Root {
         .detach();
     }
 
-    fn join_team(&mut self, id: String, cx: &mut Context<Self>) {
+    pub(crate) fn join_team(&mut self, id: String, cx: &mut Context<Self>) {
         let trimmed = id.trim().to_owned();
         if trimmed.is_empty() {
             cx.update_global::<State, _>(|state, _| {
@@ -526,7 +526,7 @@ impl Root {
 
     /// Sends a Remove, Transfer or Delete for the open team. Leaving (removing yourself) and
     /// deleting exit the team page; any other change rereads the members and the log.
-    fn change_membership(&mut self, action: Action, cx: &mut Context<Self>) {
+    pub(crate) fn change_membership(&mut self, action: Action, cx: &mut Context<Self>) {
         let Some((id, me)) = cx
             .global::<State>()
             .detail

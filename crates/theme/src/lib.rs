@@ -99,10 +99,54 @@ impl Theme {
     pub const FONT_WEIGHT_UI: FontWeight = FontWeight(430.);
 }
 
-/// Serves `assets/` (icons/*.svg, fonts/*.ttf), embedded in the binary.
-#[derive(rust_embed::RustEmbed)]
-#[folder = "../../assets"]
+const BLOB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/assets.bin"));
+const ASSETS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/assets.idx"));
+
+fn entries() -> &'static [(&'static str, usize, usize)] {
+    static ENTRIES: std::sync::OnceLock<Vec<(&'static str, usize, usize)>> =
+        std::sync::OnceLock::new();
+    ENTRIES.get_or_init(|| {
+        let mut entries = Vec::new();
+        let mut cursor = 0usize;
+        while cursor < ASSETS.len() {
+            let path_len =
+                u32::from_le_bytes(ASSETS[cursor..cursor + 4].try_into().unwrap()) as usize;
+            cursor += 4;
+            let path = std::str::from_utf8(&ASSETS[cursor..cursor + path_len]).unwrap();
+            cursor += path_len;
+            let start = u64::from_le_bytes(ASSETS[cursor..cursor + 8].try_into().unwrap()) as usize;
+            cursor += 8;
+            let len = u64::from_le_bytes(ASSETS[cursor..cursor + 8].try_into().unwrap()) as usize;
+            cursor += 8;
+            entries.push((path, start, len));
+        }
+        entries
+    })
+}
+
+pub struct Asset {
+    pub data: Cow<'static, [u8]>,
+}
+
 pub struct Assets;
+
+impl Assets {
+    pub fn get(path: &str) -> Option<Asset> {
+        let index = entries().binary_search_by(|entry| entry.0.cmp(path)).ok()?;
+        let (_, start, len) = entries()[index];
+        Some(Asset {
+            data: Cow::Borrowed(&BLOB[start..start + len]),
+        })
+    }
+
+    pub fn iter() -> std::vec::IntoIter<Cow<'static, str>> {
+        entries()
+            .iter()
+            .map(|entry| Cow::Borrowed(entry.0))
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+}
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {

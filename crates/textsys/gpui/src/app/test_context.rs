@@ -35,12 +35,12 @@ pub struct TestAppContext {
 
 impl AppContext for TestAppContext {
     fn new<T: 'static>(&mut self, build_entity: impl FnOnce(&mut Context<T>) -> T) -> Entity<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.new(build_entity)
     }
 
     fn reserve_entity<T: 'static>(&mut self) -> crate::Reservation<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.reserve_entity()
     }
 
@@ -49,7 +49,7 @@ impl AppContext for TestAppContext {
         reservation: crate::Reservation<T>,
         build_entity: impl FnOnce(&mut Context<T>) -> T,
     ) -> Entity<T> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.insert_entity(reservation, build_entity)
     }
 
@@ -58,7 +58,7 @@ impl AppContext for TestAppContext {
         handle: &Entity<T>,
         update: impl FnOnce(&mut T, &mut Context<T>) -> R,
     ) -> R {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.update_entity(handle, update)
     }
 
@@ -73,7 +73,7 @@ impl AppContext for TestAppContext {
     where
         T: 'static,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_entity(handle, read)
     }
 
@@ -81,7 +81,7 @@ impl AppContext for TestAppContext {
     where
         F: FnOnce(AnyView, &mut Window, &mut App) -> T,
     {
-        let mut lock = self.app.borrow_mut();
+        let mut lock = self.app.borrow_app_mut();
         lock.update_window(window, f)
     }
 
@@ -90,7 +90,7 @@ impl AppContext for TestAppContext {
         entity_id: EntityId,
         f: impl FnOnce(&mut Window, &mut App) -> R,
     ) -> Option<R> {
-        let mut lock = self.app.borrow_mut();
+        let mut lock = self.app.borrow_app_mut();
         lock.with_window(entity_id, f)
     }
 
@@ -102,7 +102,7 @@ impl AppContext for TestAppContext {
     where
         T: 'static,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_window(window, read)
     }
 
@@ -117,7 +117,7 @@ impl AppContext for TestAppContext {
     where
         G: Global,
     {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_global(callback)
     }
 }
@@ -173,7 +173,7 @@ impl TestAppContext {
         let text_system = Arc::new(TextSystem::new(platform.text_system()));
 
         let app = App::new_app(platform.clone(), asset_source, http_client);
-        app.borrow_mut().mode = GpuiMode::test();
+        app.borrow_app_mut().mode = GpuiMode::test();
 
         Self {
             app,
@@ -194,7 +194,7 @@ impl TestAppContext {
 
     /// Skip all drawing operations for the duration of this test.
     pub fn skip_drawing(&mut self) {
-        self.app.borrow_mut().mode = GpuiMode::Test { skip_drawing: true };
+        self.app.borrow_app_mut().mode = GpuiMode::Test { skip_drawing: true };
     }
 
     /// Create a single TestAppContext, for non-multi-client tests
@@ -237,7 +237,7 @@ impl TestAppContext {
     /// public so the macro can call it.
     pub fn quit(&self) {
         self.on_quit.borrow_mut().drain(..).for_each(|f| f());
-        self.app.borrow_mut().shutdown();
+        self.app.borrow_app_mut().shutdown();
     }
 
     /// Register cleanup to run when the test ends.
@@ -247,7 +247,7 @@ impl TestAppContext {
 
     /// Schedules all windows to be redrawn on the next effect cycle.
     pub fn refresh(&mut self) -> Result<()> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         app.refresh_windows();
         Ok(())
     }
@@ -264,13 +264,13 @@ impl TestAppContext {
 
     /// Gives you an `&mut App` for the duration of the closure
     pub fn update<R>(&self, f: impl FnOnce(&mut App) -> R) -> R {
-        let mut cx = self.app.borrow_mut();
+        let mut cx = self.app.borrow_app_mut();
         cx.update(f)
     }
 
     /// Gives you an `&App` for the duration of the closure
     pub fn read<R>(&self, f: impl FnOnce(&App) -> R) -> R {
-        let cx = self.app.borrow();
+        let cx = self.app.borrow_app();
         f(&cx)
     }
 
@@ -281,7 +281,7 @@ impl TestAppContext {
         F: FnOnce(&mut Window, &mut Context<V>) -> V,
         V: 'static + Render,
     {
-        let mut cx = self.app.borrow_mut();
+        let mut cx = self.app.borrow_app_mut();
 
         // Some tests rely on the window size matching the bounds of the test display
         let bounds = Bounds::maximized(None, &cx);
@@ -308,7 +308,7 @@ impl TestAppContext {
         F: FnOnce(&mut Window, &mut Context<V>) -> V,
         V: 'static + Render,
     {
-        let mut cx = self.app.borrow_mut();
+        let mut cx = self.app.borrow_app_mut();
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {
@@ -324,7 +324,7 @@ impl TestAppContext {
 
     /// Adds a new window with no content.
     pub fn add_empty_window(&mut self) -> &mut VisualTestContext {
-        let mut cx = self.app.borrow_mut();
+        let mut cx = self.app.borrow_app_mut();
         let bounds = Bounds::maximized(None, &cx);
         let window = cx
             .open_window(
@@ -352,7 +352,7 @@ impl TestAppContext {
         F: FnOnce(&mut Window, &mut Context<V>) -> V,
         V: 'static + Render,
     {
-        let mut cx = self.app.borrow_mut();
+        let mut cx = self.app.borrow_app_mut();
         let bounds = Bounds::maximized(None, &cx);
         let window = cx
             .open_window(
@@ -537,7 +537,7 @@ impl TestAppContext {
 
     /// Returns all windows open in the test.
     pub fn windows(&self) -> Vec<AnyWindowHandle> {
-        self.app.borrow().windows()
+        self.app.borrow_app().windows()
     }
 
     /// Run the given task on the main thread.
@@ -552,32 +552,32 @@ impl TestAppContext {
 
     /// true if the given global is defined
     pub fn has_global<G: Global>(&self) -> bool {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.has_global::<G>()
     }
 
     /// runs the given closure with a reference to the global
     /// panics if `has_global` would return false.
     pub fn read_global<G: Global, R>(&self, read: impl FnOnce(&G, &App) -> R) -> R {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         read(app.global(), &app)
     }
 
     /// runs the given closure with a reference to the global (if set)
     pub fn try_read_global<G: Global, R>(&self, read: impl FnOnce(&G, &App) -> R) -> Option<R> {
-        let lock = self.app.borrow();
+        let lock = self.app.borrow_app();
         Some(read(lock.try_global()?, &lock))
     }
 
     /// sets the global in this context.
     pub fn set_global<G: Global>(&mut self, global: G) {
-        let mut lock = self.app.borrow_mut();
+        let mut lock = self.app.borrow_app_mut();
         lock.update(|cx| cx.set_global(global))
     }
 
     /// updates the global in this context. (panics if `has_global` would return false)
     pub fn update_global<G: Global, R>(&mut self, update: impl FnOnce(&mut G, &mut App) -> R) -> R {
-        let mut lock = self.app.borrow_mut();
+        let mut lock = self.app.borrow_app_mut();
         lock.update(|cx| cx.update_global(update))
     }
 
@@ -649,7 +649,7 @@ impl TestAppContext {
     /// Returns the `TestWindow` backing the given handle.
     pub(crate) fn test_window(&self, window: AnyWindowHandle) -> TestWindow {
         self.app
-            .borrow_mut()
+            .borrow_app_mut()
             .windows
             .get_mut(window.id)
             .unwrap()
@@ -774,7 +774,7 @@ impl<V: 'static> Entity<V> {
         use postage::prelude::{Sink as _, Stream as _};
 
         let (mut tx, mut rx) = postage::mpsc::channel(1);
-        let subscription = cx.app.borrow_mut().observe(self, move |_, _| {
+        let subscription = cx.app.borrow_app_mut().observe(self, move |_, _| {
             tx.try_send(()).ok();
         });
 
@@ -804,7 +804,7 @@ impl<V> Entity<V> {
 
         let (tx, mut rx) = postage::mpsc::channel(1024);
 
-        let mut cx = cx.app.borrow_mut();
+        let mut cx = cx.app.borrow_app_mut();
         let subscriptions = (
             cx.observe(self, {
                 let mut tx = tx.clone();
@@ -826,7 +826,7 @@ impl<V> Entity<V> {
         async move {
             loop {
                 {
-                    let cx = cx.borrow();
+                    let cx = cx.borrow_app();
                     let cx = &*cx;
                     if predicate(
                         handle
@@ -1230,7 +1230,7 @@ impl VisualContext for VisualTestContext {
         let view = view.clone();
         self.cx
             .app
-            .borrow_mut()
+            .borrow_app_mut()
             .with_window(view.entity_id(), |window, app| {
                 view.update(app, |v, cx| update(v, window, cx))
             })

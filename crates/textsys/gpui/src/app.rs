@@ -88,7 +88,7 @@ pub struct AppCell {
 impl AppCell {
     #[doc(hidden)]
     #[track_caller]
-    pub fn borrow(&self) -> AppRef<'_> {
+    pub fn borrow_app(&self) -> AppRef<'_> {
         if option_env!("TRACK_THREAD_BORROWS").is_some() {
             let thread_id = std::thread::current().id();
             eprintln!("borrowed {thread_id:?}");
@@ -98,7 +98,7 @@ impl AppCell {
 
     #[doc(hidden)]
     #[track_caller]
-    pub fn borrow_mut(&self) -> AppRefMut<'_> {
+    pub fn borrow_app_mut(&self) -> AppRefMut<'_> {
         if option_env!("TRACK_THREAD_BORROWS").is_some() {
             let thread_id = std::thread::current().id();
             eprintln!("borrowed {thread_id:?}");
@@ -161,7 +161,7 @@ impl ApplicationHandle {
     /// is already inside an update; the app state is a `RefCell` and will panic on a
     /// double borrow.
     pub fn update<R>(&self, f: impl FnOnce(&mut App) -> R) -> R {
-        let cx = &mut *self.app.borrow_mut();
+        let cx = &mut *self.app.borrow_app_mut();
         f(cx)
     }
 
@@ -195,13 +195,13 @@ impl Application {
     /// the features this disables.
     pub fn new_inaccessible(platform: Rc<dyn Platform>) -> Self {
         let this = Self::with_platform(platform);
-        this.0.borrow_mut().accessibility_force_disabled = true;
+        this.0.borrow_app_mut().accessibility_force_disabled = true;
         this
     }
 
     /// Assigns the source of assets for the application.
     pub fn with_assets(self, asset_source: impl AssetSource) -> Self {
-        let mut context_lock = self.0.borrow_mut();
+        let mut context_lock = self.0.borrow_app_mut();
         let asset_source = Arc::new(asset_source);
         context_lock.asset_source = asset_source.clone();
         context_lock.svg_renderer = SvgRenderer::new(asset_source);
@@ -211,13 +211,13 @@ impl Application {
 
     /// Configures arguments to pass when restarting the application.
     pub fn with_restart_arguments(self, arguments: Vec<OsString>) -> Self {
-        self.0.borrow_mut().restart_arguments = arguments;
+        self.0.borrow_app_mut().restart_arguments = arguments;
         self
     }
 
     /// Sets the HTTP client for the application.
     pub fn with_http_client(self, http_client: Arc<dyn HttpClient>) -> Self {
-        let mut context_lock = self.0.borrow_mut();
+        let mut context_lock = self.0.borrow_app_mut();
         context_lock.http_client = http_client;
         drop(context_lock);
         self
@@ -226,7 +226,7 @@ impl Application {
     /// Configures when the application should automatically quit.
     /// By default, [`QuitMode::Default`] is used.
     pub fn with_quit_mode(self, mode: QuitMode) -> Self {
-        self.0.borrow_mut().quit_mode = mode;
+        self.0.borrow_app_mut().quit_mode = mode;
         self
     }
 
@@ -237,7 +237,7 @@ impl Application {
     /// starts without a Dock icon or menu bar ([`ActivationPolicy::Accessory`]). Has no effect on
     /// other platforms.
     pub fn with_windowing(self, request: WindowingRequest) -> Self {
-        self.0.borrow().platform.set_initial_windowing(request);
+        self.0.borrow_app().platform.set_initial_windowing(request);
         self
     }
 
@@ -251,9 +251,9 @@ impl Application {
         F: 'static + FnOnce(&mut App),
     {
         let this = self.0.clone();
-        let platform = self.0.borrow().platform.clone();
+        let platform = self.0.borrow_app().platform.clone();
         platform.run(Box::new(move || {
-            let cx = &mut *this.borrow_mut();
+            let cx = &mut *this.borrow_app_mut();
             // Some platforms only connect to their display server in `run`.
             cx.displays_changed();
             on_finish_launching(cx);
@@ -277,9 +277,9 @@ impl Application {
         F: 'static + FnOnce(&mut App),
     {
         let this = self.0.clone();
-        let platform = self.0.borrow().platform.clone();
+        let platform = self.0.borrow_app().platform.clone();
         platform.run(Box::new(move || {
-            let cx = &mut *this.borrow_mut();
+            let cx = &mut *this.borrow_app_mut();
             // Some platforms only connect to their display server in `run`.
             cx.displays_changed();
             on_finish_launching(cx);
@@ -294,11 +294,14 @@ impl Application {
         F: 'static + FnMut(Vec<String>, &mut App),
     {
         let this = Rc::downgrade(&self.0);
-        self.0.borrow().platform.on_open_urls(Box::new(move |urls| {
-            if let Some(app) = this.upgrade() {
-                callback(urls, &mut app.borrow_mut());
-            }
-        }));
+        self.0
+            .borrow_app()
+            .platform
+            .on_open_urls(Box::new(move |urls| {
+                if let Some(app) = this.upgrade() {
+                    callback(urls, &mut app.borrow_app_mut());
+                }
+            }));
         self
     }
 
@@ -309,32 +312,35 @@ impl Application {
         F: 'static + FnMut(&mut App),
     {
         let this = Rc::downgrade(&self.0);
-        self.0.borrow_mut().platform.on_reopen(Box::new(move || {
-            if let Some(app) = this.upgrade() {
-                callback(&mut app.borrow_mut());
-            }
-        }));
+        self.0
+            .borrow_app_mut()
+            .platform
+            .on_reopen(Box::new(move || {
+                if let Some(app) = this.upgrade() {
+                    callback(&mut app.borrow_app_mut());
+                }
+            }));
         self
     }
 
     /// Returns a handle to the [`BackgroundExecutor`] associated with this app, which can be used to spawn futures in the background.
     pub fn background_executor(&self) -> BackgroundExecutor {
-        self.0.borrow().background_executor.clone()
+        self.0.borrow_app().background_executor.clone()
     }
 
     /// Returns a handle to the [`ForegroundExecutor`] associated with this app, which can be used to spawn futures in the foreground.
     pub fn foreground_executor(&self) -> ForegroundExecutor {
-        self.0.borrow().foreground_executor.clone()
+        self.0.borrow_app().foreground_executor.clone()
     }
 
     /// Returns a reference to the [`TextSystem`] associated with this app.
     pub fn text_system(&self) -> Arc<TextSystem> {
-        self.0.borrow().text_system.clone()
+        self.0.borrow_app().text_system.clone()
     }
 
     /// Returns the file URL of the executable with the specified name in the application bundle
     pub fn path_for_auxiliary_executable(&self, name: &str) -> Result<PathBuf> {
-        self.0.borrow().path_for_auxiliary_executable(name)
+        self.0.borrow_app().path_for_auxiliary_executable(name)
     }
 }
 
@@ -1030,16 +1036,16 @@ impl App {
             }),
         });
 
-        init_app_menus(platform.as_ref(), &app.borrow());
-        SystemWindowTabController::init(&mut app.borrow_mut());
+        init_app_menus(platform.as_ref(), &app.borrow_app());
+        SystemWindowTabController::init(&mut app.borrow_app_mut());
         #[cfg(feature = "profiler")]
-        crate::profiler::journal::observe_power(&app.borrow());
+        crate::profiler::journal::observe_power(&app.borrow_app());
 
         platform.on_keyboard_layout_change(Box::new({
             let app = Rc::downgrade(&app);
             move || {
                 if let Some(app) = app.upgrade() {
-                    let cx = &mut app.borrow_mut();
+                    let cx = &mut app.borrow_app_mut();
                     cx.keyboard_layout = cx.platform.keyboard_layout();
                     cx.keyboard_mapper = cx.platform.keyboard_mapper();
                     cx.keyboard_layout_observers
@@ -1053,7 +1059,7 @@ impl App {
             let app = Rc::downgrade(&app);
             move || {
                 if let Some(app) = app.upgrade() {
-                    let cx = &mut app.borrow_mut();
+                    let cx = &mut app.borrow_app_mut();
                     cx.thermal_state_observers
                         .clone()
                         .retain(&(), move |callback| (callback)(cx));
@@ -1065,7 +1071,7 @@ impl App {
             let app = Rc::downgrade(&app);
             move || {
                 if let Some(app) = app.upgrade() {
-                    app.borrow_mut().displays_changed();
+                    app.borrow_app_mut().displays_changed();
                 }
             }
         }));
@@ -1074,7 +1080,7 @@ impl App {
             let app = Rc::downgrade(&app);
             move || {
                 if let Some(app) = app.upgrade() {
-                    let cx = &mut app.borrow_mut();
+                    let cx = &mut app.borrow_app_mut();
                     cx.system_sleep_observers
                         .clone()
                         .retain(&(), move |callback| (callback)(cx));
@@ -1086,7 +1092,7 @@ impl App {
             let app = Rc::downgrade(&app);
             move || {
                 if let Some(app) = app.upgrade() {
-                    let cx = &mut app.borrow_mut();
+                    let cx = &mut app.borrow_app_mut();
                     cx.system_wake_observers
                         .clone()
                         .retain(&(), move |callback| (callback)(cx));
@@ -1098,7 +1104,7 @@ impl App {
             let app = Rc::downgrade(&app);
             move |phase| {
                 if let Some(app) = app.upgrade() {
-                    app.borrow_mut().update(|cx| {
+                    app.borrow_app_mut().update(|cx| {
                         cx.app_lifecycle_observers
                             .clone()
                             .retain(&(), |callback| callback(phase, cx));
@@ -1111,7 +1117,7 @@ impl App {
             let app = Rc::downgrade(&app);
             move || {
                 if let Some(app) = app.upgrade() {
-                    app.borrow_mut().update(|cx| {
+                    app.borrow_app_mut().update(|cx| {
                         cx.memory_warning_observers
                             .clone()
                             .retain(&(), |callback| callback(cx));
@@ -1931,7 +1937,7 @@ impl App {
         self.platform
             .on_system_notification_response(Box::new(move |response| {
                 if let Some(app) = this.upgrade() {
-                    callback(response, &mut app.borrow_mut());
+                    callback(response, &mut app.borrow_app_mut());
                 }
             }));
     }
@@ -1946,7 +1952,7 @@ impl App {
         self.platform
             .on_system_notification_reply(Box::new(move |reply| {
                 if let Some(app) = this.upgrade() {
-                    callback(reply, &mut app.borrow_mut());
+                    callback(reply, &mut app.borrow_app_mut());
                 }
             }));
     }

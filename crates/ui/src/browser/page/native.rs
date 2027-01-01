@@ -708,7 +708,16 @@ define_class!(
     impl FailureDelegate {
         #[unsafe(method(respondsToSelector:))]
         fn responds_to_selector(&self, selector: Sel) -> bool {
-            let own: bool = unsafe { msg_send![super(self), respondsToSelector: selector] };
+            let own: bool = unsafe {
+                <objc2::__macro_helpers::NoneFamily as objc2::__macro_helpers::MsgSendSuper<
+                    _,
+                    bool,
+                >>::send_super_message_static(
+                    self,
+                    objc2::sel!(respondsToSelector:),
+                    (selector,),
+                )
+            };
             own || self.ivars().inner.respondsToSelector(selector)
         }
 

@@ -2540,7 +2540,7 @@ impl WordPattern {
         Some(score + if start == 0 { 10000 } else { 0 })
     }
 
-    fn match_at(
+    pub(crate) fn match_at(
         &self,
         text: &[u16],
         mut p: usize,
@@ -2569,7 +2569,7 @@ impl WordPattern {
         self.fragment(text, p, from, ranges, failed)
     }
 
-    fn skip_words(
+    pub(crate) fn skip_words(
         &self,
         text: &[u16],
         (p, mut next): (usize, Option<usize>),
@@ -2611,7 +2611,7 @@ impl WordPattern {
         false
     }
 
-    fn fragment(
+    pub(crate) fn fragment(
         &self,
         text: &[u16],
         p: usize,

@@ -154,7 +154,7 @@ impl Passwords {
     }
 
     /// `GET /password-managers/1password`; polls again while the state is `connecting`.
-    fn load_manager(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn load_manager(&mut self, cx: &mut Context<Self>) {
         backend::request(Call::new("GET", MANAGER, None), cx, |this, result, cx| {
             this.manager = match result {
                 Ok(response) if response.ok() => Load::Ready(response.body),
@@ -166,7 +166,7 @@ impl Passwords {
         });
     }
 
-    fn poll(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn poll(&mut self, cx: &mut Context<Self>) {
         if self.polling {
             return;
         }

@@ -36,13 +36,13 @@ impl AsyncApp {
 impl AppContext for AsyncApp {
     fn new<T: 'static>(&mut self, build_entity: impl FnOnce(&mut Context<T>) -> T) -> Entity<T> {
         let app = self.app();
-        let mut app = app.borrow_mut();
+        let mut app = app.borrow_app_mut();
         app.new(build_entity)
     }
 
     fn reserve_entity<T: 'static>(&mut self) -> Reservation<T> {
         let app = self.app();
-        let mut app = app.borrow_mut();
+        let mut app = app.borrow_app_mut();
         app.reserve_entity()
     }
 
@@ -52,7 +52,7 @@ impl AppContext for AsyncApp {
         build_entity: impl FnOnce(&mut Context<T>) -> T,
     ) -> Entity<T> {
         let app = self.app();
-        let mut app = app.borrow_mut();
+        let mut app = app.borrow_app_mut();
         app.insert_entity(reservation, build_entity)
     }
 
@@ -63,7 +63,7 @@ impl AppContext for AsyncApp {
         update: impl FnOnce(&mut T, &mut Context<T>) -> R,
     ) -> R {
         let app = self.app();
-        let mut app = app.borrow_mut();
+        let mut app = app.borrow_app_mut();
         app.update_entity(handle, update)
     }
 
@@ -80,7 +80,7 @@ impl AppContext for AsyncApp {
         T: 'static,
     {
         let app = self.app();
-        let lock = app.borrow();
+        let lock = app.borrow_app();
         lock.read_entity(handle, callback)
     }
 
@@ -120,7 +120,7 @@ impl AppContext for AsyncApp {
         T: 'static,
     {
         let app = self.app.upgrade().context("app was released")?;
-        let lock = app.borrow();
+        let lock = app.borrow_app();
         if lock.quitting {
             bail!("app is quitting");
         }
@@ -140,7 +140,7 @@ impl AppContext for AsyncApp {
         G: Global,
     {
         let app = self.app();
-        let mut lock = app.borrow_mut();
+        let mut lock = app.borrow_app_mut();
         lock.update(|this| this.read_global(callback))
     }
 }
@@ -149,7 +149,7 @@ impl AsyncApp {
     /// Schedules all windows in the application to be redrawn.
     pub fn refresh(&self) {
         let app = self.app();
-        let mut lock = app.borrow_mut();
+        let mut lock = app.borrow_app_mut();
         // A direct call would leave the refresh effect queued, which cannot wake
         // a platform render loop that has already parked.
         lock.update(|cx| cx.refresh_windows());
@@ -175,7 +175,7 @@ impl AsyncApp {
     #[inline(always)]
     pub fn update<R>(&self, f: impl FnOnce(&mut App) -> R) -> R {
         let app = self.app();
-        let mut lock = app.borrow_mut();
+        let mut lock = app.borrow_app_mut();
         lock.update(f)
     }
 
@@ -191,7 +191,7 @@ impl AsyncApp {
         Event: 'static,
     {
         let app = self.app();
-        let mut lock = app.borrow_mut();
+        let mut lock = app.borrow_app_mut();
         lock.subscribe(entity, on_event)
     }
 
@@ -205,7 +205,7 @@ impl AsyncApp {
         V: 'static + Render,
     {
         let app = self.app();
-        let mut lock = app.borrow_mut();
+        let mut lock = app.borrow_app_mut();
         if lock.quitting {
             bail!("app is quitting");
         }
@@ -228,7 +228,7 @@ impl AsyncApp {
     /// Determine whether global state of the specified type has been assigned.
     pub fn has_global<G: Global>(&self) -> bool {
         let app = self.app();
-        let app = app.borrow_mut();
+        let app = app.borrow_app_mut();
         app.has_global::<G>()
     }
 
@@ -238,7 +238,7 @@ impl AsyncApp {
     #[inline(always)]
     pub fn read_global<G: Global, R>(&self, read: impl FnOnce(&G, &App) -> R) -> R {
         let app = self.app();
-        let app = app.borrow_mut();
+        let app = app.borrow_app_mut();
         read(app.global(), &app)
     }
 
@@ -247,7 +247,7 @@ impl AsyncApp {
     /// Similar to [`AsyncApp::read_global`], but returns an error instead of panicking
     pub fn try_read_global<G: Global, R>(&self, read: impl FnOnce(&G, &App) -> R) -> Option<R> {
         let app = self.app();
-        let app = app.borrow_mut();
+        let app = app.borrow_app_mut();
         if app.quitting {
             return None;
         }
@@ -261,7 +261,7 @@ impl AsyncApp {
         read: impl FnOnce(&G, &App) -> R,
     ) -> R {
         let app = self.app();
-        let mut app = app.borrow_mut();
+        let mut app = app.borrow_app_mut();
         app.update(|cx| {
             cx.default_global::<G>();
         });
@@ -272,7 +272,7 @@ impl AsyncApp {
     /// for updating the global state of the specified type.
     pub fn update_global<G: Global, R>(&self, update: impl FnOnce(&mut G, &mut App) -> R) -> R {
         let app = self.app();
-        let mut app = app.borrow_mut();
+        let mut app = app.borrow_app_mut();
         app.update(|cx| cx.update_global(update))
     }
 

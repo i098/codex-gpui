@@ -94,7 +94,7 @@ impl TestApp {
         ));
 
         let app = App::new_app(platform.clone(), asset_source, http_client);
-        app.borrow_mut().mode = GpuiMode::test();
+        app.borrow_app_mut().mode = GpuiMode::test();
 
         Self {
             app,
@@ -110,7 +110,7 @@ impl TestApp {
     /// Automatically runs until parked after the closure completes.
     pub fn update<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> R {
         let result = {
-            let mut app = self.app.borrow_mut();
+            let mut app = self.app.borrow_app_mut();
             app.update(f)
         };
         self.run_until_parked();
@@ -119,7 +119,7 @@ impl TestApp {
 
     /// Run a closure with read-only access to the App context.
     pub fn read<R>(&self, f: impl FnOnce(&App) -> R) -> R {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         f(&app)
     }
 
@@ -332,7 +332,7 @@ impl<V: 'static + Render> TestAppWindow<V> {
 
     /// Get the root view entity.
     pub fn root(&self) -> Entity<V> {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         let any_handle: AnyWindowHandle = self.handle.into();
         app.update_window(any_handle, |root_view, _, _| {
             root_view.downcast::<V>().expect("root view type mismatch")
@@ -343,7 +343,7 @@ impl<V: 'static + Render> TestAppWindow<V> {
     /// Update the root view.
     pub fn update<R>(&mut self, f: impl FnOnce(&mut V, &mut Window, &mut Context<V>) -> R) -> R {
         let result = {
-            let mut app = self.app.borrow_mut();
+            let mut app = self.app.borrow_app_mut();
             let any_handle: AnyWindowHandle = self.handle.into();
             app.update_window(any_handle, |root_view, window, cx| {
                 let view = root_view.downcast::<V>().expect("root view type mismatch");
@@ -357,10 +357,10 @@ impl<V: 'static + Render> TestAppWindow<V> {
 
     /// Read the root view.
     pub fn read<R>(&self, f: impl FnOnce(&V, &App) -> R) -> R {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         let view = self
             .app
-            .borrow()
+            .borrow_app()
             .windows
             .get(self.handle.window_id())
             .and_then(|w| w.as_ref())
@@ -372,7 +372,7 @@ impl<V: 'static + Render> TestAppWindow<V> {
 
     /// Get the window title.
     pub fn title(&self) -> Option<String> {
-        let app = self.app.borrow();
+        let app = self.app.borrow_app();
         app.read_window(&self.handle, |_, _cx| {
             // TODO: expose title through Window API
             None
@@ -384,7 +384,7 @@ impl<V: 'static + Render> TestAppWindow<V> {
     pub fn simulate_keystroke(&mut self, keystroke: &str) {
         let keystroke = Keystroke::parse(keystroke).unwrap();
         {
-            let mut app = self.app.borrow_mut();
+            let mut app = self.app.borrow_app_mut();
             let any_handle: AnyWindowHandle = self.handle.into();
             app.update_window(any_handle, |_, window, cx| {
                 window.dispatch_keystroke(keystroke, cx);
@@ -458,7 +458,7 @@ impl<V: 'static + Render> TestAppWindow<V> {
     pub fn simulate_event<E: InputEvent>(&mut self, event: E) {
         let platform_input = event.to_platform_input();
         {
-            let mut app = self.app.borrow_mut();
+            let mut app = self.app.borrow_app_mut();
             let any_handle: AnyWindowHandle = self.handle.into();
             app.update_window(any_handle, |_, window, cx| {
                 window.dispatch_event(platform_input, cx);
@@ -471,7 +471,7 @@ impl<V: 'static + Render> TestAppWindow<V> {
     /// Simulate resizing the window.
     pub fn simulate_resize(&mut self, size: Size<Pixels>) {
         let window_id = self.handle.window_id();
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         if let Some(Some(window)) = app.windows.get_mut(window_id) {
             if let Some(test_window) = window.platform_window.as_test() {
                 test_window.simulate_resize(size);
@@ -485,7 +485,7 @@ impl<V: 'static + Render> TestAppWindow<V> {
     pub fn simulate_scale_factor_change(&mut self, scale_factor: f32) {
         let window_id = self.handle.window_id();
         let test_window = {
-            let mut app = self.app.borrow_mut();
+            let mut app = self.app.borrow_app_mut();
             app.windows
                 .get_mut(window_id)
                 .and_then(|window| window.as_mut())
@@ -501,7 +501,7 @@ impl<V: 'static + Render> TestAppWindow<V> {
 
     /// Force a redraw of the window.
     pub fn draw(&mut self) {
-        let mut app = self.app.borrow_mut();
+        let mut app = self.app.borrow_app_mut();
         let any_handle: AnyWindowHandle = self.handle.into();
         app.update_window(any_handle, |_, window, cx| {
             window.draw(cx).clear(cx);

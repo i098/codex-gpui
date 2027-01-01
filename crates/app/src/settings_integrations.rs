@@ -85,7 +85,7 @@ impl Root {
         self.plugin_prefill(&format!("[$plugin-creator]({path}) {starter}"), window, cx);
     }
 
-    fn settings_integration_action(&mut self, action: Action, cx: &mut Context<Self>) {
+    pub(crate) fn settings_integration_action(&mut self, action: Action, cx: &mut Context<Self>) {
         if let Action::OpenHookConfig(path) = &action {
             // shortcut: a remote host's file cannot open in a local editor; name it until
             // remote editing exists.
@@ -160,7 +160,7 @@ impl Root {
         }));
     }
 
-    fn finish_settings_integration(
+    pub(crate) fn finish_settings_integration(
         &mut self,
         action: Action,
         result: Result<Option<String>>,

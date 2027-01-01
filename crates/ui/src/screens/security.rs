@@ -539,7 +539,7 @@ impl SecurityPage {
         }
     }
 
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
@@ -610,7 +610,7 @@ impl SecurityPage {
         cx.notify();
     }
 
-    fn schedule_refresh(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn schedule_refresh(&mut self, cx: &mut Context<Self>) {
         let running = self
             .scans
             .as_ref()

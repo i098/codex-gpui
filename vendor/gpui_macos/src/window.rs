@@ -41,7 +41,6 @@ use core_foundation::base::{CFRelease, CFTypeRef};
 use core_foundation_sys::base::CFEqual;
 use core_foundation_sys::number::{CFBooleanGetValue, CFBooleanRef};
 use core_graphics::display::{CGDirectDisplayID, CGRect};
-use ctor::ctor;
 use futures::channel::oneshot;
 use gpui_util::ResultExt;
 use objc::{
@@ -124,7 +123,14 @@ pub enum UserTabbingPreference {
     InFullScreen,
 }
 
-#[ctor(unsafe)]
+unsafe extern "C" fn build_classes_ctor() {
+    unsafe { build_classes() }
+}
+
+#[used]
+#[link_section = "__DATA,__mod_init_func"]
+static BUILD_CLASSES_CTOR: unsafe extern "C" fn() = build_classes_ctor;
+
 unsafe fn build_classes() {
     unsafe {
         WINDOW_CLASS = build_window_class("GPUIWindow", class!(NSWindow));
